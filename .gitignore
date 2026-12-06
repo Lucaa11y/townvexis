@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+models/
+cache/
+output/
+logs/
+data/*.sqlite
+config/user.toml
+assets/music/background.*
+*.part
+.pytest_cache/

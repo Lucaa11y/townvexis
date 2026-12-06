@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In This Town – Shorts Generator</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>In This Town <span>Shorts Generator</span></h1>
+  <nav id="tabs">
+    <button data-tab="create" class="active">Erstellen</button>
+    <button data-tab="jobs">Fortschritt <b id="jobcount"></b></button>
+    <button data-tab="history">Verlauf &amp; Export</button>
+    <button data-tab="audio">Stimme &amp; Musik</button>
+    <button data-tab="library">Figuren &amp; Orte</button>
+  </nav>
+</header>
+<div id="toast"></div>
+<main>
+
+<!-- ===================================================== CREATE -->
+<section id="create" class="tab active">
+  <div class="cols">
+    <div class="card">
+      <h2>1. Geschichte wählen</h2>
+      <label class="radio"><input type="radio" name="mode" value="random" checked> Zufällige neue Geschichte</label>
+      <label class="radio"><input type="radio" name="mode" value="idea"> Eigene Idee (Stichwort)</label>
+      <input id="idea" placeholder="z.B. people can sell their memories" disabled>
+      <label class="radio"><input type="radio" name="mode" value="theme"> Thema</label>
+      <select id="theme" disabled></select>
+      <label class="radio"><input type="radio" name="mode" value="script"> Eigenes Skript (Englisch, ein Satz pro Zeile)</label>
+      <textarea id="script" rows="8" disabled placeholder="In this town, ...&#10;...&#10;..."></textarea>
+      <button id="btnPreview" class="secondary">Geschichte ansehen (Vorschau)</button>
+    </div>
+    <div class="card">
+      <h2>2. Vorschau</h2>
+      <div id="storyPreview" class="muted">Noch keine Vorschau. Du kannst auch direkt erzeugen – dann wird automatisch die beste Geschichte gewählt.</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>3. Videos erzeugen</h2>
+    <div class="row">
+      <span>Anzahl:</span>
+      <div class="seg" id="countSeg">
+        <button data-n="1" class="active">1</button><button data-n="3">3</button><button data-n="5">5</button><button data-n="10">10</button>
+      </div>
+      <input id="countCustom" type="number" min="1" max="50" placeholder="eigene" style="width:90px">
+      <button id="btnGenerate" class="primary">▶ Erzeugen</button>
+    </div>
+    <p class="muted small" id="statusLine"></p>
+  </div>
+</section>
+
+<!-- ===================================================== JOBS -->
+<section id="jobs" class="tab">
+  <div class="card">
+    <h2>Warteschlange &amp; Fortschritt</h2>
+    <p class="muted small">Videos werden nacheinander erzeugt (das 3D-Rendern nutzt die ganze CPU/GPU). Du kannst die Seite schließen – die Arbeit läuft weiter, solange das Programm läuft. Abgebrochene/abgestürzte Produktionen können im Verlauf fortgesetzt werden.</p>
+    <div id="jobList"></div>
+  </div>
+</section>
+
+<!-- ===================================================== HISTORY -->
+<section id="history" class="tab">
+  <div class="cols wide-right">
+    <div class="card">
+      <h2>Verlauf</h2>
+      <div id="prodList"></div>
+    </div>
+    <div class="card" id="prodDetail"><p class="muted">Wähle links ein Video.</p></div>
+  </div>
+</section>
+
+<!-- ===================================================== AUDIO -->
+<section id="audio" class="tab">
+  <div class="cols">
+    <div class="card">
+      <h2>Stimme testen</h2>
+      <label>Stimme <select id="voice"></select></label>
+      <label>Tempo <input id="speed" type="number" step="0.05" min="0.8" max="1.3" value="1.1"></label>
+      <textarea id="voiceText" rows="3">In this town, every kid gets a number above their head. Mine just said zero.</textarea>
+      <div class="row"><button id="btnVoice" class="secondary">▶ Probe erzeugen</button>
+      <button id="btnVoiceSave">Als Standard speichern</button></div>
+      <audio id="voiceAudio" controls></audio>
+      <p class="small muted" id="voiceInfo"></p>
+    </div>
+    <div class="card">
+      <h2>Hintergrundmusik</h2>
+      <div id="musicStatus" class="small"></div>
+      <p class="small">Lade hier die Musikdatei hoch, für die du <b>die Nutzungsrechte für YouTube</b> hast. Sie wird in jedem Video verwendet (automatisch leiser, wenn gesprochen wird).</p>
+      <input type="file" id="musicFile" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac">
+      <div class="row"><button id="btnUpload">Hochladen</button><button id="btnMusicTest" class="secondary">▶ Mix-Test (12 s)</button></div>
+      <audio id="musicAudio" controls></audio>
+      <p class="small muted" id="musicInfo"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== LIBRARY -->
+<section id="library" class="tab">
+  <div class="card">
+    <h2>Figuren</h2>
+    <p class="small muted">Wiederkehrende Besetzung. Nebenfiguren werden pro Geschichte automatisch erzeugt (Frisur, Hautton, Kleidung, Alter, Rolle). Vorschau wird beim ersten Klick gerendert (ca. 10–30 s).</p>
+    <div class="row"><button id="btnCast" class="secondary">Gruppenbild rendern</button></div>
+    <div id="charGrid" class="grid"></div>
+  </div>
+  <div class="card">
+    <h2>Orte</h2>
+    <div id="locGrid" class="grid"></div>
+  </div>
+  <div class="card">
+    <h2>Bausteine</h2>
+    <div id="catalogue" class="small"></div>
+  </div>
+</section>
+</main>
+<div id="modal" class="hidden"><div><img id="modalImg"><p id="modalCap"></p><button onclick="closeModal()">Schließen</button></div></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

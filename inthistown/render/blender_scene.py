@@ -1,0 +1,1130 @@
+"""Blender side of the renderer.
+
+Run as:  python -m inthistown.render.blender_scene <scene.json> <anim.npz> <out_dir> [start end]
+
+It builds the full scene described by scene.json (locations, characters,
+effects), then renders frame by frame, applying the pre-computed animation
+(characters, faces, camera, effects) from anim.npz.  Existing frames are
+skipped, so a crashed render resumes where it stopped.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Vector, Euler, Matrix
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# ============================================================== helpers
+
+
+def hex2rgba(h, a=1.0):
+    h = h.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    # sRGB -> linear
+    f = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4  # noqa: E731
+    return (f(r), f(g), f(b), a)
+
+
+_MATS: dict = {}
+
+
+def _node(nt, kind, loc=(0, 0)):
+    n = nt.nodes.new(kind)
+    n.location = loc
+    return n
+
+
+def material(color: str, kind: str = "plastic", glow: float = 1.0, alpha: float = 1.0):
+    key = (color, kind, round(glow, 2), round(alpha, 2))
+    if key in _MATS:
+        return _MATS[key]
+    m = bpy.data.materials.new(f"{kind}_{color}")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    out = nt.nodes.get("Material Output")
+    col = hex2rgba(color)
+    bsdf.inputs["Base Color"].default_value = col
+    rough = {"plastic": 0.42, "wood": 0.62, "metal": 0.32, "glass": 0.05, "fabric": 0.92, "grass": 0.95,
+             "concrete": 0.88, "brick": 0.85, "tile": 0.25, "water": 0.04, "gold": 0.22, "marble": 0.12,
+             "asphalt": 0.95, "emit": 0.5, "neon": 0.4, "skin": 0.5}.get(kind, 0.5)
+    bsdf.inputs["Roughness"].default_value = rough
+    if kind in ("metal", "gold"):
+        bsdf.inputs["Metallic"].default_value = 0.85 if kind == "metal" else 1.0
+    if kind in ("wood", "grass", "concrete", "asphalt", "marble", "fabric", "brick", "tile"):
+        # subtle procedural variation so large surfaces don't look flat/sterile
+        tc = _node(nt, "ShaderNodeTexCoord", (-900, 0))
+        if kind == "brick":
+            tex = _node(nt, "ShaderNodeTexBrick", (-700, 0))
+            tex.inputs["Scale"].default_value = 0.35
+            tex.inputs["Color1"].default_value = col
+            tex.inputs["Color2"].default_value = tuple(c * 0.8 for c in col[:3]) + (1,)
+            tex.inputs["Mortar"].default_value = tuple(min(1, c * 1.4 + 0.05) for c in col[:3]) + (1,)
+            nt.links.new(tc.outputs["Object"], tex.inputs["Vector"])
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        elif kind == "tile":
+            tex = _node(nt, "ShaderNodeTexChecker", (-700, 0))
+            tex.inputs["Scale"].default_value = 0.25
+            tex.inputs["Color1"].default_value = col
+            tex.inputs["Color2"].default_value = tuple(c * 0.88 for c in col[:3]) + (1,)
+            nt.links.new(tc.outputs["Generated"] if False else tc.outputs["Object"], tex.inputs["Vector"])
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        else:
+            noise = _node(nt, "ShaderNodeTexNoise", (-700, 0))
+            noise.inputs["Scale"].default_value = {"wood": 0.6, "grass": 0.12, "concrete": 0.3,
+                                                   "asphalt": 0.9, "marble": 0.2, "fabric": 1.5}[kind]
+            noise.inputs["Detail"].default_value = 3
+            nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+            ramp = _node(nt, "ShaderNodeValToRGB", (-450, 0))
+            ramp.color_ramp.elements[0].position = 0.3
+            ramp.color_ramp.elements[1].position = 0.75
+            dark = {"wood": 0.78, "grass": 0.82, "concrete": 0.86, "asphalt": 0.8, "marble": 0.93,
+                    "fabric": 0.9}[kind]
+            ramp.color_ramp.elements[0].color = tuple(c * dark for c in col[:3]) + (1,)
+            ramp.color_ramp.elements[1].color = col
+            nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+            nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    if kind in ("emit", "neon"):
+        bsdf.inputs["Emission Color"].default_value = col
+        bsdf.inputs["Emission Strength"].default_value = 2.5 * glow
+    if kind == "water":
+        bsdf.inputs["Emission Color"].default_value = col
+        bsdf.inputs["Emission Strength"].default_value = 0.25
+    if kind == "glass" or alpha < 1.0:
+        a = 0.35 if kind == "glass" else alpha
+        bsdf.inputs["Alpha"].default_value = a
+        try:
+            m.surface_render_method = "BLENDED"
+        except Exception:
+            m.blend_method = "BLEND"
+        m.use_backface_culling = False
+    _MATS[key] = m
+    return m
+
+
+def link(obj, coll=None):
+    (coll or bpy.context.scene.collection).objects.link(obj)
+    return obj
+
+
+def mesh_obj(name, bm, mat=None, coll=None, smooth=False):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    if smooth:
+        for p in me.polygons:
+            p.use_smooth = True
+    ob = bpy.data.objects.new(name, me)
+    if mat:
+        ob.data.materials.append(mat)
+    return link(ob, coll)
+
+
+def bm_box(sx, sy, sz, bevel=0.06):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
+    b = min(bevel, sx * 0.3, sy * 0.3, sz * 0.3)
+    if b > 0.005:
+        bmesh.ops.bevel(bm, geom=bm.edges[:] + bm.verts[:], offset=b, segments=2, affect="EDGES",
+                        profile=0.5)
+    return bm
+
+
+def bm_cyl(r, h, seg=24):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=seg, radius1=r, radius2=r, depth=h)
+    return bm
+
+
+def bm_sphere(r, u=18, v=12):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r)
+    return bm
+
+
+def bm_wedge(sx, sy, sz):
+    """Triangular prism: full height at +y side, sloping down to -y."""
+    bm = bmesh.new()
+    x, y, z = sx / 2, sy / 2, sz / 2
+    v = [bm.verts.new(p) for p in ((-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z), (-x, y, z), (x, y, z))]
+    for f in ((0, 1, 2, 3), (0, 3, 4), (1, 5, 2), (3, 2, 5, 4), (0, 4, 5, 1)):
+        bm.faces.new([v[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+_FONT = None
+
+
+def font():
+    global _FONT
+    if _FONT is None:
+        _FONT = bpy.data.fonts.load(str(ROOT / "assets/fonts/Inter-Black.otf"))
+    return _FONT
+
+
+def text_obj(name, body, size, mat, coll=None, extrude=0.05, offset=0.0):
+    cu = bpy.data.curves.new(name, "FONT")
+    cu.body = body
+    cu.font = font()
+    cu.size = size
+    cu.align_x = "CENTER"
+    cu.align_y = "CENTER"
+    cu.extrude = extrude
+    cu.offset = offset
+    ob = bpy.data.objects.new(name, cu)
+    ob.data.materials.append(mat)
+    return link(ob, coll)
+
+
+def place_obj(ob, p, rot=None):
+    ob.location = p
+    if rot:
+        ob.rotation_euler = Euler([math.radians(a) for a in rot], "XYZ")
+
+
+# ============================================================== world build
+
+
+def build_part(part, coll):
+    t = part["t"]
+    mat = material(part["c"], part.get("m", "plastic"), part.get("glow", 1.0), part.get("alpha", 1.0))
+    name = part.get("tag", t)
+    if t == "box":
+        ob = mesh_obj(name, bm_box(*part["s"], bevel=part.get("bevel", 0.07)), mat, coll)
+    elif t == "cyl":
+        ob = mesh_obj(name, bm_cyl(part["r"], part["h"], 28 if part["r"] > 1.5 else 18), mat, coll, smooth=False)
+    elif t == "sphere":
+        ob = mesh_obj(name, bm_sphere(part["r"]), mat, coll, smooth=True)
+    elif t == "wedge":
+        ob = mesh_obj(name, bm_wedge(*part["s"]), mat, coll)
+    elif t == "text":
+        ob = text_obj(name, part["body"], part["size"], mat, coll, extrude=0.05)
+    elif t == "plane":
+        bm = bmesh.new()
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
+        bmesh.ops.scale(bm, vec=(part["s"][0], part["s"][1], 1), verts=bm.verts)
+        ob = mesh_obj(name, bm, mat, coll)
+    else:
+        return None
+    place_obj(ob, part["p"], part.get("rot"))
+    return ob
+
+
+def build_world(world):
+    w = bpy.context.scene.world or bpy.data.worlds.new("World")
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    nt.nodes.clear()
+    out = _node(nt, "ShaderNodeOutputWorld", (400, 0))
+    bg = _node(nt, "ShaderNodeBackground", (200, 0))
+    tc = _node(nt, "ShaderNodeTexCoord", (-600, 0))
+    sep = _node(nt, "ShaderNodeSeparateXYZ", (-400, 0))
+    ramp = _node(nt, "ShaderNodeValToRGB", (-200, 0))
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = hex2rgba(world["horizon"])
+    ramp.color_ramp.elements[1].position = 0.6
+    ramp.color_ramp.elements[1].color = hex2rgba(world["top"])
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = world["strength"]
+    nt.links.new(bg.outputs[0], out.inputs[0])
+    return bg
+
+
+def build_light(li, coll):
+    kind = li["kind"].upper()
+    ld = bpy.data.lights.new("L", kind)
+    ld.color = hex2rgba(li["color"])[:3]
+    ld.energy = li["energy"]
+    if kind == "AREA":
+        ld.size = li.get("size", 4)
+    if kind == "POINT":
+        ld.shadow_soft_size = li.get("radius", 0.5)
+    ob = bpy.data.objects.new("L", ld)
+    ob.location = li["p"]
+    return link(ob, coll)
+
+
+def build_sun(world, coll):
+    s = world.get("sun")
+    if not s:
+        return None
+    ld = bpy.data.lights.new("Sun", "SUN")
+    ld.energy = s["energy"]
+    ld.color = hex2rgba(s["color"])[:3]
+    ld.angle = math.radians(3)
+    ob = bpy.data.objects.new("Sun", ld)
+    ob.rotation_euler = Euler([math.radians(a) for a in s["dir"]], "XYZ")
+    return link(ob, coll)
+
+
+# ============================================================== characters
+
+HEAD_R, HEAD_H = 0.64, 1.25
+FACE_SPAN = math.radians(150)
+
+
+def head_bm(seg=40, rings=10):
+    """Rounded cylinder head with a front-facing UV map for the face decal."""
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    verts = []
+    zs = np.linspace(0, HEAD_H, rings + 1)
+    for z in zs:
+        # superellipse profile: rounded at top and bottom edges
+        t = (z / HEAD_H) * 2 - 1
+        rr = HEAD_R * (1 - abs(t) ** 6) ** (1 / 6) if abs(t) < 1 else HEAD_R * 0.55
+        rr = max(rr, HEAD_R * 0.55)
+        ring = []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            ring.append(bm.verts.new((math.sin(a) * rr, -math.cos(a) * rr, z)))
+        verts.append(ring)
+    top = bm.verts.new((0, 0, HEAD_H))
+    bot = bm.verts.new((0, 0, 0))
+    bm.verts.ensure_lookup_table()
+
+    def uvof(i, k):
+        a = 2 * math.pi * i / seg
+        if a > math.pi:
+            a -= 2 * math.pi
+        u = a / FACE_SPAN + 0.5
+        v = (zs[k] - 0.0) / HEAD_H
+        return (u, v)
+
+    for k in range(rings):
+        for i in range(seg):
+            j = (i + 1) % seg
+            f = bm.faces.new((verts[k][i], verts[k][j], verts[k + 1][j], verts[k + 1][i]))
+            for loop, (ii, kk) in zip(f.loops, ((i, k), (j, k), (j, k + 1), (i, k + 1))):
+                u, v = uvof(ii, kk)
+                if ii == 0 and j == 0:
+                    pass
+                # fix seam at the back (i=seg-1 -> 0)
+                if i == seg - 1 and ii == 0:
+                    u = (2 * math.pi) / FACE_SPAN + 0.5
+                loop[uv].uv = (u, v)
+    for i in range(seg):
+        j = (i + 1) % seg
+        f = bm.faces.new((verts[-1][i], verts[-1][j], top))
+        for loop in f.loops:
+            loop[uv].uv = (-5, -5)
+        f = bm.faces.new((verts[0][j], verts[0][i], bot))
+        for loop in f.loops:
+            loop[uv].uv = (-5, -5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def face_material(name, skin, eyes_png, mouth_png):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = 0.5
+    uvn = _node(nt, "ShaderNodeUVMap", (-1400, 0))
+    sep = _node(nt, "ShaderNodeSeparateXYZ", (-1200, 300))
+    nt.links.new(uvn.outputs["UV"], sep.inputs[0])
+    # mask = inside [0,1]^2
+    mask = None
+    for comp, lo in (("X", True), ("X", False), ("Y", True), ("Y", False)):
+        mn = _node(nt, "ShaderNodeMath", (-1000, 300))
+        mn.operation = "GREATER_THAN" if lo else "LESS_THAN"
+        mn.inputs[1].default_value = 0.0 if lo else 1.0
+        nt.links.new(sep.outputs[comp], mn.inputs[0])
+        if mask is None:
+            mask = mn
+        else:
+            mul = _node(nt, "ShaderNodeMath", (-800, 300))
+            mul.operation = "MULTIPLY"
+            nt.links.new(mask.outputs[0], mul.inputs[0])
+            nt.links.new(mn.outputs[0], mul.inputs[1])
+            mask = mul
+    color = _node(nt, "ShaderNodeRGB", (-600, 500))
+    color.outputs[0].default_value = hex2rgba(skin)
+    last = color.outputs[0]
+    for i, (lbl, png) in enumerate((("Eyes", eyes_png), ("Mouth", mouth_png))):
+        mp = _node(nt, "ShaderNodeMapping", (-1000, -300 * i))
+        mp.name = "Map" + lbl
+        mp.inputs["Scale"].default_value = (0.25, 0.25, 1)
+        nt.links.new(uvn.outputs["UV"], mp.inputs["Vector"])
+        tex = _node(nt, "ShaderNodeTexImage", (-800, -300 * i))
+        tex.image = bpy.data.images.load(str(png), check_existing=True)
+        tex.extension = "CLIP"
+        tex.interpolation = "Linear"
+        nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
+        am = _node(nt, "ShaderNodeMath", (-500, -300 * i))
+        am.operation = "MULTIPLY"
+        nt.links.new(tex.outputs["Alpha"], am.inputs[0])
+        nt.links.new(mask.outputs[0], am.inputs[1])
+        mix = _node(nt, "ShaderNodeMix", (-300, -300 * i))
+        mix.data_type = "RGBA"
+        nt.links.new(am.outputs[0], mix.inputs["Factor"])
+        nt.links.new(last, mix.inputs[6])
+        nt.links.new(tex.outputs["Color"], mix.inputs[7])
+        last = mix.outputs[2]
+    nt.links.new(last, bsdf.inputs["Base Color"])
+    return m
+
+
+class Rig:
+    """R6-style blocky character built from pivots (empties) and meshes."""
+
+    def __init__(self, cid, look, coll, face_dir):
+        self.id = cid
+        self.look = look
+        L = look
+        self.root = self._empty(f"{cid}_root", None, (0, 0, 0))
+        self.hip = self._empty(f"{cid}_hip", self.root, (0, 0, 2.0))
+        self.neck = self._empty(f"{cid}_neck", self.hip, (0, 0, 2.0))
+        self.sh_l = self._empty(f"{cid}_shL", self.hip, (-1.5, 0, 1.8))
+        self.sh_r = self._empty(f"{cid}_shR", self.hip, (1.5, 0, 1.8))
+        self.leg_l = self._empty(f"{cid}_legL", self.root, (-0.5, 0, 2.0))
+        self.leg_r = self._empty(f"{cid}_legR", self.root, (0.5, 0, 2.0))
+        self.coll = coll
+        skin = material(L["skin"], "skin")
+        shirt = material(L["shirt"], "fabric" if L["shirt_style"] in ("hoodie", "jacket") else "plastic")
+        pants = material(L["pants"], "plastic")
+        shoes = material(L.get("shoes", "#2d3436"), "plastic")
+        dark = material("#1d1d22")
+        # torso
+        self._m(bm_box(2.0, 1.0, 2.0, 0.08), shirt, self.hip, (0, 0, 1.0))
+        # legs: pants + shoes
+        for leg in (self.leg_l, self.leg_r):
+            self._m(bm_box(0.98, 1.0, 1.65, 0.07), pants, leg, (0, 0, -0.83))
+            self._m(bm_box(1.0, 1.08, 0.38, 0.07), shoes, leg, (0, -0.04, -1.81))
+        # arms: sleeve + skin
+        full_sleeve = L["shirt_style"] in ("hoodie", "suit", "police", "labcoat", "doctor", "jacket",
+                                           "prisoner", "shirt_tie")
+        no_sleeve = L["shirt_style"] in ("tank", "dress")
+        for sh in (self.sh_l, self.sh_r):
+            if no_sleeve:
+                self._m(bm_box(0.98, 1.0, 2.0, 0.08), skin, sh, (0, 0, -0.8))
+            elif full_sleeve:
+                self._m(bm_box(1.0, 1.0, 1.7, 0.08), shirt, sh, (0, 0, -0.65))
+                self._m(bm_box(0.94, 0.94, 0.36, 0.08), skin, sh, (0, 0, -1.65))
+            else:
+                self._m(bm_box(1.02, 1.02, 0.9, 0.08), shirt, sh, (0, 0, -0.15))
+                self._m(bm_box(0.96, 0.96, 1.16, 0.08), skin, sh, (0, 0, -1.2))
+        # belt
+        self._m(bm_box(2.04, 1.04, 0.18, 0.03), dark, self.hip, (0, 0, 0.08))
+        # head
+        eyes, mouth = face_dir / f"face_{L.get('face', 'classic')}_eyes.png", face_dir / f"face_{L.get('face', 'classic')}_mouth.png"
+        self.face_mat = face_material(f"{cid}_face", L["skin"], eyes, mouth)
+        self.head = mesh_obj(f"{cid}_head", head_bm(), self.face_mat, coll, smooth=True)
+        self.head.parent = self.neck
+        self.head.location = (0, 0, 0.06)
+        self._m(bm_cyl(0.42, 0.25, 16), skin, self.neck, (0, 0, 0.05))
+        self._clothing_details(L, shirt)
+        self._hair(L)
+        self._hat(L)
+        self._acc(L)
+        s = L.get("scale", 1.0)
+        self.root.scale = (s, s, s)
+        self.held = {}
+        self.map_eyes = self.face_mat.node_tree.nodes["MapEyes"]
+        self.map_mouth = self.face_mat.node_tree.nodes["MapMouth"]
+
+    # -- building helpers
+    def _empty(self, name, parent, loc):
+        e = bpy.data.objects.new(name, None)
+        e.empty_display_size = 0.2
+        link(e)
+        e.parent = parent
+        e.location = loc
+        e.rotation_mode = "XYZ"
+        return e
+
+    def _m(self, bm, mat, parent, loc, rot=None, smooth=False, name=None):
+        ob = mesh_obj(name or f"{self.id}_part", bm, mat, self.coll, smooth=smooth)
+        ob.parent = parent
+        ob.location = loc
+        if rot:
+            ob.rotation_euler = Euler([math.radians(a) for a in rot], "XYZ")
+        return ob
+
+    def _clothing_details(self, L, shirt_mat):
+        st = L["shirt_style"]
+        H = self.hip
+        white, black = material("#f5f6fa"), material("#1d1d22")
+        if st == "stripes":
+            stripe = material("#ffffff" if L["shirt"] not in ("#ecf0f1", "#ffffff") else "#2d3436")
+            for z in (0.55, 1.0, 1.45):
+                self._m(bm_box(2.04, 1.04, 0.16, 0.02), stripe, H, (0, 0, z))
+        elif st == "hoodie":
+            dk = material(_shade(L["shirt"], 0.8))
+            self._m(bm_box(1.8, 0.5, 0.9, 0.15), dk, H, (0, 0.55, 1.85))     # hood on the back
+            self._m(bm_box(1.2, 0.08, 0.55, 0.05), dk, H, (0, -0.52, 0.45))  # pocket
+            for x in (-0.25, 0.25):
+                self._m(bm_box(0.06, 0.05, 0.55, 0.0), white, H, (x, -0.53, 1.6))
+        elif st in ("suit", "shirt_tie"):
+            if st == "suit":
+                self._m(bm_wedge(0.8, 0.06, 1.0), white, H, (0, -0.52, 1.5), rot=(90, 0, 180))
+            tie = material("#c0392b" if L["shirt"] != "#c0392b" else "#2c3e50")
+            self._m(bm_box(0.22, 0.06, 1.15, 0.02), tie, H, (0, -0.54, 1.25))
+            self._m(bm_box(0.36, 0.07, 0.2, 0.02), tie, H, (0, -0.55, 1.86))
+        elif st == "police":
+            self._m(bm_box(0.35, 0.06, 0.4, 0.04), material("#f5c542", "gold"), H, (-0.5, -0.53, 1.45))
+            self._m(bm_box(2.06, 1.06, 0.26, 0.03), black, H, (0, 0, 0.2))
+            self._m(bm_box(0.5, 0.08, 0.12, 0.02), material("#c0392b"), H, (0.55, -0.53, 1.6))
+        elif st in ("labcoat", "doctor"):
+            coat = material("#f5f6fa")
+            self._m(bm_box(2.08, 1.08, 1.0, 0.06), coat, self.root, (0, 0, 1.55))
+            self._m(bm_box(0.5, 0.06, 1.2, 0.02), material("#74b9ff"), H, (0, -0.53, 1.2))
+            if st == "doctor":
+                self._m(bm_box(0.08, 0.06, 0.9, 0.0), black, H, (-0.35, -0.55, 1.35), rot=(0, 20, 0))
+                self._m(bm_box(0.08, 0.06, 0.9, 0.0), black, H, (0.35, -0.55, 1.35), rot=(0, -20, 0))
+        elif st == "prisoner":
+            self._m(bm_box(1.0, 0.06, 0.5, 0.02), white, H, (0.35, -0.53, 1.45))
+            t = text_obj(f"{self.id}_num", str(1000 + hash(self.id) % 9000), 0.28, black, self.coll, 0.01)
+            t.parent = H
+            t.location = (0.35, -0.57, 1.45)
+            t.rotation_euler = (math.radians(90), 0, 0)
+        elif st == "dress":
+            sk = material(L["shirt"])
+            self._m(bm_box(2.3, 1.3, 1.0, 0.12), sk, self.root, (0, 0, 1.55))
+            self._m(bm_box(2.06, 1.06, 0.14, 0.02), white, H, (0, 0, 0.12))
+        elif st == "jersey":
+            t = text_obj(f"{self.id}_num", str(7 + hash(self.id) % 90), 0.8, white, self.coll, 0.02)
+            t.parent = H
+            t.location = (0, -0.53, 1.0)
+            t.rotation_euler = (math.radians(90), 0, 0)
+        elif st == "vest":
+            v = material(_shade(L["shirt"], 0.65))
+            for x in (-0.6, 0.6):
+                self._m(bm_box(0.75, 1.06, 1.85, 0.04), v, H, (x, 0, 1.0))
+        elif st == "jacket":
+            inner = material("#ecf0f1" if L["shirt"] in ("#2d3436", "#1e1e1e", "#34495e") else "#2d3436")
+            self._m(bm_box(0.6, 0.06, 1.9, 0.02), inner, H, (0, -0.52, 1.0))
+            for x in (-0.33, 0.33):
+                self._m(bm_box(0.06, 0.07, 1.9, 0.0), material(_shade(L["shirt"], 0.7)), H, (x, -0.53, 1.0))
+
+    def _hair(self, L):
+        st = L["hair"]
+        if st == "bald":
+            if L.get("age") == "elder":
+                hm = material(L["hair_color"], "fabric")
+                for x in (-0.62, 0.62):
+                    self._m(bm_box(0.12, 0.6, 0.35, 0.05), hm, self.neck, (x, 0.1, 0.65))
+            return
+        hm = material(L["hair_color"], "plastic")
+        N = self.neck
+        top = 0.06 + HEAD_H
+        if L.get("hat") in ("tophat", "police_hat", "cowboy", "hardhat", "beanie") and st not in ("long", "ponytail", "pigtails"):
+            # hats cover most hair: just side hair
+            self._m(bm_box(1.36, 1.1, 0.35, 0.12), hm, N, (0, 0.12, top - 0.25))
+            return
+        thick = 0.08 if st == "buzz" else 0.16
+        cap = bm_cyl(HEAD_R + thick * 0.45, 0.22 + thick, 32)
+        self._m(cap, hm, N, (0, 0.03, top - 0.02 + thick * 0.5), smooth=True)
+        self._m(bm_box(1.36, 0.62, 0.95, 0.2), hm, N, (0, 0.4, top - 0.42), smooth=False)  # back of head
+        if st == "spiky":
+            for i, (x, y, rx, ry) in enumerate(((-0.42, -0.3, -35, -20), (0, -0.38, -40, 0), (0.42, -0.3, -35, 20),
+                                                 (-0.3, 0.2, 10, -25), (0.3, 0.2, 10, 25), (0, 0.05, -5, 0))):
+                bm = bmesh.new()
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=0.34, radius2=0.02, depth=0.75)
+                self._m(bm, hm, N, (x, y, top + 0.3), rot=(rx, ry, 45))
+        elif st == "side_part":
+            self._m(bm_box(1.0, 0.5, 0.3, 0.12), hm, N, (-0.18, -0.36, top + 0.05), rot=(0, -8, 0))
+        elif st in ("long", "ponytail", "pigtails", "bun", "fringe"):
+            self._m(bm_box(1.3, 0.3, 0.26, 0.1), hm, N, (0, -0.52, top - 0.08))  # bangs
+        if st == "long":
+            self._m(bm_box(1.5, 0.6, 2.0, 0.2), hm, N, (0, 0.45, top - 1.15))
+            for x in (-0.7, 0.7):
+                self._m(bm_box(0.25, 0.9, 1.5, 0.1), hm, N, (x, 0.05, top - 0.95))
+        elif st == "ponytail":
+            self._m(bm_box(0.45, 0.45, 1.4, 0.2), hm, N, (0, 0.85, top - 0.6), rot=(-20, 0, 0))
+        elif st == "pigtails":
+            for x in (-0.85, 0.85):
+                self._m(bm_sphere(0.36), hm, N, (x, 0.2, top - 0.45), smooth=True)
+        elif st == "bun":
+            self._m(bm_sphere(0.42), hm, N, (0, 0.3, top + 0.25), smooth=True)
+        elif st == "curly":
+            for i in range(10):
+                a = i / 10 * 2 * math.pi
+                self._m(bm_sphere(0.32, 10, 8), hm, N, (math.cos(a) * 0.55, math.sin(a) * 0.5 + 0.08, top + 0.05),
+                        smooth=True)
+            self._m(bm_sphere(0.45, 12, 8), hm, N, (0, 0.05, top + 0.25), smooth=True)
+        elif st == "mohawk":
+            self._m(bm_box(0.3, 1.2, 0.7, 0.1), hm, N, (0, 0.05, top + 0.35))
+
+    def _hat(self, L):
+        h = L.get("hat")
+        if not h:
+            return
+        N = self.neck
+        top = 0.06 + HEAD_H
+        hc = material(L.get("hat_color", "#2d3436"))
+        if h == "cap":
+            self._m(bm_cyl(HEAD_R + 0.08, 0.4, 32), hc, N, (0, 0, top + 0.12), smooth=True)
+            self._m(bm_box(1.1, 0.75, 0.08, 0.03), hc, N, (0, -0.9, top - 0.02))
+        elif h == "beanie":
+            self._m(bm_cyl(HEAD_R + 0.1, 0.65, 32), hc, N, (0, 0.03, top + 0.05), smooth=True)
+            self._m(bm_cyl(HEAD_R + 0.13, 0.2, 32), material(_shade(L.get("hat_color", "#2d3436"), 0.75)), N,
+                    (0, 0.03, top - 0.2))
+        elif h == "tophat":
+            m = material("#141414")
+            self._m(bm_cyl(1.0, 0.08, 32), m, N, (0, 0, top + 0.02))
+            self._m(bm_cyl(0.6, 1.2, 32), m, N, (0, 0, top + 0.62))
+            self._m(bm_cyl(0.61, 0.18, 32), material("#8e1b1b"), N, (0, 0, top + 0.18))
+        elif h == "police_hat":
+            m = material("#1b2a44")
+            self._m(bm_cyl(HEAD_R + 0.12, 0.42, 32), m, N, (0, 0, top + 0.08))
+            self._m(bm_cyl(0.82, 0.12, 32), m, N, (0, 0, top + 0.32))
+            self._m(bm_box(1.0, 0.5, 0.06, 0.02), material("#111111"), N, (0, -0.78, top - 0.05))
+            self._m(bm_box(0.28, 0.05, 0.28, 0.02), material("#f5c542", "gold"), N, (0, -0.78, top + 0.2))
+        elif h == "crown":
+            g = material("#f5c542", "gold")
+            self._m(bm_cyl(0.62, 0.32, 24), g, N, (0, 0, top + 0.12))
+            for i in range(6):
+                a = i / 6 * 2 * math.pi
+                bm = bmesh.new()
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=0.15, radius2=0, depth=0.35)
+                self._m(bm, g, N, (math.sin(a) * 0.55, -math.cos(a) * 0.55, top + 0.45))
+            self._m(bm_sphere(0.1), material("#e74c3c", "emit", 0.6), N, (0, -0.63, top + 0.12))
+        elif h == "headphones":
+            self._m(bm_box(1.5, 0.22, 0.2, 0.08), hc, N, (0, 0.0, top + 0.12))
+            for x in (-0.72, 0.72):
+                self._m(bm_cyl(0.32, 0.25, 18), material("#1d1d22"), N, (x, 0, top - 0.55), rot=(0, 90, 0))
+        elif h == "hardhat":
+            y = material("#f1c40f")
+            self._m(bm_sphere(0.72, 20, 10), y, N, (0, 0, top - 0.05), smooth=True)
+            self._m(bm_cyl(0.92, 0.07, 28), y, N, (0, -0.05, top - 0.05))
+        elif h == "cowboy":
+            b = material("#8b5a2b")
+            self._m(bm_cyl(1.25, 0.08, 32), b, N, (0, 0, top + 0.02))
+            self._m(bm_cyl(0.6, 0.7, 24), b, N, (0, 0, top + 0.35))
+
+    def _acc(self, L):
+        N, H = self.neck, self.hip
+        black = material("#141418")
+        for a in L.get("acc", []):
+            if a in ("glasses", "sunglasses"):
+                z = 0.06 + HEAD_H * 0.6
+                y = -HEAD_R - 0.04
+                if a == "sunglasses":
+                    for x in (-0.24, 0.24):
+                        self._m(bm_box(0.4, 0.05, 0.26, 0.04), material("#111111", "glass" if False else "plastic"), N, (x, y, z))
+                    self._m(bm_box(0.12, 0.05, 0.05, 0.0), black, N, (0, y, z + 0.06))
+                else:
+                    for x in (-0.24, 0.24):
+                        for (sx, sz, ox, oz) in ((0.4, 0.05, 0, 0.15), (0.4, 0.05, 0, -0.15),
+                                                 (0.05, 0.3, -0.18, 0), (0.05, 0.3, 0.18, 0)):
+                            self._m(bm_box(sx, 0.05, sz, 0.0), black, N, (x + ox, y, z + oz))
+                    self._m(bm_box(0.1, 0.05, 0.05, 0.0), black, N, (0, y, z + 0.08))
+            elif a == "backpack":
+                self._m(bm_box(1.6, 0.6, 1.6, 0.15), material(L.get("hat_color", "#c0392b")), H, (0, 0.78, 1.0))
+            elif a == "chain":
+                g = material("#f5c542", "gold")
+                for i in range(7):
+                    t = (i - 3) / 3
+                    self._m(bm_box(0.16, 0.06, 0.16, 0.03), g, H, (t * 0.55, -0.53, 1.85 - (1 - t * t) * 0.55))
+            elif a == "scarf":
+                self._m(bm_cyl(0.62, 0.3, 20), material("#c0392b", "fabric"), N, (0, 0, 0.0))
+            elif a == "mustache":
+                self._m(bm_box(0.5, 0.06, 0.1, 0.03), material(L["hair_color"]), N, (0, -HEAD_R - 0.02, 0.06 + HEAD_H * 0.38))
+            elif a == "beard":
+                self._m(bm_box(0.9, 0.3, 0.38, 0.12), material(L["hair_color"]), N, (0, -0.45, 0.16))
+            elif a == "bowtie":
+                r = material("#c0392b")
+                self._m(bm_wedge(0.25, 0.08, 0.22), r, H, (-0.15, -0.53, 1.9), rot=(90, 0, 90))
+                self._m(bm_wedge(0.25, 0.08, 0.22), r, H, (0.15, -0.53, 1.9), rot=(90, 0, -90))
+
+    def add_held(self, kind):
+        """Props held in the right hand; toggled per frame."""
+        if kind in self.held:
+            return self.held[kind]
+        P = self.sh_r
+        loc = (0, -0.25, -2.0)
+        if kind == "phone":
+            ob = self._m(bm_box(0.5, 0.08, 0.9, 0.05), material("#111111"), P, loc)
+            self._m(bm_box(0.44, 0.02, 0.8, 0.0), material("#4aa3ff", "emit", 1.0), ob, (0, -0.05, 0))
+        elif kind == "money":
+            ob = self._m(bm_box(0.9, 0.45, 0.35, 0.03), material("#2ecc71"), P, (0, -0.35, -2.05))
+            self._m(bm_box(0.92, 0.47, 0.1, 0.0), material("#f5f6fa"), ob, (0, 0, 0))
+        elif kind == "card":
+            ob = self._m(bm_box(0.75, 0.04, 0.5, 0.03), material("#f5c542", "gold"), P, loc)
+        elif kind == "potion":
+            ob = self._m(bm_cyl(0.25, 0.5, 14), material("#ff3df2", "emit", 2.0), P, (0, -0.35, -2.1))
+            self._m(bm_cyl(0.1, 0.25, 10), material("#dff9fb", "glass"), ob, (0, 0, 0.35))
+        elif kind == "key":
+            ob = self._m(bm_box(0.12, 0.08, 0.7, 0.02), material("#f5c542", "gold"), P, loc)
+            self._m(bm_cyl(0.2, 0.08, 14), material("#f5c542", "gold"), ob, (0, 0, 0.4), rot=(90, 0, 0))
+        elif kind == "letter":
+            ob = self._m(bm_box(0.8, 0.04, 0.55, 0.02), material("#f5f6fa"), P, loc)
+            self._m(bm_box(0.15, 0.05, 0.15, 0.02), material("#c0392b"), ob, (0, -0.02, 0))
+        elif kind == "coin":
+            ob = self._m(bm_cyl(0.35, 0.08, 20), material("#f5c542", "gold"), P, loc, rot=(90, 0, 0))
+        elif kind == "gift":
+            ob = self._m(bm_box(0.8, 0.8, 0.8, 0.05), material("#e74c3c"), P, (0, -0.5, -2.1))
+            self._m(bm_box(0.84, 0.18, 0.84, 0.0), material("#f1c40f"), ob, (0, 0, 0))
+        elif kind == "watch":
+            ob = self._m(bm_cyl(0.3, 0.1, 18), material("#3dd5ff", "emit", 1.5), P, loc, rot=(90, 0, 0))
+        else:  # generic glowing orb
+            ob = self._m(bm_sphere(0.3), material("#fff23d", "emit", 2.0), P, (0, -0.35, -2.1), smooth=True)
+        self.held[kind] = ob
+        return ob
+
+
+def _shade(hexc, k):
+    h = hexc.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "#%02x%02x%02x" % (int(r * k), int(g * k), int(b * k))
+
+
+# ============================================================== effects
+
+
+class FX:
+    """3D effects. Positions are driven per frame from character data."""
+
+    def __init__(self, spec, coll, rigs):
+        self.spec = spec
+        self.kind = spec["type"]
+        self.objs = []
+        self.rigs = rigs
+        c = spec.get("color", "#ffe14d")
+        if self.kind == "label":
+            body = spec["text"]
+            front = text_obj("fx_label", body, spec.get("size", 1.1), material(c, "emit", 0.55), coll, 0.06)
+            back = text_obj("fx_label_o", body, spec.get("size", 1.1), material("#000000"), coll, 0.03,
+                            offset=0.07)
+            back.parent = front
+            back.location = (0, 0.02, 0)
+            self.objs = [front, back]
+            self.main = front
+        elif self.kind == "aura":
+            ob = mesh_obj("fx_aura", bm_cyl(1.9, 6.2, 32), material(c, "emit", 1.2, alpha=0.25), coll, smooth=True)
+            self.main = ob
+            self.objs = [ob]
+        elif self.kind == "portal":
+            bm = bmesh.new()
+            bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=3.2)
+            disc = mesh_obj("fx_portal", bm, material(c, "emit", 2.2, alpha=0.8), coll)
+            bm2 = bmesh.new()
+            ring = bpy.data.meshes.new("ring")
+            bpy_ring = bpy.data.objects.new("fx_portal_ring", ring)
+            link(bpy_ring, coll)
+            bm2 = bm_cyl(3.5, 0.4, 48)
+            bm2.to_mesh(ring)
+            bm2.free()
+            bpy_ring.data.materials.append(material(_shade(c, 0.6), "emit", 3.0))
+            bpy_ring.parent = disc
+            bpy_ring.scale = (1, 1, 1)
+            bpy_ring.location = (0, 0, -0.1)
+            for i in range(12):
+                sw = mesh_obj("fx_swirl", bm_box(0.25, 2.6, 0.05, 0.02), material("#ffffff", "emit", 3.0), coll)
+                sw.parent = disc
+                a = i / 12 * 2 * math.pi
+                sw.location = (math.cos(a) * 1.8, math.sin(a) * 1.8, 0.05)
+                sw.rotation_euler = (0, 0, a + 0.6)
+            self.main = disc
+            self.objs = [disc]
+        elif self.kind == "hologram":
+            bm = bmesh.new()
+            bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
+            bmesh.ops.scale(bm, vec=(7, 4.2, 1), verts=bm.verts)
+            pl = mesh_obj("fx_holo", bm, material(c, "emit", 1.0, alpha=0.35), coll)
+            t = text_obj("fx_holo_t", spec.get("text", ""), 0.9, material("#ffffff", "emit", 2.0), coll, 0.01)
+            t.parent = pl
+            t.location = (0, 0, 0.05)
+            self.main = pl
+            self.objs = [pl]
+        elif self.kind == "glow":
+            ob = mesh_obj("fx_glow", bm_sphere(spec.get("size", 0.6)), material(c, "emit", 3.0), coll, smooth=True)
+            ld = bpy.data.lights.new("fxl", "POINT")
+            ld.color = hex2rgba(c)[:3]
+            ld.energy = 300
+            lo = bpy.data.objects.new("fxl", ld)
+            link(lo, coll)
+            lo.parent = ob
+            self.light = lo
+            self.main = ob
+            self.objs = [ob]
+        elif self.kind == "particles":
+            n = spec.get("count", 36)
+            rng = np.random.default_rng(spec.get("seed", 1))
+            self.p0 = rng.normal(0, 1, (n, 3))
+            self.cols = spec.get("colors", [c])
+            self.objs = []
+            style = spec.get("style", "sparkle")
+            for i in range(n):
+                col = self.cols[i % len(self.cols)]
+                if style == "money":
+                    bm = bm_box(0.9, 0.45, 0.05, 0.01)
+                    mat = material("#2ecc71")
+                elif style == "confetti":
+                    bm = bm_box(0.25, 0.12, 0.02, 0.0)
+                    mat = material(col, "emit", 1.0)
+                elif style == "smoke":
+                    bm = bm_sphere(0.6, 8, 6)
+                    mat = material("#9aa0a6", "plastic", alpha=0.5)
+                else:
+                    bm = bm_box(0.18, 0.18, 0.18, 0.02)
+                    mat = material(col, "emit", 3.0)
+                self.objs.append(mesh_obj("fx_p", bm, mat, coll))
+            self.style = style
+            self.main = None
+        elif self.kind == "beam":
+            ob = mesh_obj("fx_beam", bm_cyl(0.18, 1.0, 12), material(c, "emit", 4.0), coll)
+            self.main = ob
+            self.objs = [ob]
+        elif self.kind == "lightning":
+            self.objs = [mesh_obj("fx_bolt", bm_box(0.15, 0.15, 1.0, 0.0), material(c, "emit", 5.0), coll)
+                         for _ in range(8)]
+            self.main = None
+        self.hide_all()
+
+    def hide_all(self):
+        for o in self.objs:
+            o.hide_render = True
+            o.hide_viewport = True
+            for ch in o.children_recursive:
+                ch.hide_render = True
+        if hasattr(self, "light"):
+            self.light.hide_render = True
+
+    def show(self, objs=None):
+        for o in (objs or self.objs):
+            o.hide_render = False
+            for ch in o.children_recursive:
+                ch.hide_render = False
+        if hasattr(self, "light"):
+            self.light.hide_render = False
+
+    def update(self, t, cam_loc, anim):
+        s = self.spec
+        if not (s["t0"] <= t <= s["t1"]):
+            self.hide_all()
+            return
+        self.show()
+        age = t - s["t0"]
+        left = s["t1"] - t
+        pop = min(1.0, age / 0.18)
+        pop = 1 + 0.25 * math.sin(math.pi * pop) if pop < 1 else 1.0
+        fade = min(1.0, left / 0.15, age / 0.12)
+        anchor = Vector(s.get("pos", (0, 0, 0)))
+        if s.get("who") is not None:
+            ci = s["who_index"]
+            f = anim["frame"]
+            root = anim["chars"][ci][f]
+            sc = anim["scales"][ci]
+            anchor = Vector((root[0], root[1], root[2] + 6.3 * sc))
+        if self.kind == "label":
+            m = self.main
+            m.location = anchor + Vector(s.get("offset", (0, 0, 0)))
+            m.location.z += 0.08 * math.sin(t * 4)
+            d = cam_loc - m.location
+            m.rotation_euler = (math.radians(90), 0, math.atan2(d.y, d.x) + math.pi / 2)
+            k = s.get("scale", 1.0) * pop * max(0.01, fade)
+            m.scale = (k, k, k)
+        elif self.kind == "aura":
+            a = anchor.copy()
+            a.z -= 6.6 * (anim["scales"][s["who_index"]] if s.get("who") is not None else 1) - 3.0
+            self.main.location = a
+            k = 1 + 0.06 * math.sin(t * 9)
+            self.main.scale = (k * fade, k * fade, 1)
+        elif self.kind == "portal":
+            self.main.location = anchor
+            self.main.rotation_euler = (math.radians(90), 0, math.radians(s.get("yaw", 0)))
+            grow = min(1, age / 0.6)
+            self.main.scale = (grow * fade, grow * fade, 1)
+            self.main.rotation_euler.rotate_axis("Z", 0) if False else None
+            for ch in self.main.children:
+                if ch.name.startswith("fx_swirl"):
+                    pass
+            self.main.delta_rotation_euler = (0, t * 2.5, 0)
+        elif self.kind == "hologram":
+            m = self.main
+            m.location = anchor + Vector(s.get("offset", (0, 0, 0)))
+            d = cam_loc - m.location
+            m.rotation_euler = (math.radians(90), 0, math.atan2(d.y, d.x) + math.pi / 2)
+            flick = 0.85 + 0.15 * math.sin(t * 40)
+            m.scale = (pop * flick * fade, pop * fade, 1)
+        elif self.kind == "glow":
+            self.main.location = anchor + Vector(s.get("offset", (0, 0, 0)))
+            k = (1 + 0.15 * math.sin(t * 6)) * fade
+            self.main.scale = (k, k, k)
+            self.light.data.energy = 300 * fade
+        elif self.kind == "particles":
+            style = self.style
+            for i, o in enumerate(self.objs):
+                p0 = self.p0[i]
+                if style == "money":
+                    ph = (age * 0.6 + (i * 0.137) % 1) % 1
+                    o.location = anchor + Vector((p0[0] * 5, p0[1] * 3, 10 - ph * 12))
+                    o.rotation_euler = (t * 3 + i, t * 2 + i * 0.5, i)
+                elif style == "confetti":
+                    v = Vector((p0[0] * 6, p0[1] * 6, abs(p0[2]) * 9 + 5))
+                    o.location = anchor + v * min(age, 1.5) * 0.7 + Vector((0, 0, -4.9 * max(0, age - 0.2) ** 2 * 0.6))
+                    o.rotation_euler = (t * 7 + i, t * 5, i)
+                elif style == "smoke":
+                    o.location = anchor + Vector((p0[0] * 1.2 * (1 + age), p0[1] * 1.2 * (1 + age), age * 3 + abs(p0[2])))
+                    k = (0.6 + age) * fade
+                    o.scale = (k, k, k)
+                else:  # sparkle swirl around anchor
+                    a = t * 2.2 + i * 2.4
+                    rad = 1.6 + 0.6 * math.sin(i)
+                    o.location = anchor + Vector((math.cos(a) * rad, math.sin(a) * rad,
+                                                  -5.5 + ((age * 1.5 + i * 0.29) % 1) * 7))
+                    k = fade * (0.6 + 0.4 * math.sin(t * 10 + i))
+                    o.scale = (k, k, k)
+        elif self.kind == "beam":
+            ci = s["who_index"]
+            f = anim["frame"]
+            root = anim["chars"][ci][f]
+            yaw = math.radians(root[3])
+            fwd = Vector((math.sin(yaw), -math.cos(yaw), 0))
+            start = Vector((root[0], root[1], 3.6 * anim["scales"][ci])) + fwd * 1.0
+            end = Vector(s["target_pos"]) if s.get("target_pos") else start + fwd * 25
+            d = end - start
+            self.main.location = (start + end) / 2
+            self.main.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+            w = fade * (1 + 0.2 * math.sin(t * 50))
+            self.main.scale = (w, w, d.length)
+        elif self.kind == "lightning":
+            rng = np.random.default_rng(int(t * 30))
+            p = anchor + Vector((0, 0, 14))
+            for o in self.objs:
+                q = p + Vector((rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), -2.2))
+                d = q - p
+                o.location = (p + q) / 2
+                o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+                o.scale = (1, 1, d.length)
+                p = q
+
+
+# ============================================================== main
+
+
+def setup_render(cfg):
+    sc = bpy.context.scene
+    r = sc.render
+    scale = cfg.get("scale", 1.0)
+    r.resolution_x = int(cfg["width"] * scale) // 2 * 2
+    r.resolution_y = int(cfg["height"] * scale) // 2 * 2
+    r.resolution_percentage = 100
+    r.fps = cfg["fps"]
+    eng = cfg.get("engine", "eevee").lower()
+    r.engine = {"eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH", "cycles": "CYCLES"}.get(eng, "BLENDER_EEVEE")
+    if r.engine == "BLENDER_EEVEE":
+        e = sc.eevee
+        e.taa_render_samples = cfg.get("eevee_samples", 8)
+        rt = cfg.get("raytrace", True)
+        for attr, val in (("use_shadows", True), ("use_raytracing", rt), ("shadow_resolution_scale", cfg.get("shadow_scale", 1.0)), ("shadow_ray_count", 1),
+                          ("shadow_step_count", 4), ("use_fast_gi", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
+                          ("horizon_quality", 0.5), ("use_gtao", True), ("gtao_distance", 1.5)):
+            try:
+                setattr(e, attr, val)
+            except Exception:
+                pass
+        try:
+            e.ray_tracing_options.resolution_scale = "4"
+            e.ray_tracing_options.use_denoise = True
+        except Exception:
+            pass
+    elif r.engine == "CYCLES":
+        sc.cycles.samples = cfg.get("cycles_samples", 32)
+        sc.cycles.use_denoising = True
+        if cfg.get("device") != "cpu":
+            try:
+                prefs = bpy.context.preferences.addons["cycles"].preferences
+                for dev in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
+                    try:
+                        prefs.compute_device_type = dev
+                        prefs.get_devices()
+                        if any(d.type == dev for d in prefs.devices):
+                            for d in prefs.devices:
+                                d.use = True
+                            sc.cycles.device = "GPU"
+                            break
+                    except Exception:
+                        continue
+            except Exception:
+                pass
+    vs = sc.view_settings
+    try:
+        vs.view_transform = "AgX"
+        vs.look = "AgX - Punchy"
+    except Exception:
+        try:
+            vs.view_transform = "Standard"
+        except Exception:
+            pass
+    vs.exposure = cfg.get("exposure", 0.15)
+    fmt = cfg.get("frame_format", "JPEG")
+    r.image_settings.file_format = fmt
+    if fmt == "JPEG":
+        r.image_settings.quality = cfg.get("jpeg_quality", 92)
+    r.use_persistent_data = True
+
+
+def build(scene_spec, face_dir):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    setup_render(scene_spec["render"])
+    world_coll = bpy.data.collections.new("World")
+    bpy.context.scene.collection.children.link(world_coll)
+    loc_info = []
+    for loc in scene_spec["locations"]:
+        coll = bpy.data.collections.new(loc["name"])
+        bpy.context.scene.collection.children.link(coll)
+        for part in loc["parts"]:
+            build_part(part, coll)
+        lights = [build_light(li, coll) for li in loc["lights"]]
+        loc_info.append({"name": loc["name"], "world": loc["world"], "lights": lights, "origin": loc["origin"]})
+    rigs = []
+    char_coll = bpy.data.collections.new("Characters")
+    bpy.context.scene.collection.children.link(char_coll)
+    for ch in scene_spec["characters"]:
+        rig = Rig(ch["id"], ch["look"], char_coll, face_dir)
+        for item in ch.get("held_items", []):
+            rig.add_held(item)
+        rigs.append(rig)
+    fx_coll = bpy.data.collections.new("FX")
+    bpy.context.scene.collection.children.link(fx_coll)
+    fxs = [FX(s, fx_coll, rigs) for s in scene_spec["fx"]]
+    cam_data = bpy.data.cameras.new("Cam")
+    cam_data.sensor_fit = "VERTICAL"
+    cam_data.sensor_height = 36
+    cam_data.clip_start = 0.3
+    cam_data.clip_end = 900
+    cam = bpy.data.objects.new("Cam", cam_data)
+    link(cam)
+    bpy.context.scene.camera = cam
+    # one world + one sun reused; switched per location
+    sun_ld = bpy.data.lights.new("Sun", "SUN")
+    sun = bpy.data.objects.new("Sun", sun_ld)
+    link(sun)
+    sun_ld.angle = math.radians(4)
+    bg = build_world(scene_spec["locations"][0]["world"])
+    # accent light for environment effects (alarm, golden glow...)
+    acc_ld = bpy.data.lights.new("Accent", "POINT")
+    acc_ld.energy = 0
+    acc = bpy.data.objects.new("Accent", acc_ld)
+    link(acc)
+    return dict(rigs=rigs, fxs=fxs, cam=cam, sun=sun, bg=bg, locs=loc_info, accent=acc)
+
+
+def apply_world(ctx, li, env_tint):
+    w = ctx["locs"][li]["world"]
+    nt = bpy.context.scene.world.node_tree
+    ramp = [n for n in nt.nodes if n.type == "VALTORGB"][0]
+    ramp.color_ramp.elements[0].color = hex2rgba(w["horizon"])
+    ramp.color_ramp.elements[1].color = hex2rgba(w["top"])
+    ctx["bg"].inputs["Strength"].default_value = w["strength"] * env_tint[3]
+    s = w.get("sun")
+    sun = ctx["sun"]
+    if s:
+        sun.hide_render = False
+        sun.data.energy = s["energy"] * env_tint[3]
+        sun.data.color = hex2rgba(s["color"])[:3]
+        sun.rotation_euler = Euler([math.radians(a) for a in s["dir"]], "XYZ")
+    else:
+        sun.hide_render = True
+    for j, L in enumerate(ctx["locs"]):
+        for lo in L["lights"]:
+            lo.hide_render = j != li
+
+
+def apply_frame(ctx, anim, f, t, spec):
+    chars = anim["chars"]          # [C, F, 3+1+N] : x y z yaw + joints
+    for ci, rig in enumerate(ctx["rigs"]):
+        a = chars[ci][f]
+        rig.root.location = (a[0], a[1], a[2])
+        rig.root.rotation_euler = (math.radians(a[18]), 0, math.radians(a[3]))
+        # a[4] torso lean, a[5] torso twist, a[6..8] head pitch/yaw/roll, a[9..10] armL fwd/out,
+        # a[11..12] armR fwd/out, a[13] legL, a[14] legR, a[15] eyes, a[16] mouth, a[17] held id
+        rig.hip.rotation_euler = (math.radians(-a[4]), 0, math.radians(a[5]))
+        rig.neck.rotation_euler = (math.radians(a[6]), math.radians(a[8]), math.radians(a[7]))
+        rig.sh_l.rotation_euler = (math.radians(-a[9]), math.radians(a[10]), 0)
+        rig.sh_r.rotation_euler = (math.radians(-a[11]), math.radians(-a[12]), 0)
+        rig.leg_l.rotation_euler = (math.radians(-a[13]), 0, 0)
+        rig.leg_r.rotation_euler = (math.radians(-a[14]), 0, 0)
+        from inthistown.world.faces import cell_offset
+        ex, ey = cell_offset(int(a[15]))
+        mx, my = cell_offset(int(a[16]))
+        rig.map_eyes.inputs["Location"].default_value = (ex, ey, 0)
+        rig.map_mouth.inputs["Location"].default_value = (mx, my, 0)
+        held = int(a[17])
+        items = spec["characters"][ci].get("held_items", [])
+        for k, (name, ob) in enumerate(rig.held.items()):
+            vis = held > 0 and items.index(name) == held - 1
+            ob.hide_render = not vis
+            for c in ob.children:
+                c.hide_render = not vis
+    cam = anim["camera"][f]       # x y z tx ty tz lens roll
+    ctx["cam"].location = cam[0:3]
+    d = Vector(cam[3:6]) - Vector(cam[0:3])
+    q = d.to_track_quat("-Z", "Y")
+    e = q.to_euler()
+    ctx["cam"].rotation_euler = e
+    if cam[7]:
+        ctx["cam"].rotation_euler.rotate_axis("Z", math.radians(cam[7]))
+    ctx["cam"].data.lens = cam[6]
+    li = int(anim["loc_index"][f])
+    env = anim["env"][f]           # r g b intensity_mult accent_energy
+    apply_world(ctx, li, env)
+    acc = ctx["accent"]
+    acc.data.energy = float(env[4])
+    acc.data.color = (float(env[0]), float(env[1]), float(env[2]))
+    acc.location = Vector(cam[3:6]) + Vector((0, 0, 6))
+    cam_loc = Vector(cam[0:3])
+    anim_ctx = {"chars": chars, "frame": f, "scales": [c["look"]["scale"] for c in spec["characters"]]}
+    for fx in ctx["fxs"]:
+        fx.update(t, cam_loc, anim_ctx)
+
+
+def main():
+    args = sys.argv[1:]
+    if "--" in args:
+        args = args[args.index("--") + 1:]
+    scene_path, anim_path, out_dir = Path(args[0]), Path(args[1]), Path(args[2])
+    spec = json.loads(scene_path.read_text(encoding="utf-8"))
+    anim = dict(np.load(anim_path))
+    n = anim["camera"].shape[0]
+    start = int(args[3]) if len(args) > 3 else 0
+    end = int(args[4]) if len(args) > 4 else n - 1
+    only = None
+    if len(args) > 5 and args[5]:
+        only = set(int(x) for x in args[5].split(","))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ext = "jpg" if spec["render"].get("frame_format", "JPEG") == "JPEG" else "png"
+    todo = [f for f in range(start, end + 1)
+            if (only is None or f in only) and not (out_dir / f"{f:05d}.{ext}").exists()]
+    print(f"[render] {len(todo)} frames to render ({start}-{end})", flush=True)
+    if not todo:
+        return
+    t_build = time.time()
+    sys.path.insert(0, str(ROOT))
+    ctx = build(spec, Path(spec["face_dir"]))
+    print(f"[render] scene built in {time.time() - t_build:.1f}s", flush=True)
+    fps = spec["render"]["fps"]
+    sc = bpy.context.scene
+    t0 = time.time()
+    for k, f in enumerate(todo):
+        apply_frame(ctx, anim, f, f / fps, spec)
+        target = out_dir / f"{f:05d}.{ext}"
+        tmp = out_dir / f"_tmp_{f:05d}.{ext}"
+        sc.render.filepath = str(tmp)
+        bpy.ops.render.render(write_still=True)
+        os.replace(tmp, target)                # atomic: never leaves half-written frames
+        if k % 10 == 0 or k == len(todo) - 1:
+            el = time.time() - t0
+            print(f"[render] frame {f} ({k + 1}/{len(todo)}) {el / (k + 1):.2f}s/frame", flush=True)
+
+
+if __name__ == "__main__":
+    main()

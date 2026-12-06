@@ -1,0 +1,21 @@
+# Python 3.13 (64-bit) - required by the bpy (Blender as a module) wheel.
+bpy>=4.4                 # Blender 3D renderer as a Python module (GPL)
+numpy
+scipy
+pillow
+soundfile
+onnxruntime              # Kokoro TTS inference (CPU; onnxruntime-gpu also works)
+tokenizers
+spacy>=3.7
+num2words
+regex
+phonemizer-fork
+espeakng-loader
+faster-whisper           # QA: speech intelligibility + subtitle sync check
+imageio-ffmpeg           # bundled FFmpeg binary (system FFmpeg is used if present)
+fastapi
+uvicorn
+python-multipart
+huggingface_hub
+pytest
+# misaki (Kokoro's G2P) is installed separately with --no-deps, see install_windows.bat

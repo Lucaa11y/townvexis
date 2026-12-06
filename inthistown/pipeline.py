@@ -1,0 +1,469 @@
+"""End-to-end production pipeline with caching, resume and automatic fixes.
+
+  story -> score -> TTS + word timestamps -> plan (scenes, animation, camera, FX)
+  -> 3D render -> audio mix -> composite + subtitles -> QA -> auto-fix -> metadata
+
+Every step writes its result into output/<production id>/ together with a
+hash of its inputs (state.json).  Re-running a production skips every step
+whose inputs did not change, and a crashed render resumes at the first
+missing frame.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import uuid
+from pathlib import Path
+
+import numpy as np
+
+from . import db
+from .config import ROOT, load_config, path, setup_logging
+
+log = logging.getLogger("pipeline")
+
+STEPS = ["story", "tts", "plan", "render", "mix", "composite", "qa", "metadata"]
+
+
+class Cancelled(Exception):
+    pass
+
+
+def _h(*parts) -> str:
+    return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+class Production:
+    def __init__(self, pid: str):
+        self.pid = pid
+        self.dir = path(load_config()["paths"]["output_dir"]) / pid
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.state_file = self.dir / "state.json"
+        self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {"steps": {}}
+        self.progress_cb = None
+        self.cancel = threading.Event()
+
+    # ---------------------------------------------------------------- utils
+    def save_state(self):
+        tmp = self.state_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.state, indent=1))
+        os.replace(tmp, self.state_file)
+
+    def done(self, step, h):
+        return self.state["steps"].get(step) == h
+
+    def mark(self, step, h):
+        self.state["steps"][step] = h
+        # invalidate everything after this step if its hash changed
+        self.save_state()
+
+    def invalidate_from(self, step):
+        i = STEPS.index(step)
+        for s in STEPS[i:]:
+            self.state["steps"].pop(s, None)
+        self.save_state()
+
+    def report(self, step, frac, msg=""):
+        overall = (STEPS.index(step) + max(0.0, min(1.0, frac))) / len(STEPS)
+        if step == "render":
+            overall = (STEPS.index("render") + frac * 3.0) / (len(STEPS) + 2)
+        elif STEPS.index(step) > STEPS.index("render"):
+            overall = (STEPS.index(step) + 2 + frac) / (len(STEPS) + 2)
+        else:
+            overall = (STEPS.index(step) + frac) / (len(STEPS) + 2)
+        db.upsert_production(self.pid, status="running", step=step, progress=round(overall, 4))
+        if self.progress_cb:
+            self.progress_cb(self.pid, step, overall, msg)
+        if self.cancel.is_set():
+            raise Cancelled()
+
+    def jload(self, name):
+        return json.loads((self.dir / name).read_text(encoding="utf-8"))
+
+    def jsave(self, name, data):
+        (self.dir / name).write_text(json.dumps(data, indent=1, default=_np_default), encoding="utf-8")
+
+    # ---------------------------------------------------------------- steps
+    def step_tts(self, story):
+        cfg = load_config()
+        t = cfg["tts"]
+        text = " ".join(b["text"] for b in story["beats"])
+        h = _h(text, t["voice"], t["speed"], t["sentence_pause"], "v2")
+        if self.done("tts", h) and (self.dir / "voice.wav").exists():
+            return self.jload("words.json")
+        self.report("tts", 0.1, "synthesising narration")
+        from .tts.kokoro_engine import get_engine, write_wav, SR
+        eng = get_engine(cfg)
+        speed = t["speed"]
+        max_audio = cfg["video"]["max_seconds"] - 1.0
+        for attempt in range(4):
+            eng.speed = speed
+            audio, words = eng.synthesize(text, t["sentence_pause"])
+            dur = len(audio) / SR
+            if dur <= max_audio:
+                break
+            # too long: speak slightly faster (never more than +10 %), else the story must change
+            speed = round(speed * min(1.05, max_audio / dur + 0.01), 3)
+            if speed > t["speed"] * 1.1:
+                raise StoryTooLong(f"narration {dur:.1f}s > {max_audio:.1f}s even at faster speed")
+        write_wav(self.dir / "voice.wav", audio)
+        data = {"words": [w.to_dict() for w in words], "duration": len(audio) / SR, "speed": speed,
+                "voice": t["voice"]}
+        self.jsave("words.json", data)
+        self.mark("tts", h)
+        return data
+
+    def step_plan(self, story, words):
+        cfg = load_config()
+        overrides = self.state.get("camera_overrides", {})
+        h = _h(story["beats"], story["cast"], words["duration"], cfg["render"], cfg["video"], overrides,
+               self.state["steps"].get("tts"), "plan-v3")
+        if self.done("plan", h) and (self.dir / "anim.npz").exists():
+            return self.jload("plan.json")
+        self.report("plan", 0.2, "planning scenes, animation and camera")
+        from .plan.planner import Planner
+        from .world.faces import build_atlases, STYLES
+        fdir = path(cfg["paths"]["cache_dir"]) / "faces"
+        for s in STYLES:
+            build_atlases(s, fdir)
+        P = Planner(story, words["words"], words["duration"], cfg, fdir, seed=story.get("seed", 1),
+                    cam_overrides={int(k): v for k, v in overrides.items()})
+        res = P.plan()
+        self.jsave("scene.json", res["scene"])
+        np.savez_compressed(self.dir / "anim.npz", **res["anim"])
+        plan = {k: res[k] for k in ("overlays", "sfx", "shots", "timing", "duration", "frames", "issues", "cast")}
+        self.jsave("plan.json", plan)
+        # a new plan means old frames are invalid
+        if (self.dir / "frames").exists() and self.state["steps"].get("plan") not in (None, h):
+            shutil.rmtree(self.dir / "frames")
+        self.mark("plan", h)
+        return plan
+
+    def render_frames(self, plan, only: list[int] | None = None):
+        """Render frames with N parallel Blender processes; restarts crashed workers (finished frames kept)."""
+        cfg = load_config()
+        frames = self.dir / "frames"
+        frames.mkdir(exist_ok=True)
+        ext = "jpg" if cfg["render"]["frame_format"] == "JPEG" else "png"
+        py = cfg["render"].get("blender_python") or sys.executable
+        wanted = sorted(only) if only else list(range(plan["frames"]))
+
+        def missing():
+            return [f for f in wanted if not (frames / f"{f:05d}.{ext}").exists()]
+
+        todo = missing()
+        if not todo:
+            return
+        workers = max(1, int(cfg["render"].get("workers", 1)))
+        logf = open(self.dir / "render.log", "a", encoding="utf-8")
+        t0 = time.time()
+        n_total = len(todo)
+        for attempt in range(3):
+            todo = missing()
+            if not todo:
+                break
+            k = max(1, min(workers, len(todo) // 30 or 1))
+            size = int(np.ceil(len(todo) / k))
+            chunks = [todo[i * size:(i + 1) * size] for i in range(k)]
+            procs = []
+            for ch in chunks:
+                if not ch:
+                    continue
+                cmd = [py, "-m", "inthistown.render.blender_scene", str(self.dir / "scene.json"),
+                       str(self.dir / "anim.npz"), str(frames), str(ch[0]), str(ch[-1]),
+                       ",".join(map(str, ch))]
+                procs.append(subprocess.Popen(cmd, cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT))
+            try:
+                while any(p.poll() is None for p in procs):
+                    time.sleep(2.0)
+                    left = len(missing())
+                    done_n = n_total - left
+                    spf = (time.time() - t0) / max(1, done_n)
+                    self.report("render", done_n / n_total,
+                                f"frame {done_n}/{n_total}, {spf:.1f}s/frame, ~{left * spf / 60:.0f} min left")
+            except Cancelled:
+                for p in procs:
+                    p.kill()
+                raise
+            bad = [p.returncode for p in procs if p.returncode != 0]
+            if not bad:
+                break
+            log.warning("render worker(s) exited with %s (attempt %d), resuming", bad, attempt + 1)
+        logf.close()
+        left = missing()
+        if left:
+            raise RuntimeError(f"render incomplete: {len(left)} frames missing (see render.log)")
+
+    def step_render(self, plan):
+        h = _h(self.state["steps"].get("plan"), "render-v1")
+        if self.done("render", h):
+            return
+        self.report("render", 0.0, "starting 3D render")
+        self.render_frames(plan)
+        self.mark("render", h)
+
+    def step_mix(self, plan):
+        cfg = load_config()
+        from .audio.mixer import mix, music_file
+        mf, _ = music_file(cfg)
+        h = _h(self.state["steps"].get("tts"), plan["sfx"], plan["duration"], cfg["audio"], str(mf),
+               mf.stat().st_mtime if mf.exists() else 0)
+        if self.done("mix", h) and (self.dir / "mix.json").exists():
+            return self.jload("mix.json")
+        self.report("mix", 0.3, "mixing voice, music and sound effects")
+        stats = mix(self.dir / "voice.wav", plan["duration"], plan["sfx"], self.dir / "audio_mix.wav")
+        self.jsave("mix.json", stats)
+        self.mark("mix", h)
+        return stats
+
+    def step_composite(self, plan, words):
+        cfg = load_config()
+        h = _h(self.state["steps"].get("render"), self.state["steps"].get("mix"), cfg["subtitles"],
+               cfg["video"], self.state.get("rerendered", 0), "comp-v2")
+        if self.done("composite", h) and (self.dir / "final.mp4").exists():
+            return self.jload("composite.json")
+        self.report("composite", 0.0, "subtitles, overlays and encoding")
+        from .compositor import composite
+        res = composite(self.dir / "frames", plan, words["words"], self.dir / "audio_mix.wav",
+                        self.dir / "final.mp4", progress=lambda k: self.report("composite", k))
+        self.jsave("composite.json", res)
+        self.mark("composite", h)
+        return res
+
+    def step_qa(self, story, plan, words, comp, mixs):
+        from .qa import run_qa
+        self.report("qa", 0.1, "quality control")
+        prev = [{"id": u["id"], "text": u["text"]} for u in db.used_stories()]
+        res = run_qa(self.dir, plan, story, words["words"], comp, mixs, prev)
+        self.jsave("qa.json", res)
+        return res
+
+    # ---------------------------------------------------------------- run
+    def run(self, story: dict | None = None):
+        setup_logging()
+        cfg = load_config()
+        if story is None:
+            story = self.jload("story.json")
+        else:
+            self.jsave("story.json", story)
+        db.upsert_production(self.pid, story_id=story["id"], status="running", step="story", progress=0.0,
+                             error=None)
+        try:
+            words = self.step_tts(story)
+            plan = self.step_plan(story, words)
+            self.step_render(plan)
+            mixs = self.step_mix(plan)
+            comp = self.step_composite(plan, words)
+            qa = self.step_qa(story, plan, words, comp, mixs)
+            # ---- automatic fixes, then re-check (at most 2 rounds)
+            for rnd in range(2):
+                fixed = self.auto_fix(qa, story, plan)
+                if not fixed:
+                    break
+                plan = self.jload("plan.json")
+                mixs = self.step_mix(plan)
+                comp = self.step_composite(plan, words)
+                qa = self.step_qa(story, plan, words, comp, mixs)
+            from .metadata import build
+            meta = build(story)
+            meta["qa_summary"] = {"passed": qa["passed"], "fails": qa["fails"],
+                                  "human_review": [c["name"] for c in qa["checks"] if c["status"] == "human"]}
+            self.jsave("metadata.json", meta)
+            db.mark_used(story["id"])
+            db.upsert_production(self.pid, status="done" if qa["passed"] else "done_with_warnings",
+                                 step="metadata", progress=1.0, video=str(self.dir / "final.mp4"),
+                                 qa={"passed": qa["passed"], "fails": qa["fails"]}, meta=meta)
+            self.report_final = qa
+            return {"video": str(self.dir / "final.mp4"), "qa": qa, "meta": meta}
+        except Cancelled:
+            db.upsert_production(self.pid, status="cancelled", error="cancelled by user")
+            raise
+        except Exception as e:
+            log.error("production %s failed: %s\n%s", self.pid, e, traceback.format_exc())
+            db.upsert_production(self.pid, status="error", error=f"{type(e).__name__}: {e}")
+            raise
+
+    def auto_fix(self, qa, story, plan) -> bool:
+        """Repair what can be repaired automatically. Returns True if anything changed."""
+        changed = False
+        fa = qa.get("frame_analysis", {})
+        bad = fa.get("bad_shots", [])
+        weak = [i for i, s in enumerate(plan["shots"]) if s["subject_visible"] < 0.5]
+        targets = sorted(set(bad) | set(weak))
+        tried = self.state.setdefault("fix_attempts", {})
+        targets = [t for t in targets if tried.get(str(t), 0) < 2]
+        if targets:
+            log.info("auto-fix: re-solving camera for shots %s", targets)
+            for t in targets:
+                tried[str(t)] = tried.get(str(t), 0) + 1
+            self.save_state()
+            self.regenerate_shots(targets, reason="qa")
+            changed = True
+        return changed
+
+    def regenerate_shots(self, shot_ids: list[int], reason="user"):
+        """New camera for the given shots; only their frames are re-rendered."""
+        plan = self.jload("plan.json")
+        story = self.jload("story.json")
+        words = self.jload("words.json")
+        ov = self.state.setdefault("camera_overrides", {})
+        alt = ["medium", "wide", "close", "low", "ots", "high"]
+        for sid in shot_ids:
+            s = plan["shots"][sid]
+            cur = ov.get(str(sid), {})
+            n = cur.get("n", 0) + 1
+            kinds = [k for k in alt if k != s["kind"]]
+            ov[str(sid)] = {"kind": kinds[(n - 1) % len(kinds)], "side": -1 if n % 2 else 1, "n": n}
+        self.save_state()
+        old_cam = np.load(self.dir / "anim.npz")["camera"].copy()
+        self.state["steps"].pop("plan", None)
+        new_plan = self.step_plan(story, words)
+        new_cam = np.load(self.dir / "anim.npz")["camera"]
+        # delete frames whose camera changed, then render only those
+        frames = self.dir / "frames"
+        diff = np.where(np.abs(new_cam - old_cam).max(1) > 1e-4)[0].tolist() if old_cam.shape == new_cam.shape \
+            else list(range(new_plan["frames"]))
+        for f in diff:
+            for ext in ("jpg", "png"):
+                (frames / f"{f:05d}.{ext}").unlink(missing_ok=True)
+        if diff:
+            self.render_frames(new_plan, only=diff)
+        self.state["steps"]["render"] = _h(self.state["steps"].get("plan"), "render-v1")
+        self.state["rerendered"] = self.state.get("rerendered", 0) + 1
+        self.save_state()
+        return diff
+
+
+class StoryTooLong(RuntimeError):
+    pass
+
+
+def _np_default(o):
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return float(o)
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    return str(o)
+
+
+def new_production_id() -> str:
+    return time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+
+
+def produce(idea=None, script=None, theme=None, story=None, progress_cb=None, cancel=None) -> dict:
+    """Generate a story (unless given) and produce one finished short."""
+    from .story.generator import generate_story
+    setup_logging()
+    pid = new_production_id()
+    P = Production(pid)
+    P.progress_cb = progress_cb
+    if cancel is not None:
+        P.cancel = cancel
+    db.upsert_production(pid, status="running", step="story", progress=0.0)
+    for attempt in range(4):
+        if story is None:
+            if progress_cb:
+                progress_cb(pid, "story", 0.0, "writing story")
+            story = generate_story(idea=idea, theme=theme, script=script)
+        db.mark_used(story["id"])          # reserve now so parallel/batch jobs never pick the same story
+        try:
+            return {"pid": pid, **P.run(story)}
+        except StoryTooLong as e:
+            if script:
+                db.upsert_production(pid, status="error", error=f"Your script is too long for 40 s: {e}")
+                raise
+            log.warning("story too long (%s), picking another", e)
+            db.save_story(story, used=True)    # never pick it again
+            story = None
+            P.invalidate_from("tts")
+        except Exception:
+            if not script:
+                db.release(story["id"])        # failed production: the story may be used again later
+            raise
+    raise RuntimeError("could not find a story that fits 40 seconds")
+
+
+# ===================================================================== job queue
+class JobQueue:
+    """Sequential background worker used by the web UI (rendering is CPU/GPU bound)."""
+
+    def __init__(self):
+        self.jobs: list[dict] = []
+        self.lock = threading.Lock()
+        self.cv = threading.Condition(self.lock)
+        self.current_cancel = None
+        threading.Thread(target=self._worker, daemon=True).start()
+
+    def submit(self, kind="produce", **kw) -> dict:
+        job = {"id": uuid.uuid4().hex[:8], "kind": kind, "params": kw, "status": "queued", "progress": 0.0,
+               "step": "", "message": "", "pid": None, "error": None, "created": time.time()}
+        with self.cv:
+            self.jobs.append(job)
+            self.cv.notify()
+        return job
+
+    def cancel(self, job_id):
+        with self.lock:
+            for j in self.jobs:
+                if j["id"] == job_id:
+                    if j["status"] == "queued":
+                        j["status"] = "cancelled"
+                    elif j["status"] == "running" and self.current_cancel:
+                        self.current_cancel.set()
+                    return True
+        return False
+
+    def list(self):
+        with self.lock:
+            return [dict(j) for j in self.jobs[-100:]]
+
+    def _worker(self):
+        while True:
+            with self.cv:
+                while not any(j["status"] == "queued" for j in self.jobs):
+                    self.cv.wait()
+                job = next(j for j in self.jobs if j["status"] == "queued")
+                job["status"] = "running"
+                self.current_cancel = threading.Event()
+
+            def cb(pid, step, frac, msg, job=job):
+                job.update(pid=pid, step=step, progress=round(frac, 4), message=msg)
+            try:
+                p = job["params"]
+                if job["kind"] == "produce":
+                    res = produce(idea=p.get("idea"), script=p.get("script"), theme=p.get("theme"),
+                                  story=p.get("story"), progress_cb=cb, cancel=self.current_cancel)
+                    job["pid"] = res["pid"]
+                    job["result"] = {"video": res["video"], "passed": res["qa"]["passed"], "fails": res["qa"]["fails"]}
+                elif job["kind"] == "regenerate_shot":
+                    P = Production(p["pid"])
+                    P.progress_cb = cb
+                    P.cancel = self.current_cancel
+                    job["pid"] = p["pid"]
+                    P.regenerate_shots([int(p["shot"])])
+                    P.run()
+                elif job["kind"] == "resume":
+                    P = Production(p["pid"])
+                    P.progress_cb = cb
+                    P.cancel = self.current_cancel
+                    job["pid"] = p["pid"]
+                    P.run()
+                job["status"] = "done"
+                job["progress"] = 1.0
+            except Cancelled:
+                job["status"] = "cancelled"
+            except Exception as e:
+                job["status"] = "error"
+                job["error"] = f"{type(e).__name__}: {e}"
+                log.error("job %s failed: %s", job["id"], traceback.format_exc())
