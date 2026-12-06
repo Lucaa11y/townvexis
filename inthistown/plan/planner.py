@@ -556,6 +556,11 @@ class Planner:
                 if prev and prev["kind"] == kind and prev["subject"] == subj and prev["scene"] == scene:
                     kind = {"close": "medium", "medium": "close", "wide": "medium", "push": "medium",
                             "ots": "close", "low": "close", "track": "medium"}.get(kind, "medium")
+                if not shots:
+                    # the hook frame decides if viewers stay: open close on the narrator, never far away
+                    kind = {"wide": "push", "high": "push", "track": "medium", "reveal": "push"}.get(kind, kind)
+                    if "me" in on_stage:
+                        subj = "me"
                 ov = self.cam_overrides.get(len(shots))
                 shot_side = side
                 if ov:

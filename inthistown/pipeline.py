@@ -126,7 +126,7 @@ class Production:
         cfg = load_config()
         overrides = self.state.get("camera_overrides", {})
         h = _h(story["beats"], story["cast"], words["duration"], cfg["render"], cfg["video"], overrides,
-               self.state["steps"].get("tts"), "plan-v3")
+               self.state["steps"].get("tts"), "plan-v4")
         if self.done("plan", h) and (self.dir / "anim.npz").exists():
             return self.jload("plan.json")
         self.report("plan", 0.2, "planning scenes, animation and camera")
