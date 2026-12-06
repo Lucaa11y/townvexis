@@ -106,7 +106,7 @@ async function showProd(pid) {
    <div class="detail-top"><div>
      ${has ? `<video src="/api/productions/${pid}/file/final.mp4" controls playsinline></video>` : '<p class="muted">Video noch nicht fertig.</p>'}
      <div class="row">${has ? `<a href="/api/productions/${pid}/export"><button class="primary">⬇ Export (ZIP)</button></a>` : ""}
-       <button onclick="resumeProd('${pid}')">Fortsetzen / neu prüfen</button></div>
+       ${d.db && d.db.status === "running" ? '<span class="pill warn">läuft gerade</span>' : `<button onclick="resumeProd('${pid}')">Fortsetzen / neu prüfen</button>`}</div>
      ${has ? `<div class="row"><button class="secondary" onclick="approve('${pid}')">✔ Geprüft – bereit zum Hochladen</button></div>
        <p class="small muted">Es wird nichts automatisch veröffentlicht. Lade das Video selbst in YouTube Studio hoch.</p>` : ""}
      ${d.db && d.db.error ? `<p class="err">${esc(d.db.error)}</p><button onclick="showLog('${pid}')">Log anzeigen</button>` : ""}
@@ -121,8 +121,8 @@ async function showProd(pid) {
    <h3>Einstellungen (Shots)</h3>
    <p class="small muted">Klick auf „Neu“ wählt eine andere Kamera für diese Einstellung – nur deren Bilder werden neu gerendert.</p>
    <div class="shots">${d.shots.map((s, i) => `<div class="shot ${badShots.has(i) ? "bad" : ""}">
-     <img loading="lazy" src="/api/productions/${pid}/shot/${i}.jpg" onerror="this.style.opacity=.2" onclick="openModal(this.src,'Shot ${i}: ${s.kind} – ${esc(s.subject)}')">
-     ${i}: ${s.kind}<br>${esc(s.subject)} <button onclick="regenShot('${pid}',${i})">Neu</button></div>`).join("")}</div>
+     <img loading="lazy" src="/api/productions/${pid}/shot/${i}.jpg" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'ph',textContent:'noch nicht gerendert',style:'aspect-ratio:9/16;font-size:11px;display:flex;align-items:center;justify-content:center;background:#0b0c10;border-radius:6px'}))" onclick="openModal(this.src,'Shot ${i}: ${s.kind} – ${esc(s.subject)}')">
+     ${i}: ${s.kind}<br>${esc(s.subject)} ${has ? `<button onclick="regenShot('${pid}',${i})">Neu</button>` : ""}</div>`).join("")}</div>
    ${st ? `<h3>Geschichte bearbeiten</h3><p class="small muted">Ändere Sätze und erzeuge daraus ein neues Video (Szenen, Figuren und Orte bleiben erhalten).</p>
      ${st.beats.map((b, i) => `<div class="beat ${b.phase}"><span class="ph">${b.phase}</span><textarea class="edit" rows="2" data-i="${i}">${esc(b.text)}</textarea></div>`).join("")}
      <button class="primary" onclick="editStory('${pid}')">Bearbeitete Version erzeugen</button>` : ""}`;
