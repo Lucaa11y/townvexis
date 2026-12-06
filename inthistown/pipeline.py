@@ -179,8 +179,9 @@ class Production:
                 if not ch:
                     continue
                 cmd = [py, "-m", "inthistown.render.blender_scene", str(self.dir / "scene.json"),
-                       str(self.dir / "anim.npz"), str(frames), str(ch[0]), str(ch[-1]),
-                       ",".join(map(str, ch))]
+                       str(self.dir / "anim.npz"), str(frames), str(ch[0]), str(ch[-1])]
+                if ch[-1] - ch[0] + 1 != len(ch):          # only list frames when there are gaps
+                    cmd.append(",".join(map(str, ch)))     # (keeps Windows' 32k command line short)
                 procs.append(subprocess.Popen(cmd, cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT))
             try:
                 while any(p.poll() is None for p in procs):

@@ -85,8 +85,8 @@ CAST = {
                      hat="beanie", acc=["sunglasses"], face="stern", hat_color="#1e1e1e"),
     "sister": dict(name="Emma", age="teen", gender="f", skin="#f1c27d", hair="ponytail", hair_color="#3b2414",
                    shirt_style="stripes", shirt="#6c5ce7", pants="#2d3436", hat=None, acc=[], face="lashes"),
-    "mayor": dict(name="The Mayor", age="elder", gender="m", skin="#f5d0b0", hair="side_part",
-                  hair_color="#e8e8e8", shirt_style="suit", shirt="#7b241c", pants="#1e1e1e", hat=None,
+    "mayor": dict(name="The Mayor", age="elder", gender="m", skin="#e0ac69", hair="side_part",
+                  hair_color="#9e9e9e", shirt_style="suit", shirt="#7b241c", pants="#1e1e1e", hat=None,
                   acc=["bowtie"], face="stern"),
 }
 
