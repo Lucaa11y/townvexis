@@ -110,6 +110,17 @@ def contact_sheet(mp4: Path, out: Path, cols=8):
     return out
 
 
+def phone_sim(wav: Path, out: Path) -> Path:
+    import soundfile as sf
+    from scipy.signal import butter, sosfilt
+    a, sr = sf.read(str(wav), dtype="float32", always_2d=True)
+    m = a.mean(1)
+    m = sosfilt(butter(4, [300 / (sr / 2), 6000 / (sr / 2)], "band", output="sos"), m)
+    m = m / (np.abs(m).max() + 1e-9) * 0.9
+    sf.write(str(out), m.astype(np.float32), sr)
+    return out
+
+
 def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dict, mix: dict,
            previous_texts: list[dict]) -> dict:
     cfg = load_config()
@@ -162,12 +173,18 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
     checks.append(C("loudness ~ -14 LUFS", "pass" if I is not None and abs(I - cfg["audio"]["target_lufs"]) <= 1.5
                     else "warn", I))
     checks.append(C("no clipping (true peak <= -1 dBFS)", "pass" if TP is not None and TP <= -0.9 else "fail", TP))
-    checks.append(C("background music present", "pass" if mix.get("music_rms_db", -99) > -60 else "fail",
-                    mix.get("music_rms_db"), mix.get("music_file")))
-    checks.append(C("licensed reference music in use",
-                    "pass" if mix.get("music_licensed") else "human", mix.get("music_licensed"),
-                    "Placeholder loop used: put your licensed track at the configured music_path"
-                    if not mix.get("music_licensed") else ""))
+    checks.append(C("background music present", "pass" if mix.get("music_present") and mix.get("music_rms_db", -99) > -60
+                    else "fail", mix.get("music_rms_db"), mix.get("music_file")))
+    r = mix.get("voice_music_ratio_db")
+    lo_ok, hi_ok = cfg["audio"].get("duck_window_db", [15.0, 22.0])
+    checks.append(C(f"music {lo_ok:.0f}-{hi_ok:.0f} dB under the voice (measured on stems)",
+                    "pass" if r is not None and lo_ok <= r <= hi_ok else "fail", r,
+                    "median short-term loudness difference voice - music while the narrator speaks"))
+    so = mix.get("sfx_vs_voice_peak_db", -99)
+    checks.append(C("sound effects never louder than the voice", "pass" if so <= 0.5 else "warn", so))
+    checks.append(C("music usage rights confirmed by the user", "pass" if mix.get("music_rights_confirmed") else "human",
+                    mix.get("music_rights_confirmed"),
+                    "Confirm in 'Stimme & Musik' that you may use this track on YouTube (Content ID!)"))
     # ---- speech + subtitles
     script = " ".join(b["text"] for b in story["beats"])
     if q.get("asr_check"):
@@ -193,6 +210,11 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
             checks.append(C("subtitles in sync with speech (median offset)",
                             "pass" if med is not None and med < 0.15 else "warn",
                             round(med, 3) if med is not None else None, f"{len(offs)} words matched"))
+            # smartphone speaker simulation: 300-6000 Hz band, mono, music + effects included
+            ph = phone_sim(wav, prod_dir / "phone_test.wav")
+            e2 = wer(script, transcribe(ph, q["asr_model"]))
+            checks.append(C("speech clear on a phone speaker (simulated, ASR)", "pass" if e2 <= q["max_wer"] else "fail",
+                            round(e2, 3), "full mix band-limited to 300-6000 Hz, mono"))
         except Exception as ex:   # pragma: no cover
             checks.append(C("speech intelligible (ASR)", "warn", None, f"ASR unavailable: {ex}"))
     else:
@@ -218,6 +240,19 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
     sc = story.get("score", {})
     checks.append(C("story score", "pass" if sc.get("total", 0) >= cfg["story"]["min_score"] else "warn",
                     sc.get("total")))
+    cr = story.get("critique")
+    if cr:
+        weak = [f"{k} {v}" for k, v in cr["scores"].items() if k in cr.get("failed_criteria", [])]
+        checks.append(C("story QA: 12 criteria + per-beat questions", "pass" if cr["passed"] else "warn",
+                        cr["total"], "; ".join(weak + [str(i) for i in cr.get("issues", [])][:6])
+                        or f"{len(cr['beats'])} beats answered why / link / stakes / advance / clear / animatable"))
+    dyn = plan.get("dynamics")
+    if dyn:
+        checks.append(C("visual rhythm: small change every <= 1.5 s", "pass" if dyn["max_gap_small_s"] <= 1.5
+                        else "warn", dyn["max_gap_small_s"]))
+        checks.append(C("visual rhythm: notable change every <= 3 s", "pass" if dyn["max_gap_notable_s"] <= 3.0
+                        else "warn", dyn["max_gap_notable_s"],
+                        f"{dyn['shots']} shots, avg {dyn['avg_shot_s']} s, longest {dyn['longest_shot_s']} s"))
     checks.append(C("story logic & entertainment value", "human", None,
                     "Heuristic scores only; a person should watch the video before publishing"))
     checks.append(C("animation appeal / acting", "human", None, "Review the contact sheet and the video"))

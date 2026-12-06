@@ -1,4 +1,4 @@
-"""Self-made sound effects and an original placeholder music loop (numpy synthesis).
+"""Self-made sound effects and ambience beds (numpy synthesis).
 
 Everything here is generated procedurally, so it is free of third-party rights.
 """
@@ -190,122 +190,158 @@ def sfx_party():
     return _norm(out)
 
 
+# ------------------------------------------------------------- action / foley (v2)
+def _step(seed, run=True):
+    """One footstep: low thump + short gritty scuff (sneaker on hard floor)."""
+    rng = np.random.default_rng(seed)
+    d = 0.16 if run else 0.2
+    t = _t(d)
+    f0 = rng.uniform(85, 110)
+    thump = np.sin(2 * np.pi * np.cumsum(f0 * np.exp(-t * 18) + 45) / SR) * _env(len(t), 0.002, 0.03)
+    scuff = _lp_fast(_hp_fast(_noise(d, seed + 50), 900), rng.uniform(3500, 5200)) * _env(len(t), 0.001, 0.018)
+    return _norm(thump * 0.9 + scuff * (0.7 if run else 0.45), 0.8)
+
+
+def sfx_door_slam():
+    t = _t(0.9)
+    body = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-t * 4) + 40) / SR) * _env(len(t), 0.002, 0.18)
+    crack = _lp_fast(_noise(0.9, 21), 2500) * _env(len(t), 0.001, 0.04)
+    rattle = _hp_fast(_noise(0.9, 22), 1800) * _env(len(t), 0.02, 0.12) * 0.25 * (np.sin(2 * np.pi * 26 * t) > 0)
+    return _norm(np.tanh((body + crack * 0.9 + rattle) * 1.5), 0.9)
+
+
+def sfx_door_creak():
+    t = _t(1.1)
+    f = 230 + 90 * np.sin(2 * np.pi * 0.9 * t) + 40 * np.sin(2 * np.pi * 7 * t)
+    x = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * 0.3
+    x = _lp_fast(_hp_fast(x, 400), 2200) * np.sin(np.pi * t / 1.1) ** 0.5
+    return _norm(x, 0.55)
+
+
+def sfx_impact():
+    """Body hit / fall on the floor."""
+    t = _t(0.6)
+    x = np.sin(2 * np.pi * np.cumsum(95 * np.exp(-t * 9) + 38) / SR) * _env(len(t), 0.001, 0.12)
+    x += _lp_fast(_noise(0.6, 23), 1400) * _env(len(t), 0.001, 0.05) * 0.8
+    return _norm(np.tanh(x * 1.6), 0.9)
+
+
+def sfx_grab():
+    """Quick cloth grab / hand slap."""
+    t = _t(0.25)
+    x = _lp_fast(_hp_fast(_noise(0.25, 24), 600), 6000) * _env(len(t), 0.001, 0.035)
+    x += np.sin(2 * np.pi * 160 * t) * _env(len(t), 0.001, 0.03) * 0.6
+    return _norm(x, 0.75)
+
+
+def sfx_bass_hit():
+    """Cinematic sub drop for reveals / plot twists."""
+    t = _t(2.2)
+    x = np.sin(2 * np.pi * np.cumsum(60 * np.exp(-t * 1.4) + 28) / SR) * _env(len(t), 0.005, 0.9)
+    x += _lp_fast(_noise(2.2, 25), 600) * _env(len(t), 0.002, 0.25) * 0.5
+    return _norm(np.tanh(x * 1.4), 0.95)
+
+
+def sfx_riser():
+    """2 s tension build that ends exactly at the end of the file (placed before twists)."""
+    d = 2.0
+    t = _t(d)
+    k = (t / d) ** 2
+    x = _hp_fast(_noise(d, 26), 1500) * k * 0.5
+    f = 180 + 900 * k
+    x += np.sin(2 * np.pi * np.cumsum(f) / SR) * k * 0.35
+    x *= np.minimum(1, (d - t) / 0.02)
+    return _norm(x, 0.7)
+
+
+def sfx_beep():
+    t = _t(0.16)
+    x = np.sign(np.sin(2 * np.pi * 1760 * t)) * 0.4 + np.sin(2 * np.pi * 1760 * t) * 0.6
+    return _norm(_lp_fast(x, 5000) * _env(len(t), 0.002, 0.08) * (t < 0.12), 0.6)
+
+
+def sfx_whoosh_short():
+    d = 0.32
+    t = _t(d)
+    x = _lp_fast(_hp_fast(_noise(d, 27), 300), 3200) * np.sin(np.pi * t / d) ** 3
+    return _norm(x, 0.65)
+
+
+def sfx_gasp_hit():
+    """Short dramatic stab for surprises (noise + thump, not musical, to stay clear of the music)."""
+    t = _t(0.7)
+    x = _lp_fast(_noise(0.7, 28), 3500) * _env(len(t), 0.001, 0.06)
+    x += np.sin(2 * np.pi * np.cumsum(140 * np.exp(-t * 6) + 50) / SR) * _env(len(t), 0.002, 0.2)
+    return _norm(np.tanh(x * 1.3), 0.85)
+
+
+# ---- ambience beds (seamless loops, mixed very low under the music)
+def _loop(x, xf=0.3):
+    n = int(xf * SR)
+    head, tail = x[:n].copy(), x[-n:].copy()
+    f = np.linspace(0, 1, n)
+    x = x[:-n].copy()
+    x[:n] = head * f + tail * (1 - f)
+    return x
+
+
+def amb_city():
+    d = 6.3
+    t = _t(d)
+    rumble = _lp_fast(_noise(d, 30), 180) * 1.2
+    traffic = _lp_fast(_noise(d, 31), 900) * (0.4 + 0.3 * np.sin(2 * np.pi * 0.15 * t) ** 2)
+    return _norm(_loop(rumble + traffic * 0.5), 0.5)
+
+
+def amb_room():
+    d = 6.3
+    x = _lp_fast(_noise(d, 32), 250) + _hp_fast(_lp_fast(_noise(d, 33), 3000), 1500) * 0.05
+    return _norm(_loop(x), 0.35)
+
+
+def amb_hospital():
+    d = 6.3
+    x = _lp_fast(_noise(d, 34), 220) * 0.6
+    t = _t(0.12)
+    beep = np.sin(2 * np.pi * 1000 * t) * _env(len(t), 0.003, 0.05)
+    for st in np.arange(0.2, d - 0.5, 1.05):
+        i = int(st * SR)
+        x[i:i + len(beep)] += beep * 0.35
+    return _norm(_loop(x), 0.45)
+
+
+def amb_crowd():
+    d = 6.3
+    rng = np.random.default_rng(35)
+    x = _lp_fast(_noise(d, 36), 500) * 0.4
+    for _ in range(40):          # murmured syllables: band-limited noise blips
+        st, ln = rng.uniform(0, d - 0.4), rng.uniform(0.08, 0.25)
+        i, n = int(st * SR), int(ln * SR)
+        x[i:i + n] += _lp_fast(_hp_fast(_noise(ln, int(rng.integers(1000))), 250), 1600)[:n] * np.hanning(n) * 0.5
+    return _norm(_loop(x), 0.4)
+
+
 SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "heartbeat": sfx_heartbeat,
        "whoosh": sfx_whoosh, "ding": sfx_ding, "glitch": sfx_glitch, "magic": sfx_magic, "alarm": sfx_alarm,
-       "sad": sfx_sad, "freeze": sfx_freeze, "tick": sfx_tick, "rewind": sfx_rewind, "party": sfx_party}
+       "sad": sfx_sad, "freeze": sfx_freeze, "tick": sfx_tick, "rewind": sfx_rewind, "party": sfx_party,
+       "door_slam": sfx_door_slam, "door_creak": sfx_door_creak, "impact": sfx_impact, "grab": sfx_grab,
+       "bass_hit": sfx_bass_hit, "riser": sfx_riser, "beep": sfx_beep, "whoosh_short": sfx_whoosh_short,
+       "gasp_hit": sfx_gasp_hit,
+       **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
+       **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
+       "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd}
 
-
-# ----------------------------------------------------------------------- music
-def _pluck(freq, dur, seed=0, decay=0.996):
-    n = int(dur * SR)
-    period = max(2, int(SR / freq))
-    buf = np.random.default_rng(seed).uniform(-1, 1, period)
-    out = np.empty(n)
-    for i in range(n):
-        out[i] = buf[i % period]
-        buf[i % period] = decay * 0.5 * (buf[i % period] + buf[(i + 1) % period])
-    return out
-
-
-def _note(m):
-    return 440 * 2 ** ((m - 69) / 12)
-
-
-def make_music(seconds=48.0, bpm=104):
-    """Original upbeat-but-mysterious loop: pluck chords, bass, bells, light drums."""
-    beat = 60 / bpm
-    n = int(seconds * SR)
-    L = np.zeros(n)
-    R = np.zeros(n)
-    prog = [(57, [57, 60, 64]), (53, [53, 57, 60]), (48, [48, 52, 55]), (55, [55, 59, 62])]  # Am F C G
-    melody = [76, 0, 74, 72, 0, 72, 69, 0, 72, 0, 74, 76, 0, 79, 76, 0]
-    bar = 4 * beat
-    nbars = int(seconds / bar) + 1
-    rng = np.random.default_rng(11)
-    for b in range(nbars):
-        root, chord = prog[b % 4]
-        t0 = b * bar
-        # pluck chords on 8ths with a little swing pattern
-        for k in range(8):
-            if k in (1, 4, 7) and b % 2 == 0:
-                continue
-            st = t0 + k * beat / 2
-            i = int(st * SR)
-            if i >= n:
-                break
-            for j, m in enumerate(chord):
-                s = _pluck(_note(m + 12), beat * 0.9, seed=b * 31 + k * 7 + j, decay=0.993) * 0.18
-                e = min(n, i + len(s))
-                pan = 0.35 + 0.3 * j
-                L[i:e] += s[:e - i] * (1 - pan)
-                R[i:e] += s[:e - i] * pan
-        # bass
-        for k in range(4):
-            st = t0 + k * beat
-            i = int(st * SR)
-            if i >= n:
-                break
-            t = _t(beat * 0.95)
-            m = root - 12 if k != 3 else root - 12 + 7
-            s = np.sin(2 * np.pi * _note(m) * t) * _env(len(t), 0.01, 0.35) * 0.5
-            s += np.sin(2 * np.pi * _note(m) * 2 * t) * _env(len(t), 0.005, 0.12) * 0.12
-            e = min(n, i + len(s))
-            L[i:e] += s[:e - i]
-            R[i:e] += s[:e - i]
-        # bell melody every other 2 bars
-        if (b // 2) % 2 == 1:
-            for k in range(8):
-                m = melody[(b % 2) * 8 + k]
-                if not m:
-                    continue
-                st = t0 + k * beat / 2
-                i = int(st * SR)
-                t = _t(beat * 1.5)
-                s = (np.sin(2 * np.pi * _note(m) * t) + 0.3 * np.sin(2 * np.pi * _note(m) * 3 * t)) \
-                    * _env(len(t), 0.003, 0.4) * 0.16
-                e = min(n, i + len(s))
-                if i < n:
-                    L[i:e] += s[:e - i] * 0.6
-                    R[i:e] += s[:e - i] * 0.9
-        # drums
-        for k in range(8):
-            st = t0 + k * beat / 2
-            i = int(st * SR)
-            if i >= n:
-                break
-            if k in (0, 3, 4):     # kick
-                t = _t(0.25)
-                f = 120 * np.exp(-t * 30) + 45
-                s = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.002, 0.12) * 0.6
-                e = min(n, i + len(s))
-                L[i:e] += s[:e - i]
-                R[i:e] += s[:e - i]
-            if k in (2, 6):        # snap / clap
-                t = _t(0.18)
-                s = _hp_fast(_noise(0.18, b * 8 + k), 1500) * _env(len(t), 0.001, 0.05) * 0.28
-                e = min(n, i + len(s))
-                L[i:e] += s[:e - i]
-                R[i:e] += s[:e - i]
-            t = _t(0.06)            # hats
-            s = _hp_fast(_noise(0.06, b * 16 + k + 1000), 7000) * _env(len(t), 0.0005, 0.02) * \
-                (0.12 if k % 2 else 0.07)
-            e = min(n, i + len(s))
-            L[i:e] += s[:e - i] * 0.7
-            R[i:e] += s[:e - i]
-    st = np.stack([L, R], 1)
-    st = np.tanh(st * 1.2)
-    return (st / np.abs(st).max() * 0.85).astype(np.float32)
+SFX_VERSION = "2"
 
 
 def ensure_assets(root: Path):
     import soundfile as sf
     sdir = root / "assets" / "sfx"
     sdir.mkdir(parents=True, exist_ok=True)
+    vf = sdir / "VERSION"
+    force = not vf.exists() or vf.read_text().strip() != SFX_VERSION
     for name, fn in SFX.items():
         p = sdir / f"{name}.wav"
-        if not p.exists():
+        if force or not p.exists():
             sf.write(p, fn(), SR)
-    mp = root / "assets" / "music" / "placeholder_loop.wav"
-    if not mp.exists():
-        mp.parent.mkdir(parents=True, exist_ok=True)
-        sf.write(mp, make_music(), SR)
+    vf.write_text(SFX_VERSION)

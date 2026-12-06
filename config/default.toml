@@ -30,21 +30,21 @@ blender_python = ""          # leave empty: the venv python with bpy is used
 [tts]
 engine = "kokoro"
 model_dir = "models/kokoro"
-voice = "am_fenrir"          # chosen by tools/voice_test.py, see docs/DECISIONS.md
-speed = 1.1
+voice = "am_michael:0.5+am_puck:0.5"   # chosen by tools/voice_test.py (see docs/REVISION.md)
+speed = 1.15
 sample_rate = 24000
 sentence_pause = 0.10        # seconds of silence after . ! ?
 comma_pause = 0.04
 
 [audio]
-# Fixed background track. Put your licensed file here (mp3/wav/ogg/m4a).
-# If the file is missing, the built-in original placeholder loop is used and
-# every production is flagged "music: placeholder" in its QA report.
+# Fixed background track used for EVERY video (no substitute music exists).
+# Default: TEMPOREX - "Numbers" (file provided by the user). Upload/replace it in the UI.
 music_path = "assets/music/background.mp3"
-fallback_music = "assets/music/placeholder_loop.wav"
-music_gain_db = -12.0        # base level relative to the voice
-duck_db = -5.0               # extra reduction while the narrator speaks
-voice_gain_db = 0.0
+# Set to true (UI: "Stimme & Musik") once you have confirmed that you may use the track on YouTube.
+music_rights_confirmed = false
+duck_below_voice_db = 18.0   # music level under the narrator (measured on the stems, re-calibrated)
+duck_window_db = [15.0, 22.0]
+music_gap_below_voice_db = 9.0   # music level in speech pauses / intro / outro
 target_lufs = -14.0
 true_peak_db = -1.5
 sfx_gain_db = -8.0
@@ -65,6 +65,7 @@ ollama_url = "http://127.0.0.1:11434"
 ollama_model = "llama3.1:8b"
 candidates = 24              # candidates generated, best one is used
 min_score = 70.0
+legacy_kits = false          # old kit stories (no causal annotations) only if you enable them
 max_similarity = 0.45        # reject stories too close to earlier ones
 
 [qa]

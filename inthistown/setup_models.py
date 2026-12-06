@@ -6,7 +6,7 @@
   (onnx-community/Kokoro-82M-v1.0-ONNX-timestamped) + American male voices
 * spaCy English model for the G2P (MIT)
 * faster-whisper base.en for the speech-intelligibility QA (MIT) - downloaded on first QA run
-* original sound effects + placeholder music loop (generated locally)
+* original sound effects (generated locally); the background music is the user's own file
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def main():
         _get(SPACY_WHL, whl)
         subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-deps", str(whl)])
 
-    print("[3/4] sound effects + placeholder music")
+    print("[3/4] sound effects")
     from .audio.synth import ensure_assets
     ensure_assets(ROOT)
 

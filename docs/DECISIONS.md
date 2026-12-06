@@ -38,27 +38,17 @@ a crashed render resumes at the first missing frame (frames are written atomical
 * **faster-whisper base.en** only for QA: transcribes the final narration to measure word error rate
   and subtitle offset.
 
-## Voice selection (measured, `tools/voice_test.py`)
-All 8 American male Kokoro voices × speeds 1.0/1.1/1.2 on the same script; ranked by ASR word error
-rate, pitch (young-sounding range), words per second (target ≈ 3.2 for Shorts), peaks and pauses.
-
-| voice | speed | WER | pitch | words/s | score |
-|---|---|---|---|---|---|
-| **am_fenrir** | **1.1** | 0.026 | 134 Hz | 3.22 | **90.6** |
-| am_fenrir | 1.0 | 0.026 | 134 Hz | 3.03 | 89.4 |
-| am_liam | 1.0 | 0.026 | 121 Hz | 3.02 | 88.8 |
-| am_echo | 1.2 | 0.026 | 107 Hz | 3.11 | 87.9 |
-
-Chosen: **am_fenrir @ 1.1** (highest-pitched, clearest, energetic). Changeable in the UI.
-A listening check by a human is still recommended (flagged in QA).
+## Voice selection
+Revision 2 replaced the first choice (am_fenrir @ 1.1, judged "too shrill" by the user).
+Current: **am_michael:0.5+am_puck:0.5 @ 1.15** (style-vector blend inside Kokoro, no pitch shifting).
+Measurements, the 24-sample table and the reasoning: **docs/REVISION.md**.
 
 ## Music
-Requested reference: `https://youtu.be/C87YnB58sKE`. **Not identified**: YouTube is not reachable
-from the build environment and a web search for the ID returned nothing. It is therefore not
-downloaded or bundled (downloading audio from YouTube violates YouTube's Terms of Service, and the
-track's licence is unknown). Instead: configurable `audio.music_path` + upload in the UI; an original
-procedurally generated loop (104 BPM, Am–F–C–G, `audio/synth.make_music`) is used as a rights-free
-fallback, and QA flags it for human review.
+Revision 2 (user request): exactly one track for every video - the user-supplied file
+`assets/music/background.mp3` ("TEMPOREX - Numbers"). The generated placeholder loop was removed;
+there is no fallback (`mixer.MusicMissing`). The user said to use it "provided the rights exist";
+the program cannot verify that, so `audio.music_rights_confirmed` (UI checkbox) drives a
+human-review QA item. A web search did not identify the track or its licence. See docs/REVISION.md.
 
 ## Render performance (measured on the build machine: 4 CPU cores, no GPU, Mesa llvmpipe)
 | setting | s/frame |

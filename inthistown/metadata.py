@@ -19,8 +19,8 @@ POLICY_NOTES = [
     "YouTube Partner Program 'inauthentic content' rules (formerly 'repetitious content') exclude "
     "mass-produced, near-identical videos from monetisation. Every story must be different; do not upload "
     "batches of near-duplicates and keep editing/curating by hand.",
-    "Background music must be licensed for YouTube use; the built-in placeholder loop is original and "
-    "rights-free, any other track is your responsibility.",
+    "Background music (assets/music/background.*) must be licensed for YouTube use - the program cannot "
+    "verify this; confirm it in the app (Voice & Music) once you hold the rights.",
 ]
 
 

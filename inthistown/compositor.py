@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .config import load_config, path
+from .plan.planner import countdown_value
 from .ffmpeg import ffmpeg_exe
 
 log = logging.getLogger(__name__)
@@ -163,9 +164,8 @@ def draw_widget(canvas: Image.Image, ov: dict, t: float):
             _text_center(d, W / 2, H * 0.12, ov["label"], font(56), (255, 255, 255, 255), 5)
         _text_center(d, W / 2, H * 0.18, txt, f, col, 9)
     elif typ == "countdown":
-        total = float(ov.get("seconds", 10))
-        rem = max(0.0, total - age)
-        s = int(math.ceil(rem))
+        rem = countdown_value(ov, t)
+        s = int(math.ceil(rem - 1e-6))
         txt = f"{s // 60}:{s % 60:02d}"
         box = (W / 2 - 190, H * 0.1, W / 2 + 190, H * 0.1 + 150)
         _rounded(d, box, 34, (15, 15, 20, 200), _hex("#ff3b3b"), 8)
@@ -286,6 +286,35 @@ def whip(img: np.ndarray, k: float):
     return (acc / n).astype(np.uint8)
 
 
+def punch_state(punches, t):
+    """Zoom factor and shake amplitude (px) at time t."""
+    zoom, amp = 1.0, 0.0
+    for p in punches:
+        dt = t - p["t"]
+        if dt < 0 or dt > 1.2:
+            continue
+        if p["kind"] == "punch":
+            zoom += p["amount"] * smoothstep_(dt / 0.07) * math.exp(-max(0.0, dt - 0.07) / 0.38)
+        elif p["kind"] == "shake" and dt < 0.3:
+            amp = max(amp, 16 * p["amount"] * (1 - dt / 0.3))
+    return min(zoom, 1.18), amp
+
+
+def smoothstep_(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def crop_zoom(arr: np.ndarray, z: float, cy_frac: float = 0.42):
+    """Zoom into the frame (centre slightly above the middle, where faces usually are)."""
+    H, W = arr.shape[:2]
+    w, h = int(W / z), int(H / z)
+    x0 = (W - w) // 2
+    y0 = int(min(max(0, H * cy_frac - h * cy_frac), H - h))
+    im = Image.fromarray(arr[y0:y0 + h, x0:x0 + w]).resize((W, H), Image.BILINEAR)
+    return np.asarray(im)
+
+
 # ------------------------------------------------------------------ main
 def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, out_mp4: Path,
               progress=None, preview=False) -> dict:
@@ -310,7 +339,8 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
     widgets = [o for o in overlays if o["type"] in ("money", "countdown", "warning", "status", "rarity", "stamp")]
     screen = [o for o in overlays if o["type"] == "screen_fx"]
     trans = [o for o in overlays if o["type"] == "transition"]
-    booms = [e["t"] for e in plan["sfx"] if e["name"] in ("boom",)]
+    punches = plan.get("punches") or [{"t": e["t"], "kind": "shake", "amount": 1.0}
+                                      for e in plan["sfx"] if e["name"] in ("boom",)]
     vig = vignette_mask(v["width"], v["height"], 0.35)
     vig_strong = vignette_mask(v["width"], v["height"], 1.3)
     rng = np.random.default_rng(1)
@@ -350,11 +380,12 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
                     else:
                         a = max(0.0, 1 - (t - tr["t0"]) / 0.22) if t >= tr["t0"] else 0
                         arr = np.clip(arr.astype(np.float32) * (1 - 0.7 * a) + 255 * 0.7 * a, 0, 255).astype(np.uint8)
-            # impact shake on booms (short, decaying)
-            for bt in booms:
-                if 0 <= t - bt < 0.25:
-                    amp = 10 * (1 - (t - bt) / 0.25)
-                    arr = np.roll(arr, (int(rng.uniform(-amp, amp)), int(rng.uniform(-amp, amp))), (0, 1))
+            # camera layer: punch-in zooms on key words / hits, decaying shake on impacts
+            zoom, amp = punch_state(punches, t)
+            if zoom > 1.002:
+                arr = crop_zoom(arr, zoom)
+            if amp > 0.5:
+                arr = np.roll(arr, (int(rng.uniform(-amp, amp)), int(rng.uniform(-amp, amp))), (0, 1))
             canvas = Image.fromarray(arr).convert("RGBA")
             for ov in widgets:
                 if ov["t0"] <= t < ov["t1"]:

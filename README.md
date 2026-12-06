@@ -18,7 +18,7 @@ Animation & Kamera → Musik/Effekte → Untertitel → Qualitätskontrolle → 
    * erstellt eine eigene Python-Umgebung (`.venv`) – andere Programme werden nicht verändert,
    * installiert alle Pakete (u. a. Blender als Python-Modul, ca. 400 MB),
    * lädt die freien Modelle (Kokoro-Stimme ~330 MB, Sprachmodell) herunter,
-   * erzeugt Soundeffekte/Platzhaltermusik und führt die automatischen Tests aus.
+   * erzeugt die Soundeffekte und führt die automatischen Tests aus.
 
    Dauer: ca. 5–15 Minuten (abhängig von der Internetverbindung).
 
@@ -58,19 +58,18 @@ Orte, Figuren, Aktionen und Hervorhebungen werden automatisch aus dem Text abgel
 
 ## 3. Musik – wichtig
 
-Die gewünschte Hintergrundmusik (`https://youtu.be/C87YnB58sKE`) konnte **nicht identifiziert**
-werden (YouTube war von der Build-Umgebung aus nicht erreichbar, eine Websuche nach der Video-ID
-lieferte keinen Treffer). Deshalb wird sie **nicht** heruntergeladen oder mitgeliefert:
-Musik von YouTube herunterzuladen verstößt gegen die YouTube-Nutzungsbedingungen, und ohne
-Kenntnis von Titel/Lizenz kann niemand garantieren, dass sie in monetarisierten Videos
-verwendet werden darf.
+Für alle Videos wird **genau eine Datei** verwendet: `assets\music\background.mp3`
+(derzeit der vom Nutzer bereitgestellte Titel „TEMPOREX – Numbers“). Es gibt **keine Ersatz- oder
+Platzhaltermusik** mehr: Fehlt die Datei, bricht die Produktion mit einer klaren Meldung ab.
 
-So nutzt du sie trotzdem: Besorge die Datei aus einer legalen Quelle (z. B. YouTube Audio Library,
-Kauf/Lizenz beim Künstler) und lade sie unter **Stimme & Musik → Hochladen** hoch
-(oder lege sie als `assets\music\background.mp3` ab). Sie wird dann in jedem Video verwendet,
-automatisch geloopt, unter der Stimme abgesenkt (Ducking) und auf −14 LUFS normalisiert.
-Solange keine eigene Datei existiert, nutzt das Programm einen **selbst erzeugten,
-rechtefreien Platzhalter-Loop** und markiert das im QA-Bericht als „manuell prüfen“.
+* Die Musik beginnt sofort (stille Vorlaufzeit am Dateianfang wird entfernt), wird auf die
+  Videolänge geschnitten und am Ende kurz ausgeblendet. Tonhöhe, Tempo und Melodie bleiben unverändert.
+* Während gesprochen wird, liegt sie **15–22 dB unter der Stimme** (Ziel 18 dB, auf den getrennten
+  Spuren gemessen und automatisch nachgeregelt), in Sprechpausen 9 dB darunter.
+* Die Nutzungsrechte kann das Programm nicht prüfen. Unter **Stimme & Musik** gibt es das Kästchen
+  „Ich habe die Nutzungsrechte …“. Solange es nicht angekreuzt ist, meldet der QA-Bericht die Musik
+  als „manuell prüfen“.
+* Eine andere Datei kannst du unter **Stimme & Musik → Hochladen** hinterlegen.
 
 ## 4. Qualität & Geschwindigkeit
 
@@ -91,24 +90,46 @@ und `eevee_samples = 8` verwenden.
 
 ## 5. Geschichten
 
-* 14 eingebaute Story-Kits mit 28 ausgearbeiteten Verläufen (Hook, Regel, Konflikt, Twist, Ende).
-* Jede verwendete Geschichte wird in einer SQLite-Datenbank (`data\inthistown.sqlite`) gespeichert;
-  Wiederholungen und **umformulierte Kopien** (Wort-3-Gramm-Ähnlichkeit) werden abgelehnt.
+* **7 ausgearbeitete Geschichten** (`inthistown\story\stories.py`), jede mit Hook → Regel →
+  Konflikt → Action → Twist → Ende. Zu jedem Satz ist festgehalten, *warum* er passiert, *wie* er an
+  den vorigen anschließt und *warum er für die Hauptfigur zählt*. Twists zahlen eine vorher gelegte
+  Spur aus (z. B. „der Bürgermeister läutet die Glocke selbst“).
+* **Mehrstufige Story-QA** (`story\critic.py`): Es werden mehrere Entwürfe gebaut (verschiedene
+  Hooks, mit/ohne optionale Sätze, bei laufendem Ollama zusätzlich KI-Entwürfe). Jeder wird nach
+  **12 Kriterien** bewertet: Originalität, Verständlichkeit, Logik, Figurenentwicklung, Motivation,
+  Spannung, Action, Emotion, Hook, Twist, Umsetzbarkeit und Ende. Jeder Satz muss zudem **6 Fragen**
+  bestehen: Warum? Anschluss? Bedeutung? Fortschritt? Verständlich? Animierbar?
+  Der beste Entwurf wird automatisch überarbeitet (zu lang → optionale Sätze raus, nicht animierbar →
+  neu inszeniert) und erneut geprüft. Das Ergebnis siehst du in der App bei der Story-Vorschau.
+* Die Länge wird vor der Sprachausgabe mit einem an der echten Stimme gemessenen Modell geschätzt
+  (±0,12 s pro Satz). 40 Sekunden sind die harte Grenze.
+* Jede verwendete Geschichte wird in `data\inthistown.sqlite` gespeichert und nicht wiederholt.
 * **Unbegrenzt neue Geschichten:** optional [Ollama](https://ollama.com) installieren und
-  `ollama pull llama3.1:8b` ausführen. Das Programm erkennt Ollama automatisch und lässt die KI
-  Geschichten schreiben, die dann genauso bewertet und gefiltert werden.
-* Bewertungssystem (0–100): Hook, Struktur, Tempo, Klarheit, Spannung, Originalität;
-  nur Geschichten ≥ 70 Punkte und ≤ 45 % Ähnlichkeit werden genommen.
+  `ollama pull llama3.1:8b` ausführen. KI-Geschichten durchlaufen dieselbe Story-QA; fällt ein Entwurf
+  durch, bekommt die KI die gefundenen Probleme und schreibt ihn einmal um.
+  *Hinweis:* Dieser Weg konnte hier nicht getestet werden (kein Ollama in der Build-Umgebung).
+* Die alten Story-Kits sind nur noch mit `story.legacy_kits = true` aktiv (sie bestehen die neue
+  Story-QA nicht).
 
 ## 6. Qualitätskontrolle (automatisch)
 
-Nach jedem Video: Dauer, Auflösung, FPS, Codecs, schwarze/eingefrorene Bilder, Kamera in Objekten
-(Bildanalyse), fehlende Texturen, Sichtbarkeit der Hauptfigur, Verdeckung, schwebende Figuren,
-Kollisionen, Lautheit (−14 LUFS), Clipping (True Peak), Musik vorhanden, **Spracherkennung
-(Whisper) prüft Verständlichkeit und Untertitel-Synchronität**, Untertitel im sicheren Bereich,
-keine Überlappungen, Story-Wiederholung. Fehlerhafte Einstellungen werden automatisch mit neuer
-Kamera neu gerendert (max. 2 Versuche). Was eine Maschine nicht beurteilen kann
-(Unterhaltungswert, Schauspiel, Musiklizenz), wird als **„manuell prüfen“** markiert.
+* **Vor dem Rendern:** ein Bild pro Einstellung wird zuerst gerendert und als `shots_preview.jpg`
+  (Kontaktbogen) gespeichert. So sind Fehler nach ca. 2 Minuten statt nach einer Stunde sichtbar.
+* **Nach jedem Video werden geprüft:**
+  * Dauer, Auflösung, FPS und Codecs;
+  * schwarze oder eingefrorene Bilder, Kamera in Objekten, fehlende Texturen;
+  * Sichtbarkeit und Verdeckung der Hauptfigur (über die ganze Einstellung), schwebende Figuren,
+    Kollisionen;
+  * **Bildrhythmus**: kleine Veränderung spätestens alle 1,5 s, deutliche spätestens alle 3 s;
+  * Lautheit (−14 LUFS), True Peak, Musik vorhanden, **Musik 15–22 dB unter der Stimme**
+    (gemessen), Effekte nie lauter als die Stimme;
+  * **Spracherkennung**: Verständlichkeit, auch über einen simulierten Handy-Lautsprecher, und
+    Untertitel-Synchronität;
+  * Untertitel, Story-Wiederholung und das Ergebnis der Story-QA.
+* Fehlerhafte Einstellungen werden automatisch mit neuer Kamera neu gerendert (max. 2 Versuche).
+* Was eine Maschine nicht beurteilen kann (Unterhaltungswert, Schauspiel, Musikrechte), wird als
+  **„manuell prüfen“** markiert.
+* Alle Änderungen der Überarbeitung mit Messwerten: **`docs\REVISION.md`**.
 
 ## 7. YouTube-Hinweise
 * Video vor dem Hochladen ansehen. „Geprüft“-Knopf markiert es nur lokal.

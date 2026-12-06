@@ -1,4 +1,13 @@
-"""Story generation: candidates -> scoring -> de-duplication -> best story."""
+"""Story generation, multi-stage:
+
+  1. drafts     every unused authored story (stories.py) in all its variants (hook versions,
+                with / without optional beats, alternative beats), plus LLM drafts if Ollama runs
+  2. critique   critic.critique() scores 12 criteria and asks 6 questions of every beat
+  3. select     best draft = passed QA first, then highest weighted total
+  4. revise     critic.revise() fixes what it can (length, un-animatable beats); LLM drafts get one
+                rewrite round with the critic's issues as feedback
+  5. re-check   the revised story is critiqued again; the report is stored with the story
+"""
 from __future__ import annotations
 
 import copy
@@ -12,8 +21,10 @@ from .. import db
 from ..config import load_config
 from ..world.locations import LOCATIONS
 from . import director, llm
+from . import critic
 from .kits import KITS
 from .scorer import score_story
+from .stories import STORIES
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +65,66 @@ def build_from_kit(kit: dict, hook_i: int, branch: dict, seed: int) -> dict:
         "kit": kit["id"], "branch": branch["id"], "hook": hook_i, "source": "builtin", "theme": kit["theme"],
         "title": kit["title"], "seed": seed, "cast": copy.deepcopy(kit["cast"]), "beats": beats,
     }
+
+
+def build_from_story(st: dict, hook_i: int, keep_opt: bool, seed: int) -> dict:
+    beats = copy.deepcopy(st["hooks"][hook_i] + st["beats"])
+    if not keep_opt:
+        beats = [b for b in beats if not b.get("opt")]
+    for b in beats:
+        b["hl"] = [h for h in b.get("hl", []) if h]
+    return {
+        "id": hashlib.sha1(f"{st['id']}|{hook_i}|{keep_opt}|{seed}|{time.time()}".encode()).hexdigest()[:12],
+        "kit": st["id"], "branch": "v2", "hook": hook_i, "variant": f"hook{hook_i + 1}{'' if keep_opt else '-tight'}",
+        "source": "builtin", "theme": st["theme"], "title": st["title"], "seed": seed, "logline": st["logline"],
+        "goal": st["goal"], "rule": st["rule"], "cast": copy.deepcopy(st["cast"]), "beats": beats,
+    }
+
+
+def _story_drafts(idea, theme, used, rng):
+    used_ids = {u["kit"] for u in used}
+    pool = [s for s in STORIES if s["id"] not in used_ids]
+    if theme:
+        pool = [s for s in pool if theme.lower() in s["theme"].lower()] or pool
+    if idea:
+        words = set(re.findall(r"[a-z]+", idea.lower())) - {"the", "a", "in", "this", "town", "and", "of", "i"}
+
+        def rel(s):
+            blob = (s["title"] + " " + s["theme"] + " " + s["logline"]).lower()
+            return sum(1 for w in words if w in blob)
+        best = max((rel(s) for s in pool), default=0)
+        if best > 0:
+            pool = [s for s in pool if rel(s) >= max(1, best - 1)]
+    out = []
+    for s in pool:
+        for hi in range(len(s["hooks"])):
+            for keep in (True, False):
+                if not keep and not any(b.get("opt") for b in s["beats"]):
+                    continue
+                out.append(build_from_story(s, hi, keep, rng.randrange(1 << 30)))
+    return out
+
+
+def select_and_revise(candidates: list[dict], used: list[dict], log_fn=None) -> dict:
+    """Critique every draft, pick the best, revise it, critique again."""
+    for c in candidates:
+        _normalize_cast(c)
+        c["score"] = score_story(c, used)
+        c["critique"] = critic.critique(c, used)
+    ranked = sorted(candidates, key=lambda c: (c["critique"]["passed"], c["critique"]["total"]), reverse=True)
+    best = ranked[0]
+    revised, changes, final = critic.revise(best, best["critique"], used)
+    revised["critique"] = final
+    revised["revision"] = changes
+    revised["drafts"] = [{"title": c["title"], "variant": c.get("variant") or c.get("source"),
+                          "total": c["critique"]["total"], "passed": c["critique"]["passed"],
+                          "est_seconds": c["critique"]["est_seconds"]} for c in ranked[:12]]
+    revised["score"] = score_story(revised, used)
+    revised["score"]["critic"] = final["total"]
+    if log_fn:
+        log_fn(f"{len(candidates)} drafts; best '{revised['title']}' ({revised.get('variant')}) "
+               f"critic {final['total']} passed={final['passed']}; {len(changes)} revisions")
+    return revised
 
 
 def _normalize_cast(story: dict):
@@ -117,6 +188,21 @@ def story_from_script(text: str, title: str | None = None) -> dict:
             "seed": random.randrange(1 << 30), "cast": cast, "beats": beats}
 
 
+def _llm_story(raw, theme, rng):
+    beats, cast = director.direct(raw["beats"])
+    return {"id": hashlib.sha1(repr(raw).encode()).hexdigest()[:12], "kit": None, "branch": None,
+            "source": "ollama", "theme": theme, "title": raw["title"], "seed": rng.randrange(1 << 30),
+            "cast": cast, "beats": beats, "goal": raw.get("goal"), "rule": raw.get("rule")}
+
+
+def _feedback(rep):
+    lines = [f"- {k}: {v}/100" for k, v in rep["scores"].items() if v < critic.MIN[k]]
+    lines += [f"- {i}" for i in rep["issues"][:10]]
+    lines += [f"- beat {r['i'] + 1} \"{r['text']}\": {', '.join(map(str, r['issues']))}"
+              for r in rep["beats"] if not r["ok"]][:10]
+    return "\n".join(lines)
+
+
 def generate_story(idea: str | None = None, theme: str | None = None, seed: int | None = None,
                    script: str | None = None, allow_reuse: bool = False) -> dict:
     cfg = load_config()["story"]
@@ -126,6 +212,8 @@ def generate_story(idea: str | None = None, theme: str | None = None, seed: int 
         story = story_from_script(script)
         _normalize_cast(story)
         story["score"] = score_story(story, used)
+        story["critique"] = critic.critique(story, used)
+        story["score"]["critic"] = story["critique"]["total"]
         db.save_story(story)
         return story
 
@@ -137,29 +225,28 @@ def generate_story(idea: str | None = None, theme: str | None = None, seed: int 
             th = theme or rng.choice(llm.THEMES)
             raw = llm.generate(cfg["ollama_url"], cfg["ollama_model"], th, idea or "", avoid, list(LOCATIONS))
             if raw:
-                beats, cast = director.direct(raw["beats"])
-                candidates.append({"id": hashlib.sha1(repr(raw).encode()).hexdigest()[:12], "kit": None,
-                                   "branch": None, "source": "ollama", "theme": th, "title": raw["title"],
-                                   "seed": rng.randrange(1 << 30), "cast": cast, "beats": beats})
+                cand = _llm_story(raw, th, rng)
+                rep = critic.critique(cand, used)
+                if not rep["passed"]:
+                    # one rewrite round with the critic's findings as feedback
+                    fixed = llm.revise(cfg["ollama_url"], cfg["ollama_model"], raw, _feedback(rep), list(LOCATIONS))
+                    if fixed:
+                        cand = _llm_story(fixed, th, rng)
+                candidates.append(cand)
     elif backend == "ollama":
         raise StoryError("Ollama backend selected but no Ollama server is running.")
 
-    pool = _builtin_candidates(idea, theme, [] if allow_reuse else used, rng)
-    rng.shuffle(pool)
-    candidates += pool[: cfg.get("candidates", 24)]
+    pool = _story_drafts(idea, theme, [] if allow_reuse else used, rng)
+    if cfg.get("legacy_kits", False):
+        legacy = _builtin_candidates(idea, theme, [] if allow_reuse else used, rng)
+        rng.shuffle(legacy)
+        pool += legacy[: cfg.get("candidates", 24)]
+    candidates += pool
     if not candidates:
         raise StoryError("All built-in stories have been used. Start Ollama (local LLM) for unlimited new "
                          "stories, or type your own story script.")
-    for c in candidates:
-        _normalize_cast(c)
-        c["score"] = score_story(c, [] if allow_reuse else used)
-    candidates.sort(key=lambda c: -c["score"]["total"])
-    best = candidates[0]
-    ok = [c for c in candidates if c["score"]["total"] >= cfg["min_score"]
-          and c["score"]["max_similarity"] <= cfg["max_similarity"]]
-    if ok:
-        best = ok[0]
-    else:
-        log.warning("no candidate reached min_score %.0f; using best %.1f", cfg["min_score"], best["score"]["total"])
+    best = select_and_revise(candidates, [] if allow_reuse else used, log.info)
+    if not best["critique"]["passed"]:
+        log.warning("best story did not pass every QA check: %s", best["critique"]["failed_criteria"])
     db.save_story(best)
     return best

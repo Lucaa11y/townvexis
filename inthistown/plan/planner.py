@@ -18,7 +18,7 @@ import numpy as np
 from ..world.characters import resolve_cast
 from ..world.locations import get_location, place, LOCATION_ALIASES, LOCATIONS
 from . import anim as A
-from .camera import CameraSolver, shot_motion, SHOT
+from .camera import CameraSolver, shot_motion, SHOT, hfov
 from .nav import NavGrid
 
 log = logging.getLogger(__name__)
@@ -54,6 +54,22 @@ def parse_emo(emo: str):
             a, b = part.split(":", 1)
             d[a.strip()] = b.strip()
     return d
+
+
+def countdown_value(ov: dict, t: float) -> float:
+    """Remaining seconds shown by a countdown overlay at time t.
+    Linear by default; with "keys" [(time, value), ...] it follows the story's own clock
+    (e.g. exactly 3 when the narrator says "three seconds left", 0 when the freeze ends)."""
+    keys = ov.get("keys")
+    if not keys:
+        return max(0.0, float(ov.get("seconds", 10)) - (t - ov["t0"]))
+    if t <= keys[0][0]:
+        return float(keys[0][1])
+    for (ta, va), (tb, vb) in zip(keys, keys[1:]):
+        if ta <= t <= tb:
+            return va + (vb - va) * (t - ta) / max(1e-6, tb - ta)
+    last_t, last_v = keys[-1]
+    return max(0.0, last_v - (t - last_t))
 
 
 def _wcount(text):
@@ -155,7 +171,7 @@ class Planner:
                 if bi > 0:
                     overlays.append({"type": "transition", "t0": t0, "t1": t0 + 0.22,
                                      "style": "whip" if bi % 2 else "flash"})
-                    sfx.append({"t": max(0, t0 - 0.12), "name": "whoosh"})
+                    sfx.append({"t": max(0, t0 - 0.12), "name": "whoosh", "auto": True})
             self.scene_of_beat.append(scene_id)
             prev_loc = loc
             # ---- cast on stage
@@ -220,12 +236,23 @@ class Planner:
             for a in acts:
                 if a["who"] in state:
                     per_char.setdefault(a["who"], []).append(a)
+            # a chased character flees (unless the beat already moves them)
+            chased = []
+            for a in acts:
+                if a["kind"] == "chase" and a["target"] in state and a["who"] in state:
+                    own = per_char.get(a["target"], [])
+                    if not any(x["kind"] in A.LOCOMOTION or x["kind"] in ("chase", "pull") for x in own):
+                        per_char.setdefault(a["target"], []).insert(
+                            0, {"who": a["target"], "kind": "run_away", "arg": None, "target": a["who"]})
+                    chased.append(a["target"])
+            per_char = dict(sorted(per_char.items(), key=lambda kv: 0 if kv[0] in chased else 1))
             emo = parse_emo(b.get("emo", ""))
             focus = b.get("speaker") or (acts[0]["who"] if acts else "me")
             if focus not in state:
                 focus = "me" if "me" in state else (next(iter(state)) if state else None)
             b["_focus"] = focus
             b["_targets"] = [a["target"] for a in acts if a.get("target")]
+            frozen = {a["who"] for a in acts if a["kind"] == "freeze"}
             for cid, alist in per_char.items():
                 tr = tracks[cid]
                 st = state[cid]
@@ -239,6 +266,42 @@ class Planner:
                     if tgt and tgt not in tracks:
                         tgt = None
                     expr = emo.get(cid) or A.ACTION_EXPR.get(kind)
+                    if kind in ("grab", "shove", "pull", "reach") and tgt in state and tgt != cid:
+                        # close the distance first (running), then act
+                        op = state[tgt]["pos"]
+                        dx, dy = st["pos"][0] - op[0], st["pos"][1] - op[1]
+                        dd = math.hypot(dx, dy) or 1
+                        near = 3.6 if kind == "reach" else 2.5
+                        if dd > near + 0.7 and st["stance"] == "stand":
+                            goal = (op[0] + dx / dd * near, op[1] + dy / dd * near)
+                            others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 != cid]
+                            path = nav.path(tuple(st["pos"]), goal, others) or [tuple(st["pos"]), goal]
+                            dur = max(0.35, min(avail * 0.6, A.path_length(path) / A.RUN_SPEED))
+                            tr.segs.append(A.Seg(cur, cur + dur, "run_to", path=path, speed=A.RUN_SPEED))
+                            tr.expr.append((cur, cur + dur, "determined"))
+                            cur += dur
+                            st["pos"] = list(path[-1])
+                            avail = max(0.4, t1 - cur)
+                    if kind == "chase" and tgt in state and tgt != cid:
+                        # run after the target: aim at where the target ends up, start a beat later
+                        op = state[tgt]["pos"]
+                        dx, dy = st["pos"][0] - op[0], st["pos"][1] - op[1]
+                        dd = math.hypot(dx, dy) or 1
+                        goal = (op[0] + dx / dd * 3.0, op[1] + dy / dd * 3.0)
+                        others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 not in (cid, tgt)]
+                        path = nav.path(tuple(st["pos"]), goal, others) or [tuple(st["pos"]), goal]
+                        start = cur + 0.2
+                        dur = max(0.5, min(avail - 0.2, A.path_length(path) / A.RUN_SPEED * 1.05))
+                        if st["stance"] in ("sit", "lie"):
+                            tr.stance.append((cur, "stand", None))
+                            st["stance"] = "stand"
+                            start += 0.35
+                        tr.segs.append(A.Seg(start, start + dur, "run_to", path=path, speed=A.RUN_SPEED))
+                        tr.expr.append((start, start + dur, expr or "determined"))
+                        tr.looks.append((start, start + dur + 0.4, tgt))
+                        st["pos"] = list(path[-1])
+                        cur = start + dur
+                        continue
                     if kind in ("walk_to", "run_to", "run_away", "run") or (kind in ("sit", "hug", "give") and
                                                                            (a["arg"] or tgt)):
                         goal = None
@@ -263,11 +326,24 @@ class Planner:
                                     goal = (op[0] + dx / dd * near, op[1] + dy / dd * near)
                                 tgt = other
                         elif kind == "run_away":
-                            threats = [s["pos"] for c2, s in state.items() if c2 != cid] or [[st["pos"][0], st["pos"][1] - 5]]
+                            threats = ([state[tgt]["pos"]] if tgt in state and tgt != cid else
+                                       [s["pos"] for c2, s in state.items() if c2 != cid]) or [[st["pos"][0], st["pos"][1] - 5]]
                             tx = np.mean([p[0] for p in threats])
                             ty = np.mean([p[1] for p in threats])
                             cands = [v for k2, v in L["marks"].items() if not k2.startswith(("sit_", "lie_"))]
-                            far = max(cands, key=lambda v: math.hypot(v[0] - tx, v[1] - ty))
+                            px, py = st["pos"]
+
+                            def flee_score(v):
+                                # far from the threat, a real run (not two steps into a corner), and the
+                                # straight line never passes close to the threat (nobody runs through the chaser)
+                                vx, vy = v[0] - px, v[1] - py
+                                L2 = vx * vx + vy * vy or 1e-6
+                                k = max(0.0, min(1.0, ((tx - px) * vx + (ty - py) * vy) / L2))
+                                clear = math.hypot(px + k * vx - tx, py + k * vy - ty)
+                                free = all(math.hypot(v[0] - s2["pos"][0], v[1] - s2["pos"][1]) >= 3.0
+                                           for c2, s2 in state.items() if c2 != cid)
+                                return (free, clear >= 3.0, math.sqrt(L2) >= 6.0, math.hypot(v[0] - tx, v[1] - ty))
+                            far = max(cands, key=flee_score)
                             goal = (far[0], far[1])
                         elif a["arg"]:
                             m = self._mark(loc, a["arg"])
@@ -276,6 +352,12 @@ class Planner:
                         if goal is not None:
                             others = [tuple(s["pos"]) for c2, s in state.items() if c2 != cid]
                             path = nav.path(tuple(st["pos"]), goal, others)
+                            if path is None:
+                                # standing up from a seat / bed: step out to the nearest free cell first
+                                exit_p = tuple(nav.nearest_free(st["pos"][0], st["pos"][1], others))
+                                p2 = nav.path(exit_p, goal, others)
+                                if p2:
+                                    path = [tuple(st["pos"])] + p2
                             if path is None:
                                 path = [tuple(st["pos"]), tuple(nav.nearest_free(goal[0], goal[1], others))]
                                 self.issues.append(f"beat {bi}: no path for {cid}, direct move")
@@ -345,6 +427,54 @@ class Planner:
                             ttr.looks.append((cur, g_end + 0.5, cid))
                             ttr.expr.append((mid, t1, emo.get(tgt) or "surprised"))
                         sfx.append({"t": mid, "name": "pop"})
+                    elif kind in ("grab", "pull"):
+                        g_end = end if kind == "grab" else min(end, cur + 0.45)
+                        tr.segs.append(A.Seg(cur, max(g_end, cur + 0.6), "grab"))
+                        sfx.append({"t": cur + 0.15, "name": "grab", "auto": True})
+                        if tgt in state and tgt not in frozen:
+                            tracks[tgt].segs.append(A.Seg(cur + 0.12, cur + 0.8, "startle"))
+                            tracks[tgt].looks.append((cur, end, cid))
+                            tracks[tgt].expr.append((cur + 0.12, end, emo.get(tgt) or "shocked"))
+                        if kind == "pull" and a["arg"]:
+                            m = self._mark(loc, a["arg"])
+                            others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 not in (cid, tgt)]
+                            path = nav.path(tuple(st["pos"]), (m[0], m[1]), others) or [tuple(st["pos"]), (m[0], m[1])]
+                            r0 = cur + 0.45
+                            dur = max(0.6, min(t1 - r0, A.path_length(path) / A.RUN_SPEED))
+                            tr.segs.append(A.Seg(r0, r0 + dur, "run_to", path=path, speed=A.RUN_SPEED))
+                            st["pos"] = list(path[-1])
+                            if tgt in state:
+                                tgoal = nav.nearest_free(m[0] + 2.4, m[1] + 1.0, [tuple(st["pos"])])
+                                tp = nav.path(tuple(state[tgt]["pos"]), tuple(tgoal), [tuple(st["pos"])]) or [
+                                    tuple(state[tgt]["pos"]), tuple(tgoal)]
+                                tracks[tgt].segs.append(A.Seg(r0 + 0.15, r0 + 0.15 + dur, "run_to", path=tp,
+                                                              speed=A.RUN_SPEED))
+                                state[tgt]["pos"] = list(tp[-1])
+                            end = max(end, r0 + dur)
+                    elif kind == "shove":
+                        tr.segs.append(A.Seg(cur, min(t1, cur + 0.85), "shove"))
+                        sfx.append({"t": cur + 0.12, "name": "impact", "auto": True})
+                        if tgt in state:
+                            tst = state[tgt]
+                            dx, dy = tst["pos"][0] - st["pos"][0], tst["pos"][1] - st["pos"][1]
+                            dd = math.hypot(dx, dy) or 1
+                            others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 != tgt]
+                            dest = nav.nearest_free(tst["pos"][0] + dx / dd * 2.6, tst["pos"][1] + dy / dd * 2.6, others)
+                            tracks[tgt].segs.append(A.Seg(cur + 0.12, cur + 0.6, "slide",
+                                                          path=[tuple(tst["pos"]), tuple(dest)], speed=6))
+                            tracks[tgt].segs.append(A.Seg(cur + 0.12, cur + 1.1, "stagger"))
+                            tracks[tgt].expr.append((cur + 0.12, t1, emo.get(tgt) or "shocked"))
+                            tracks[tgt].looks.append((cur + 0.3, t1, cid))
+                            tst["pos"] = list(dest)
+                    elif kind == "bang":
+                        tr.segs.append(A.Seg(cur, end, "bang"))
+                        for k3 in range(3):
+                            if cur + 0.2 + 0.38 * k3 < end:
+                                sfx.append({"t": cur + 0.2 + 0.38 * k3, "name": "impact", "gain_db": -6 - 2 * k3,
+                                            "auto": True})
+                    elif kind == "collapse":
+                        tr.segs.append(A.Seg(cur, end, "collapse"))
+                        sfx.append({"t": cur + 0.35, "name": "impact", "gain_db": -10, "auto": True})
                     elif kind == "hug":
                         tr.segs.append(A.Seg(cur, end, "hug"))
                         if tgt and tgt in state:
@@ -355,8 +485,8 @@ class Planner:
                         tr.segs.append(A.Seg(cur, end, gk))
                     if tgt and tgt in state and kind not in ("give",):
                         tr.looks.append((cur, end, tgt))
-                        # whoever is addressed looks back
-                        if kind in ("talk", "argue", "point", "wave", "smug", "laugh", "angry", "afraid"):
+                        # whoever is addressed looks back (unless frozen in time)
+                        if tgt not in frozen and kind in ("talk", "argue", "point", "wave", "smug", "laugh", "angry", "afraid", "reach"):
                             tracks[tgt].looks.append((cur + 0.15, end, cid))
                     if expr:
                         tr.expr.append((cur, end, expr))
@@ -411,6 +541,11 @@ class Planner:
                     spec["pos"] = [c[0], c[1] + 2, 6.0]
                 if spec["type"] == "glow" and spec.get("who"):
                     spec.setdefault("offset", [0, -1.2, -3.0])
+                if spec["type"] == "label" and not spec.get("text"):
+                    for old in fx:
+                        if old["type"] == "label" and old.get("who") == spec.get("who") and old["t1"] is None:
+                            old["t1"] = spec["t0"]
+                    continue
                 if spec["type"] == "label":
                     # long labels get smaller so they fit the vertical frame
                     spec.setdefault("size", round(min(0.95, 5.2 / max(1, len(spec.get("text", "")))), 3))
@@ -422,6 +557,12 @@ class Planner:
                     sfx.append({"t": spec["t0"], "name": "pop"})
                 if spec["type"] in ("particles", "lightning"):
                     spec["t1"] = spec["t0"] + 2.6
+                elif spec["type"] in ("aura", "glow") and spec.get("who") and not spec.get("hold"):
+                    # a character effect marks a moment; it must not wrap the character for the whole
+                    # scene (it would cover them in every later shot). "hold": N keeps it N beats longer.
+                    spec["t1"] = t1 + 0.25
+                elif spec.get("hold"):
+                    spec["t1"] = self.timing[min(len(self.timing) - 1, bi + int(spec["hold"]))]["t1"]
                 elif spec["type"] in ("hologram", "beam"):
                     spec["t1"] = t1 + (0.6 if spec["type"] == "hologram" else 0)
                 spec.setdefault("seed", int(self.rng.integers(1 << 20)))
@@ -430,6 +571,23 @@ class Planner:
                 ov = dict(u)
                 ov["t0"] = t0 + 0.05
                 ov["t1"] = t1 if u["type"] not in ("stamp", "rarity") else min(self.duration, t1 + 0.3)
+                if u.get("hold"):
+                    ov["t1"] = self.timing[min(len(self.timing) - 1, bi + int(u["hold"]))]["t1"]
+                if u.get("until"):
+                    j = next((k for k, bb in enumerate(beats) if bb.get("id") == u["until"]), None)
+                    if j is not None:
+                        ov["t1"] = self.timing[j]["t0"] + 0.4
+                if u.get("keys"):
+                    keys = []
+                    for anchor, val in u["keys"]:
+                        if anchor == "@start":
+                            keys.append((ov["t0"], val))
+                            continue
+                        j = next((k for k, bb in enumerate(beats) if bb.get("id") == anchor), None)
+                        if j is not None:
+                            # the word that names the number, else the start of the beat
+                            keys.append((self.timing[j]["t0"] + 0.15, val))
+                    ov["keys"] = sorted(keys)
                 overlays.append(ov)
             env = b.get("env")
             if env:
@@ -444,6 +602,15 @@ class Planner:
                         ts = w["start"]
                         break
                 sfx.append({"t": max(0.0, ts - 0.03), "name": b["sfx"]})
+        # a held pose over several beats (e.g. frozen in time) is one segment, not one per beat
+        for tr in tracks.values():
+            merged = []
+            for sg in sorted(tr.segs, key=lambda x: x.t0):
+                if merged and sg.kind == "freeze" and merged[-1].kind == "freeze" and sg.t0 - merged[-1].t1 < 0.2:
+                    merged[-1].t1 = max(merged[-1].t1, sg.t1)
+                else:
+                    merged.append(sg)
+            tr.segs = merged
         # close everything at the end
         for cid, st in state.items():
             self._exit(tracks[cid], st, self.duration + 1, held_items)
@@ -486,6 +653,10 @@ class Planner:
                 env[f] = e
         cam, shots = self._plan_camera(loc_index)
         self._post_checks(arr)
+        sfx = self._auto_sfx(sfx, overlays, shots)
+        punches = self._punches(sfx)
+        punches = self._fill_rhythm(shots, overlays, fx, punches)
+        dynamics = self._dynamics(shots, overlays, fx, punches)
         scene = self._scene_spec(fx)
         return {
             "scene": scene,
@@ -494,7 +665,142 @@ class Planner:
             "timing": [{"t0": bt["t0"], "t1": bt["t1"], "text": b["text"], "hl": b.get("hl", []),
                         "phase": b.get("phase"), "loc": b["loc"]} for b, bt in zip(beats, self.timing)],
             "duration": self.duration, "frames": self.F, "issues": self.issues, "cast": self.cast,
+            "punches": punches, "dynamics": dynamics,
         }
+
+    # ------------------------------------------------------------ sound design synced to the action
+    AMBIENCE = {"city": "amb_city", "suburb": "amb_city", "park": "amb_city", "playground": "amb_city",
+                "poor_district": "amb_city", "hospital": "amb_hospital", "school": "amb_crowd",
+                "supermarket": "amb_crowd", "police": "amb_room", "prison": "amb_room", "classroom": "amb_room",
+                "bedroom": "amb_room", "living_room": "amb_room", "office": "amb_room", "lab": "amb_room",
+                "mansion": "amb_room", "hideout": "amb_room", "bunker": "amb_room"}
+
+    def _auto_sfx(self, sfx, overlays, shots):
+        fps = self.fps
+        out = list(sfx)
+        beats = self.story["beats"]
+        # 1. ambience bed per scene (very quiet, under everything)
+        scenes = []
+        for bi, b in enumerate(beats):
+            sc = self.scene_of_beat[bi]
+            if not scenes or scenes[-1][0] != sc:
+                scenes.append([sc, self.timing[bi]["t0"], self.timing[bi]["t1"], b["loc"]])
+            else:
+                scenes[-1][2] = self.timing[bi]["t1"]
+        for sc, a, b2, loc in scenes:
+            out.append({"t": a, "name": self.AMBIENCE.get(loc, "amb_room"), "dur": b2 - a, "auto": True})
+        # 2. footsteps from the gait cycle of every locomotion segment (same formula as anim.evaluate)
+        for tr in self.tracks:
+            gain = -6.0 if tr.cid == "me" else -11.0
+            for sg in tr.segs:
+                if sg.kind not in ("walk_to", "run_to", "run_away", "run") or not sg.path:
+                    continue
+                if A.path_length(sg.path) < 0.6:
+                    continue
+                run = sg.kind != "walk_to"
+                interval = (7.0 / (2 * A.RUN_SPEED)) if run else (5.0 / (2 * A.WALK_SPEED))
+                n0 = math.ceil(sg.t0 / interval)
+                k = n0
+                while k * interval < sg.t1 - 0.05:
+                    t = k * interval
+                    out.append({"t": t, "name": f"step_{'run' if run else 'walk'}_{k % 4}",
+                                "gain_db": gain + (0 if run else -3), "auto": True})
+                    k += 1
+        # 3. scene entrances through a door
+        for bi, b in enumerate(beats):
+            if bi and self.scene_of_beat[bi] != self.scene_of_beat[bi - 1]:
+                if any(c.endswith("@door") for c in b.get("cast", []) or []):
+                    out.append({"t": self.timing[bi]["t0"] + 0.1, "name": "door_creak", "gain_db": -6, "auto": True})
+        # 4. a riser that peaks exactly on the twist, a whoosh on fast cuts in action
+        tw = next((bt["t0"] for b, bt in zip(beats, self.timing) if b.get("phase") == "twist"), None)
+        if tw and tw > 2.5:
+            out.append({"t": tw - 2.0, "name": "riser", "gain_db": -4, "auto": True})
+        phase_of = {}
+        for bi, b in enumerate(beats):
+            phase_of[bi] = b.get("phase")
+        for a_, b_ in zip(shots, shots[1:]):
+            if b_["scene"] == a_["scene"] and phase_of.get(b_["beat"]) == "action":
+                out.append({"t": b_["f0"] / fps - 0.08, "name": "whoosh_short", "gain_db": -9, "auto": True})
+        # 5. countdown: tick every second, beeps on the last three
+        for ov in overlays:
+            if ov.get("type") == "countdown":
+                prev = None
+                t = ov["t0"]
+                while t < ov["t1"] - 0.02:
+                    shown = math.ceil(countdown_value(ov, t) - 1e-6)
+                    if shown != prev and shown > 0:
+                        out.append({"t": t, "name": "beep" if shown <= 3 else "tick",
+                                    "gain_db": -10 if shown <= 3 else -14, "auto": True})
+                    prev = shown
+                    t += 1 / fps
+        return sorted(out, key=lambda e: e["t"])
+
+    def _punches(self, sfx):
+        """Punch-in zooms on key words and shake on impacts (compositor camera layer)."""
+        out = []
+        for b, bt in zip(self.story["beats"], self.timing):
+            hl = [h.lower().strip(",.!?") for h in b.get("hl", [])]
+            last = -9.0
+            for w in bt["words"]:
+                core = re.sub(r"[^\w$%',-]", "", w["text"].lower()).strip(",.")
+                if core in hl and w["start"] - last > 0.7:
+                    out.append({"t": w["start"], "kind": "punch", "amount": 0.055})
+                    last = w["start"]
+        for e in sfx:
+            if e["name"] in ("impact", "bass_hit", "boom", "door_slam", "gasp_hit") and not e.get("dur"):
+                strength = 1.0 if e["name"] in ("bass_hit", "boom") else 0.6
+                out.append({"t": e["t"], "kind": "shake", "amount": strength})
+                if e["name"] in ("bass_hit", "boom"):
+                    out.append({"t": e["t"], "kind": "punch", "amount": 0.09})
+        return sorted(out, key=lambda e: e["t"])
+
+    def _events(self, shots, overlays, fx, punches):
+        fps = self.fps
+        notable = [s["f0"] / fps for s in shots]
+        notable += [o["t0"] for o in overlays if o["type"] in ("transition", "money", "countdown", "warning",
+                                                                  "status", "rarity", "stamp", "screen_fx")]
+        notable += [e["t0"] for e in fx]
+        notable += [p["t"] for p in punches if p["kind"] == "shake"]
+        small = list(notable) + [p["t"] for p in punches]
+        for tr in self.tracks:
+            for sg in tr.segs:
+                if sg.kind not in ("idle", "look_at", "freeze"):
+                    small.append(sg.t0)
+        return sorted(notable), sorted(small)
+
+    def _fill_rhythm(self, shots, overlays, fx, punches, max_gap=1.4):
+        """Where nothing changes on screen for longer than max_gap, add a subtle zoom pulse on the
+        word closest to the middle of the gap (keeps the 0.5-1.5 s micro-rhythm of Shorts)."""
+        words = [w["start"] for w in self.words]
+        out = list(punches)
+        for _ in range(3):
+            _, small = self._events(shots, overlays, fx, out)
+            ts = [0.0] + [t for t in small if 0 <= t <= self.duration] + [self.duration]
+            added = False
+            for a, b in zip(ts, ts[1:]):
+                if b - a > max_gap:
+                    mid = (a + b) / 2
+                    cand = [w for w in words if a + 0.4 < w < b - 0.4]
+                    t = min(cand, key=lambda w: abs(w - mid)) if cand else mid
+                    out.append({"t": t, "kind": "punch", "amount": 0.03})
+                    added = True
+            if not added:
+                break
+        return sorted(out, key=lambda e: e["t"])
+
+    def _dynamics(self, shots, overlays, fx, punches):
+        """Measure the visual rhythm: a small change every <= 1.5 s, a notable one every <= 3 s."""
+        fps = self.fps
+        notable, small = self._events(shots, overlays, fx, punches)
+
+        def max_gap(ts):
+            ts = sorted(t for t in ts if 0 <= t <= self.duration) + [self.duration]
+            gaps = [b - a for a, b in zip([0.0] + ts, ts)]
+            return round(max(gaps), 2) if gaps else 0.0
+        lens = [(s["f1"] - s["f0"]) / fps for s in shots]
+        return {"max_gap_small_s": max_gap(small), "max_gap_notable_s": max_gap(notable),
+                "shots": len(shots), "avg_shot_s": round(sum(lens) / max(1, len(lens)), 2),
+                "longest_shot_s": round(max(lens), 2) if lens else 0}
 
     # ------------------------------------------------------------ pieces
     def _hold(self, tr, st, t, item, items):
@@ -533,19 +839,7 @@ class Planner:
             hint = b.get("shot") or {"hook": "push", "rule": "wide", "conflict": "medium", "twist": "close",
                                      "ending": "low"}.get(b.get("phase"), "medium")
             dur = (f1 - f0) / fps
-            parts = [(f0, f1, hint, focus)]
-            if dur > 3.4 and len(on_stage) > 1:
-                cut = f0 + int((f1 - f0) * 0.55)
-                # put the cut between words, not in the middle of one
-                for w in bt["words"]:
-                    wf = int(w["start"] * fps)
-                    if abs(wf - cut) < fps * 0.4:
-                        cut = wf
-                        break
-                tgts = [t for t in b.get("_targets", []) if t in on_stage and t != focus]
-                second = tgts[0] if tgts else next((c for c in on_stage if c != focus), focus)
-                alt = {"close": "medium", "medium": "close", "wide": "medium", "push": "close"}.get(hint, "close")
-                parts = [(f0, cut, hint, focus), (cut, f1, alt, second)]
+            parts = self._split_shots(b, bt, f0, f1, hint, focus, on_stage)
             scene = self.scene_of_beat[bi]
             if scene not in side_by_scene:
                 side_by_scene[scene] = 1 if self.rng.random() < 0.5 else -1
@@ -566,80 +860,196 @@ class Planner:
                 if ov:
                     kind = ov.get("kind", kind)
                     shot_side = ov.get("side", side)
-                si = self.cidx.get(subj)
                 n = a1 - a0
-                if si is None:
-                    c = self._mark(loc, "center")
-                    track = np.tile([c[0], c[1], 4.6], (n, 1))
-                    yaw = 0.0
-                else:
-                    sc = self.cast[si]["look"]["scale"]
-                    seg = arr[si, a0:a1]
-                    track = np.stack([seg[:, 0], seg[:, 1], seg[:, 2] + 4.75 * sc], 1)
-                    moved = float(np.linalg.norm(track[-1, :2] - track[0, :2]))
-                    if moved > 3.0 and kind not in ("wide", "reveal"):
-                        kind = "track"
-                    yaw = float(seg[0, 3]) if kind != "track" else float(seg[n // 2, 3])
-                    if seg[0, 18] < -45:          # lying: camera from the side/above
-                        kind = "high"
-                heads = []
-                for c in on_stage:
-                    i = self.cidx[c]
-                    m = arr[i, (a0 + a1) // 2]
-                    heads.append((float(m[0]), float(m[1]), float(m[2]) + 4.75 * self.cast[i]["look"]["scale"]))
-                char_boxes = []
-                for c in on_stage:
-                    if c == subj:
-                        continue
-                    i = self.cidx[c]
-                    m = arr[i, a0]
-                    char_boxes.append((m[0] - 1.0, m[1] - 1.0, m[2], m[0] + 1.0, m[1] + 1.0, m[2] + 5.3))
-                solver = self.cams[loc]
-                t_a, t_b = a0 / fps, a1 / fps
-                has_label = any(e["type"] in ("label", "hologram") and e.get("who") == subj and e["t0"] < t_b
-                                and e["t1"] > t_a for e in self.fx)
-                lift, dmul = (1.0, 1.5) if has_label and kind in ("close", "dutch", "push", "ots", "low", "reveal") else (0.0, 1.0)
-                start = track[0] if kind != "track" else track[min(n - 1, int(0.15 * n))]
-                if ov:
-                    kind = ov.get("kind", kind)   # an override also beats automatic tracking
-                p, target, lens, q = solver.solve(kind, tuple(start), yaw, heads, shot_side, char_boxes, lift, dmul)
+
+                def solve_for(subj, kind):
+                    si = self.cidx.get(subj)
+                    n = a1 - a0
+                    if si is None:
+                        c = self._mark(loc, "center")
+                        track = np.tile([c[0], c[1], 4.6], (n, 1))
+                        yaw = 0.0
+                    else:
+                        sc = self.cast[si]["look"]["scale"]
+                        seg = arr[si, a0:a1]
+                        track = np.stack([seg[:, 0], seg[:, 1], seg[:, 2] + 4.75 * sc], 1)
+                        moved = float(np.linalg.norm(track[-1, :2] - track[0, :2]))
+                        if moved > 3.0 and kind not in ("wide", "reveal"):
+                            kind = "track"
+                        yaw = float(seg[0, 3]) if kind != "track" else float(seg[n // 2, 3])
+                        if seg[0, 18] < -45:          # lying: camera from the side/above
+                            kind = "high"
+                    heads = []
+                    mid = track[n // 2]
+                    for c in on_stage:
+                        i = self.cidx[c]
+                        m = arr[i, (a0 + a1) // 2]
+                        # a group shot frames the people around the subject; someone far across the street
+                        # would push the camera so far back that everybody becomes tiny
+                        if c != subj and math.hypot(m[0] - mid[0], m[1] - mid[1]) > 14.0:
+                            continue
+                        heads.append((float(m[0]), float(m[1]), float(m[2]) + 4.75 * self.cast[i]["look"]["scale"]))
+                    char_boxes = []
+                    for c in on_stage:
+                        if c == subj:
+                            continue
+                        i = self.cidx[c]
+                        m = arr[i, a0]
+                        char_boxes.append((m[0] - 1.0, m[1] - 1.0, m[2], m[0] + 1.0, m[1] + 1.0, m[2] + 5.3))
+                    solver = self.cams[loc]
+                    t_a, t_b = a0 / fps, a1 / fps
+                    has_label = any(e["type"] in ("label", "hologram") and e.get("who") == subj and e["t0"] < t_b
+                                    and e["t1"] > t_a for e in self.fx)
+                    lift, dmul = (1.0, 1.5) if has_label and kind in ("close", "dutch", "push", "ots", "low", "reveal") else (0.0, 1.0)
+                    start = track[0] if kind != "track" else track[min(n - 1, int(0.15 * n))]
+                    if ov:
+                        kind = ov.get("kind", kind)   # an override also beats automatic tracking
+                    others_idx = [self.cidx[c] for c in on_stage if c != subj]
+
+                    def attempt(kind, sd):
+                        lf, dm = (lift, dmul) if kind in ("close", "dutch", "push", "ots", "low", "reveal") else (0.0, 1.0)
+                        st0 = track[0] if kind != "track" else track[min(n - 1, int(0.15 * n))]
+                        p, target, lens, q = solver.solve(kind, tuple(st0), yaw, heads, sd, char_boxes, lf, dm)
+                        follow = None
+                        if kind == "track":
+                            sm = track.copy()
+                            for i in range(1, n):
+                                sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * 0.12
+                            follow = sm
+                        elif kind in ("close", "medium", "push", "dutch", "low", "ots"):
+                            sm = track.copy()
+                            for i in range(1, n):
+                                sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * 0.08
+                            follow = sm
+                        drop = SHOT.get(kind, SHOT["medium"])[3] - lf
+                        if follow is not None:
+                            follow = follow - np.array([0, 0, drop])
+                        cpos, ctgt = shot_motion(kind, p, target, n, self.rng, follow)
+                        for i in range(n):      # keep inside room bounds for every frame
+                            cpos[i] = solver.clamp(list(cpos[i]))
+                        # visibility over the WHOLE shot: props and the other characters where they are
+                        # at that moment (they move), face and chest, camera never inside a character
+                        samples = list(range(0, n, max(1, n // 10)))
+                        vis = 0
+                        for i in samples:
+                            boxes = []
+                            inside = False
+                            for oi in others_idx:
+                                m = arr[oi, a0 + i]
+                                if m[2] < -100:
+                                    continue
+                                sc2 = self.cast[oi]["look"]["scale"]
+                                boxes.append((m[0] - 1.1, m[1] - 1.1, m[2], m[0] + 1.1, m[1] + 1.1, m[2] + 5.4 * sc2))
+                                dc = math.hypot(cpos[i][0] - m[0], cpos[i][1] - m[1])
+                                if dc < 2.0:
+                                    inside = True
+                                # foreground intrusion: someone much nearer than the subject fills the frame
+                                # (allowed only as the shoulder of an over-the-shoulder shot)
+                                ds = math.hypot(cpos[i][0] - track[i][0], cpos[i][1] - track[i][1])
+                                if kind != "ots" and dc < 0.75 * ds and dc < 6.0:
+                                    # angular test with the body's width (arms reach out ~1.4 studs)
+                                    fx_, fy_ = ctgt[i][0] - cpos[i][0], ctgt[i][1] - cpos[i][1]
+                                    ox, oy = m[0] - cpos[i][0], m[1] - cpos[i][1]
+                                    ang = abs(math.degrees(math.atan2(fx_ * oy - fy_ * ox, fx_ * ox + fy_ * oy)))
+                                    half = math.degrees(hfov(lens)) / 2
+                                    if ang - math.degrees(math.atan2(1.4, dc)) < half:
+                                        inside = True
+                            face = track[i]
+                            chest = (face[0], face[1], face[2] - 1.6)
+                            if (not inside and solver.in_frame(cpos[i], ctgt[i], face, lens, 0.95)
+                                    and not solver.occluded(cpos[i], face, boxes)
+                                    and not solver.occluded(cpos[i], chest, boxes)):
+                                vis += 1
+                        return dict(kind=kind, side=sd, cpos=cpos, ctgt=ctgt, lens=lens, q=q, vis=vis / len(samples))
+
+                    ALTS = {"track": ["medium", "close"], "close": ["medium", "ots"], "medium": ["close", "wide"],
+                            "ots": ["close", "medium"], "low": ["medium", "close"], "push": ["close", "medium"],
+                            "wide": ["medium", "high"], "reveal": ["medium", "close"], "high": ["medium"],
+                            "dutch": ["close", "medium"]}
+                    options = [(kind, shot_side), (kind, -shot_side)]
+                    if not ov:
+                        options += [(k2, sd) for k2 in ALTS.get(kind, ["medium"]) for sd in (shot_side, -shot_side)]
+                    best = None
+                    for k2, sd in options:
+                        r = attempt(k2, sd)
+                        if best is None or (r["vis"], r["q"]) > (best["vis"], best["q"]):
+                            best = r
+                        if r["vis"] >= 0.9 and r["q"] >= 0.5:
+                            best = r
+                            break
+                    best["subject"] = subj
+                    return best
+
+                best = solve_for(subj, kind)
+                if best["vis"] < 0.7 and not ov:
+                    # nobody can see this subject well from anywhere: show whoever can be seen
+                    # (usually the other half of the interaction)
+                    for alt in [c for c in on_stage if c != subj]:
+                        r = solve_for(alt, kind)
+                        if r["vis"] > best["vis"] + 0.15:
+                            best = r
+                        if best["vis"] >= 0.9:
+                            break
+                subj = best["subject"]
+                kind, cpos, ctgt, lens, q, vis_ratio = (best["kind"], best["cpos"], best["ctgt"], best["lens"],
+                                                        best["q"], best["vis"])
                 if q < 0.5:
                     self.issues.append(f"beat {bi}: camera quality {q:.2f} for {kind} on {subj}")
-                # smooth subject following for tracking shots
-                follow = None
-                if kind == "track":
-                    sm = track.copy()
-                    for i in range(1, n):
-                        sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * 0.12
-                    follow = sm
-                elif kind in ("close", "medium", "push", "dutch", "low", "ots"):
-                    sm = track.copy()
-                    for i in range(1, n):
-                        sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * 0.08
-                    follow = sm
-                drop = SHOT.get(kind, SHOT["medium"])[3] - lift
-                if follow is not None:
-                    follow = follow - np.array([0, 0, drop])
-                cpos, ctgt = shot_motion(kind, p, target, n, self.rng, follow)
-                # keep inside room bounds and out of objects for every frame
-                for i in range(n):
-                    cp = solver.clamp(list(cpos[i]))
-                    cpos[i] = cp
+                if vis_ratio < 0.7:
+                    self.issues.append(f"beat {bi}: {subj} visible in only {vis_ratio:.0%} of shot {len(shots)}")
                 cam[a0:a1, 0:3] = cpos
                 cam[a0:a1, 3:6] = ctgt
                 cam[a0:a1, 6] = lens
-                cam[a0:a1, 7] = 9.0 * side if kind == "dutch" else 0.0
-                vis = 0
-                for i in range(0, n, max(1, n // 8)):
-                    if solver.in_frame(cpos[i], ctgt[i], track[i], lens, 0.95) and not solver.occluded(
-                            cpos[i], track[i]):
-                        vis += 1
-                vis_ratio = vis / len(range(0, n, max(1, n // 8)))
+                cam[a0:a1, 7] = 9.0 * best["side"] if kind == "dutch" else 0.0
                 shot = {"beat": bi, "f0": int(a0), "f1": int(a1), "kind": kind, "subject": subj, "loc": loc,
                         "quality": round(float(q), 2), "subject_visible": round(vis_ratio, 2), "scene": scene}
                 shots.append(shot)
                 prev = shot
         return cam, shots
+
+    # max shot length per phase: fast cutting in action, calmer (but never static) elsewhere
+    SHOT_MAX = {"hook": 1.8, "rule": 2.6, "conflict": 2.4, "action": 1.35, "twist": 2.0, "ending": 2.4}
+    ALT_KIND = {"close": "medium", "medium": "close", "wide": "medium", "push": "close", "ots": "close",
+                "low": "close", "track": "close", "reveal": "close", "high": "medium", "dutch": "medium"}
+    ACTION_KINDS = ["close", "low", "medium", "ots"]
+
+    def _split_shots(self, b, bt, f0, f1, hint, focus, on_stage):
+        """Cut a beat into shots no longer than SHOT_MAX[phase]; cuts land between words and the
+        shots alternate between the acting character and whoever reacts to it."""
+        fps = self.fps
+        dur = (f1 - f0) / fps
+        limit = self.SHOT_MAX.get(b.get("phase"), 2.4)
+        n = max(1, math.ceil(dur / limit - 0.15))
+        if n == 1 or not focus:
+            return [(f0, f1, hint, focus)]
+        starts = [w["start"] for w in bt["words"]]
+        cuts = []
+        for k in range(1, n):
+            want = (f0 + (f1 - f0) * k / n) / fps
+            near = [w for w in starts if abs(w - want) < 0.35]
+            c = int(round((min(near, key=lambda w: abs(w - want)) if near else want) * fps))
+            if c - (cuts[-1] if cuts else f0) >= int(0.55 * fps) and f1 - c >= int(0.55 * fps):
+                cuts.append(c)
+        bounds = [f0] + cuts + [f1]
+        tgts = [t for t in b.get("_targets", []) if t in on_stage and t != focus]
+        other = tgts[0] if tgts else next((c for c in on_stage if c != focus), focus)
+        parts = []
+        for k in range(len(bounds) - 1):
+            if b.get("phase") == "hook" and "me" in on_stage:
+                # the first seconds decide whether viewers stay: always the hero, getting closer
+                subj = "me"
+                kind = hint if k == 0 else ("close" if k % 2 else "medium")
+            elif k == 0:
+                kind, subj = hint, focus
+            elif b.get("phase") == "action":
+                # action: alternate the mover and the reaction, varied angles
+                subj = other if k % 2 else focus
+                kind = self.ACTION_KINDS[(k + int(f0)) % len(self.ACTION_KINDS)]
+            else:
+                subj = other if (k % 2 and other != focus) else focus
+                kind = self.ALT_KIND.get(hint, "close") if k % 2 else hint
+            parts.append((bounds[k], bounds[k + 1], kind, subj))
+        return parts
 
     def _post_checks(self, arr):
         """Collision / floating checks on the final animation."""

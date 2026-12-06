@@ -165,14 +165,14 @@ def direct(beats: list[dict], allow_new_cast: bool = True) -> tuple[list[dict], 
             elif a:
                 b["act"] = f"{subj}:{a}"
             else:
-                b["act"] = "me:" + {"hook": "surprised", "rule": "think", "conflict": "talk",
-                                    "twist": "surprised", "ending": "afraid"}[b["phase"]]
+                b["act"] = "me:" + {"hook": "surprised", "rule": "think", "conflict": "talk", "action": "run_to(front)",
+                                    "twist": "surprised", "ending": "afraid"}.get(b["phase"], "think")
         b.setdefault("hl", highlight_words(text))
         if "sfx" not in b:
             b["sfx"] = {"hook": "pop", "twist": "sting", "ending": "boom"}.get(b["phase"])
         if "shot" not in b:
-            b["shot"] = {"hook": "push", "rule": "wide", "conflict": "medium", "twist": "close",
-                         "ending": "low"}[b["phase"]]
+            b["shot"] = {"hook": "push", "rule": "wide", "conflict": "medium", "action": "track", "twist": "close",
+                         "ending": "low"}.get(b["phase"], "medium")
         if '"' in text and "speaker" not in b and len(b["cast"]) > 1:
             m = re.search(r"(\w+) said|said (\w+)|(\w+) whispered|(\w+) asked", text.lower())
             who = None

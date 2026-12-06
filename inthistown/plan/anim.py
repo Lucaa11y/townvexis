@@ -43,9 +43,20 @@ ACTION_EXPR = {
     "determined": "determined", "sad": "sad", "smug": "smug", "nod": "smile", "shake_head": "angry",
     "walk_to": None, "run_to": "determined", "run": "determined", "sit": None, "stand_up": None,
     "look_at": None, "idle": None, "lie": "sleepy",
+    # physical story actions (v2)
+    "chase": "determined", "grab": "determined", "shove": "angry", "pull": "determined", "reach": "afraid",
+    "hide": "afraid", "bang": "scared", "collapse": "cry", "freeze": "neutral", "smile": "smile",
+    "sleepy": "sleepy", "shocked": "shocked", "stagger": "shocked",
 }
 
-LOCOMOTION = {"walk_to", "run_to", "run_away", "run"}
+LOCOMOTION = {"walk_to", "run_to", "run_away", "run", "slide"}
+GESTURES = {"talk", "argue", "point", "wave", "pick_up", "give", "hold", "startle", "cry", "laugh", "think",
+            "surprised", "shocked", "afraid", "scared", "angry", "happy", "cheer", "shrug", "facepalm", "nod",
+            "shake_head", "hug", "dance", "look_around", "look_up", "sneeze", "dizzy", "dig", "confused",
+            "determined", "sad", "smug", "grab", "shove", "stagger", "reach", "hide", "bang", "collapse",
+            "freeze", "smile", "sleepy"}
+KNOWN_ACTIONS = GESTURES | LOCOMOTION | {"sit", "stand_up", "wake_up", "look_at", "jump", "fall", "lie", "idle",
+                                         "chase", "pull"}
 WALK_SPEED, RUN_SPEED = 9.0, 17.0
 
 
@@ -146,6 +157,36 @@ def gesture_pose(kind: str, lt: float, dur: float, rng_phase: float = 0.0) -> di
         p = dict(hpitch=18, lean=7, alf=3, arf=3, alo=2, aro=2)
     elif kind == "smug":
         p = dict(alf=58, alo=-42, arf=62, aro=-40, lean=-5, hroll=-7, hpitch=-6)
+    elif kind == "grab":
+        # fast lunge: right arm shoots forward, body leans in, then holds
+        k = smoothstep(lt / 0.18)
+        p = dict(arf=92 * k, aro=-6 * k, alf=25 * k, alo=10, lean=16 * k - 4 * smoothstep((lt - 0.3) / 0.4),
+                 hpitch=6 * k)
+    elif kind == "shove":
+        k = smoothstep(lt / 0.12)
+        back = smoothstep((lt - 0.35) / 0.35)
+        p = dict(arf=95 * k - 25 * back, alf=95 * k - 25 * back, aro=-8, alo=-8, lean=22 * k - 12 * back,
+                 hpitch=4)
+    elif kind == "stagger":
+        k = math.exp(-lt * 3.5)
+        p = dict(alf=50 * k + 20, alo=60 * k + 10, arf=50 * k + 20, aro=60 * k + 10, lean=-18 * k,
+                 hpitch=-14 * k, hroll=8 * k * s(w * 3 * lt))
+    elif kind == "reach":
+        k = smoothstep(lt / 0.3)
+        p = dict(arf=88 * k, aro=-4, alf=55 * k, alo=4, lean=14 * k, hpitch=-4)
+    elif kind == "hide":
+        k = smoothstep(lt / 0.3)
+        p = dict(lean=34 * k, hpitch=10 * k + 14 * s(w * 0.6 * lt) * k, alf=95 * k, alo=-20, arf=95 * k,
+                 aro=-20, llf=-18 * k, lrf=-18 * k)
+    elif kind == "bang":
+        hit = abs(s(w * 2.6 * lt))
+        p = dict(arf=70 + 45 * hit, aro=-6, alf=70 + 45 * abs(s(w * 2.6 * lt + 1.6)), alo=-6, lean=10 + 4 * hit,
+                 hpitch=4)
+    elif kind == "collapse":
+        k = smoothstep(lt / 0.5)
+        p = dict(lean=40 * k, hpitch=26 * k, alf=40 * k, arf=40 * k, alo=-10, aro=-10, llf=-30 * k, lrf=-30 * k)
+    elif kind == "freeze":
+        p = dict(alf=22, alo=14, arf=-12, aro=10, lean=2, llf=12, lrf=-10)
     elif kind == "dizzy_fall":
         p = {}
     return p
@@ -265,7 +306,13 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
                 d = L * (k * k * (3 - 2 * k) * 0.35 + k * 0.65)
                 x, y, hd = _path_pos(loco.path, min(L, d))
                 pos = [x, y]
-                if L > 0.3:
+                if loco.kind == "slide":
+                    # pushed backwards: position moves, body keeps facing the pusher, no steps
+                    k = (t - loco.t0) / dur
+                    d = L * (1 - (1 - k) ** 3)
+                    x, y, _ = _path_pos(loco.path, min(L, d))
+                    pos = [x, y]
+                elif L > 0.3:
                     base_yaw = hd
                     moving = True
                     gait = "run" if loco.kind in ("run_to", "run_away", "run") else "walk"
@@ -367,8 +414,12 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
                     g = gesture_pose(s.kind, lt, s.t1 - s.t0, phase)
                 if moving:   # keep legs walking, gestures only on upper body
                     g = {k: v for k, v in g.items() if k not in ("llf", "lrf", "lean")}
+                elif stance_kind in ("sit", "wake", "lie"):   # seated / in bed: legs stay where they are
+                    g = {k: v for k, v in g.items() if k not in ("llf", "lrf")}
                 for k2, v in g.items():
                     j[k2] = j[k2] * (1 - wgt) + v * wgt
+                if s.kind in ("hide", "collapse"):
+                    fr[2] -= (0.7 if s.kind == "hide" else 1.1) * smoothstep(lt / 0.4) * wgt
                 if s.kind == "startle":
                     yawr = math.radians(fr[3])
                     back = 1.2 * smoothstep(lt / 0.2) * wgt
@@ -392,6 +443,9 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
             sp = next((s for s in tr.speech if s[0] <= t < s[1]), None)
             if sp:
                 mouth = mouth_for(sp[2], (t - sp[0]) / max(0.01, sp[1] - sp[0]))
+            frozen_now = any(s.kind == "freeze" and s.t0 <= t < s.t1 for s in tr.segs)
+            if frozen_now:
+                blink_next = max(blink_next, t + 0.5)
             if t >= blink_next and eyes not in ("closed", "happy", "dead", "sleepy"):
                 eyes = "closed"
                 if t >= blink_next + 0.11:

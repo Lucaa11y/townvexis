@@ -67,11 +67,20 @@ class KokoroTTS:
         self.set_voice(voice)
 
     def set_voice(self, voice: str):
-        f = self.model_dir / "voices" / f"{voice}.bin"
-        if not f.exists():
-            raise FileNotFoundError(f"voice file missing: {f}")
+        """A voice name ("am_michael") or a weighted blend ("am_michael:0.6+am_puck:0.4").
+
+        Blending averages Kokoro's style vectors - this changes timbre/prosody inside the
+        model (no signal-processing pitch shift)."""
+        parts = []
+        for item in voice.split("+"):
+            name, _, w = item.strip().partition(":")
+            f = self.model_dir / "voices" / f"{name}.bin"
+            if not f.exists():
+                raise FileNotFoundError(f"voice file missing: {f}")
+            parts.append((np.fromfile(f, dtype=np.float32).reshape(-1, 1, 256), float(w or 1.0)))
+        tot = sum(w for _, w in parts)
         self.voice = voice
-        self.style = np.fromfile(f, dtype=np.float32).reshape(-1, 1, 256)
+        self.style = sum(v * (w / tot) for v, w in parts).astype(np.float32)
 
     # ------------------------------------------------------------------ core
     def _phonemize(self, text: str):
@@ -121,7 +130,7 @@ class KokoroTTS:
             # cap the silence carried by final punctuation so pacing stays snappy
             if n >= 1 and ph[-1] in ".!?…" and n + 1 < len(cum):
                 cut_end = min(cut_end, cum[n] + 0.12)
-            seg = wav[int(cut_start * SR):int(cut_end * SR)]
+            seg = _level(wav[int(cut_start * SR):int(cut_end * SR)].copy())
             # tiny fades to avoid clicks at chunk joins
             fl = min(len(seg) // 4, int(0.006 * SR))
             if fl > 0:
@@ -200,6 +209,25 @@ def get_engine(cfg: dict) -> KokoroTTS:
     return _ENGINE
 
 
+def _level(seg: np.ndarray, target_rms: float = 0.085, ceiling: float = 0.89) -> np.ndarray:
+    """Even loudness from sentence to sentence, without clipping.
+
+    Kokoro's raw output differs by several dB between sentences and occasionally exceeds
+    full scale (hard clipping = clicks/harshness).  Each sentence gets one static gain:
+    towards a common speech RMS, but never so much that its peak passes the ceiling.
+    A static gain cannot add distortion (unlike a saturating limiter)."""
+    act = np.abs(seg) > 0.02
+    if act.sum() < 100:
+        return seg
+    rms = float(np.sqrt(np.mean(seg[act] ** 2)))
+    peak = float(np.abs(seg).max())
+    g = min(target_rms / max(rms, 1e-5), ceiling / max(peak, 1e-5))
+    return (seg * g).astype(np.float32)
+
+
 def write_wav(path: str | Path, audio: np.ndarray, sr: int = SR):
     import soundfile as sf
-    sf.write(str(path), np.clip(audio, -1, 1), sr, subtype="PCM_16")
+    peak = float(np.abs(audio).max()) if len(audio) else 0.0
+    if peak > 0.98:                       # scale, never clip
+        audio = audio * (0.98 / peak)
+    sf.write(str(path), audio, sr, subtype="PCM_16")

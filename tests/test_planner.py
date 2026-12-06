@@ -59,3 +59,41 @@ def test_camera_override_changes_only_that_shot():
     assert b["shots"][2]["kind"] == "wide"
     s0 = a["shots"][0]
     assert np.allclose(a["anim"]["camera"][s0["f0"]:s0["f1"]], b["anim"]["camera"][s0["f0"]:s0["f1"]])
+
+
+def test_countdown_follows_story_clock():
+    from inthistown.plan.planner import countdown_value
+    ov = {"t0": 2.0, "keys": [(2.0, 10), (8.0, 3), (12.0, 0)]}
+    assert countdown_value(ov, 2.0) == 10
+    assert abs(countdown_value(ov, 8.0) - 3) < 1e-6
+    assert countdown_value(ov, 12.5) == 0
+    assert countdown_value({"t0": 0.0, "seconds": 5}, 2.0) == 3
+
+
+def test_new_actions_are_known_and_posed():
+    from inthistown.plan import anim as A
+    for k in ("chase", "grab", "shove", "pull", "reach", "hide", "bang", "collapse", "freeze", "stagger"):
+        assert k in A.KNOWN_ACTIONS
+    for k in ("grab", "shove", "reach", "hide", "bang", "collapse", "freeze", "stagger"):
+        assert A.gesture_pose(k, 0.4, 1.0), k
+
+
+def test_all_authored_stories_plan_clean():
+    """Every new story: no collisions / floating / path failures, cuts and rhythm within the targets,
+    footsteps and impacts emitted from the actual animation."""
+    from inthistown.story.stories import STORIES
+    from inthistown.story.generator import build_from_story
+    cfg = load_config()
+    fdir = path("cache/faces")
+    for st in STORIES:
+        d = build_from_story(st, 0, True, 7)
+        _normalize_cast(d)
+        words, dur = _fake_words(d)
+        res = Planner(d, words, dur, cfg, fdir, seed=7).plan()
+        assert not res["issues"], (st["id"], res["issues"])
+        dyn = res["dynamics"]
+        assert dyn["max_gap_small_s"] <= 1.5 and dyn["max_gap_notable_s"] <= 3.0, (st["id"], dyn)
+        names = [e["name"] for e in res["sfx"]]
+        assert any(n.startswith("step_run") for n in names), st["id"]
+        assert any(n.startswith("amb_") for n in names), st["id"]
+        assert "riser" in names, st["id"]

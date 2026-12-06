@@ -26,7 +26,7 @@ button.danger { background:#5c2328; border-color:#8a2f36; }
 .muted { color:var(--muted); } .small { font-size:13px; }
 .beat { padding:6px 8px; border-left:3px solid var(--line); margin:4px 0; }
 .beat .ph { font-size:11px; text-transform:uppercase; color:var(--muted); margin-right:6px; }
-.beat.hook { border-color:var(--acc); } .beat.rule { border-color:var(--blue); } .beat.conflict { border-color:#ff922b; } .beat.twist { border-color:#cc5de8; } .beat.ending { border-color:var(--ok); }
+.beat.hook { border-color:var(--acc); } .beat.rule { border-color:var(--blue); } .beat.conflict { border-color:#ff922b; } .beat.twist { border-color:#cc5de8; } .beat.action { border-color:#f03e3e; } .beat.ending { border-color:var(--ok); }
 .scores { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
 .pill { background:#12141a; border:1px solid var(--line); border-radius:20px; padding:2px 10px; font-size:12px; }
 .pill.ok { border-color:var(--ok); color:var(--ok); } .pill.bad { border-color:var(--bad); color:var(--bad); } .pill.warn { border-color:var(--warn); color:var(--warn); } .pill.human { border-color:var(--blue); color:var(--blue); }

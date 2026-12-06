@@ -56,7 +56,9 @@ def test_mixer_loudness_and_no_clipping(tmp_path):
     sf.write(tmp_path / "v.wav", voice, sr)
     stats = mix(tmp_path / "v.wav", 6.0, [{"t": 1.0, "name": "boom"}, {"t": 1.1, "name": "boom"}],
                 tmp_path / "m.wav")
-    assert stats["sfx"] == ["boom"]               # duplicate within 0.35 s removed
+    assert [e["name"] for e in stats["sfx"]] == ["boom"]    # duplicate within 0.35 s removed
+    assert stats["music_present"]                             # the user's track, no generated fallback
+    assert 15.0 <= stats["voice_music_ratio_db"] <= 22.0      # measured on the stems while speaking
     out = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", str(tmp_path / "m.wav"), "-af",
                           "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr
     summ = out[out.rfind("Summary"):]

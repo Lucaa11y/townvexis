@@ -38,6 +38,12 @@ class Cancelled(Exception):
     pass
 
 
+def _code_hash(*rel) -> str:
+    """Hash of the source files a step depends on: a code update invalidates cached results."""
+    base = Path(__file__).resolve().parent
+    return hashlib.sha1(b"".join((base / r).read_bytes() for r in rel)).hexdigest()[:12]
+
+
 def _h(*parts) -> str:
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -126,7 +132,8 @@ class Production:
         cfg = load_config()
         overrides = self.state.get("camera_overrides", {})
         h = _h(story["beats"], story["cast"], words["duration"], cfg["render"], cfg["video"], overrides,
-               self.state["steps"].get("tts"), "plan-v4")
+               self.state["steps"].get("tts"), _code_hash("plan/planner.py", "plan/anim.py", "plan/camera.py",
+                                                          "plan/nav.py", "world/locations.py", "world/characters.py"))
         if self.done("plan", h) and (self.dir / "anim.npz").exists():
             return self.jload("plan.json")
         self.report("plan", 0.2, "planning scenes, animation and camera")
@@ -138,13 +145,36 @@ class Production:
         P = Planner(story, words["words"], words["duration"], cfg, fdir, seed=story.get("seed", 1),
                     cam_overrides={int(k): v for k, v in overrides.items()})
         res = P.plan()
+        old_anim = None
+        if (self.dir / "anim.npz").exists():
+            with np.load(self.dir / "anim.npz") as z:
+                old_anim = {k: z[k].copy() for k in z.files}
+        old_scene = (self.dir / "scene.json").read_text() if (self.dir / "scene.json").exists() else None
         self.jsave("scene.json", res["scene"])
         np.savez_compressed(self.dir / "anim.npz", **res["anim"])
-        plan = {k: res[k] for k in ("overlays", "sfx", "shots", "timing", "duration", "frames", "issues", "cast")}
+        plan = {k: res[k] for k in ("overlays", "sfx", "shots", "timing", "duration", "frames", "issues", "cast",
+                                      "punches", "dynamics")}
         self.jsave("plan.json", plan)
         # a new plan means old frames are invalid
         if (self.dir / "frames").exists() and self.state["steps"].get("plan") not in (None, h):
-            shutil.rmtree(self.dir / "frames")
+            # keep every finished frame whose picture cannot have changed (same scene, same camera,
+            # same character poses, same environment); delete only the others
+            same_scene = old_scene == (self.dir / "scene.json").read_text()
+            new_anim = res["anim"]
+            if not same_scene or old_anim is None or any(
+                    old_anim.get(k) is None or old_anim[k].shape != new_anim[k].shape for k in new_anim):
+                shutil.rmtree(self.dir / "frames")
+            else:
+                F = new_anim["camera"].shape[0]
+                changed = np.zeros(F, bool)
+                changed |= np.abs(new_anim["camera"] - old_anim["camera"]).max(1) > 1e-4
+                changed |= np.abs(new_anim["env"] - old_anim["env"]).max(1) > 1e-4
+                changed |= new_anim["loc_index"] != old_anim["loc_index"]
+                changed |= (np.abs(new_anim["chars"] - old_anim["chars"]).max(axis=(0, 2)) > 1e-4)
+                for f in np.where(changed)[0]:
+                    for ext in ("jpg", "png"):
+                        (self.dir / "frames" / f"{f:05d}.{ext}").unlink(missing_ok=True)
+                log.info("plan changed: %d of %d frames invalidated", int(changed.sum()), F)
         self.mark("plan", h)
         return plan
 
@@ -204,10 +234,37 @@ class Production:
         if left:
             raise RuntimeError(f"render incomplete: {len(left)} frames missing (see render.log)")
 
+    def step_preview(self, plan):
+        """Render one key frame per shot first (they are part of the final frame set, nothing is wasted)
+        and save a labelled contact sheet: problems are visible minutes after the start, not after an hour."""
+        from PIL import Image, ImageDraw
+        h = _h(self.state["steps"].get("plan"), "preview-v1")
+        if self.done("preview", h) and (self.dir / "shots_preview.jpg").exists():
+            return
+        keys = sorted({min(plan["frames"] - 1, (s["f0"] + s["f1"]) // 2) for s in plan["shots"]})
+        self.report("render", 0.0, f"preview: {len(keys)} key frames (one per shot)")
+        self.render_frames(plan, only=keys)
+        ext = "jpg" if load_config()["render"]["frame_format"] == "JPEG" else "png"
+        tw, th, cols = 180, 320, 8
+        rows = int(np.ceil(len(plan["shots"]) / cols))
+        sheet = Image.new("RGB", (cols * tw, rows * (th + 30)), (12, 12, 16))
+        d = ImageDraw.Draw(sheet)
+        for i, s in enumerate(plan["shots"]):
+            f = min(plan["frames"] - 1, (s["f0"] + s["f1"]) // 2)
+            fp = self.dir / "frames" / f"{f:05d}.{ext}"
+            x, y = (i % cols) * tw, (i // cols) * (th + 30)
+            if fp.exists():
+                sheet.paste(Image.open(fp).convert("RGB").resize((tw, th)), (x, y + 30))
+            d.text((x + 4, y + 2), f"#{i} b{s['beat']} {s['kind']} {s['subject']}", fill=(255, 220, 0))
+            d.text((x + 4, y + 15), f"{s['f0'] / 60:.1f}-{s['f1'] / 60:.1f}s", fill=(200, 200, 200))
+        sheet.save(self.dir / "shots_preview.jpg", quality=88)
+        self.mark("preview", h)
+
     def step_render(self, plan):
         h = _h(self.state["steps"].get("plan"), "render-v1")
         if self.done("render", h):
             return
+        self.step_preview(plan)
         self.report("render", 0.0, "starting 3D render")
         self.render_frames(plan)
         self.mark("render", h)
@@ -217,7 +274,7 @@ class Production:
         from .audio.mixer import mix, music_file
         mf, _ = music_file(cfg)
         h = _h(self.state["steps"].get("tts"), plan["sfx"], plan["duration"], cfg["audio"], str(mf),
-               mf.stat().st_mtime if mf.exists() else 0)
+               mf.stat().st_mtime if mf.exists() else 0, _code_hash("audio/mixer.py", "audio/synth.py"))
         if self.done("mix", h) and (self.dir / "mix.json").exists():
             return self.jload("mix.json")
         self.report("mix", 0.3, "mixing voice, music and sound effects")
@@ -229,7 +286,7 @@ class Production:
     def step_composite(self, plan, words):
         cfg = load_config()
         h = _h(self.state["steps"].get("render"), self.state["steps"].get("mix"), cfg["subtitles"],
-               cfg["video"], self.state.get("rerendered", 0), "comp-v2")
+               cfg["video"], self.state.get("rerendered", 0), _code_hash("compositor.py"))
         if self.done("composite", h) and (self.dir / "final.mp4").exists():
             return self.jload("composite.json")
         self.report("composite", 0.0, "subtitles, overlays and encoding")

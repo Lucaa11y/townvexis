@@ -44,8 +44,8 @@ def test_generate_never_repeats_used_story():
 
 
 def test_idea_matches_kit_keywords():
-    s = generate_story(idea="lies counter above heads", seed=1, allow_reuse=True)
-    assert "lie" in " ".join(b["text"] for b in s["beats"]).lower()
+    s = generate_story(idea="a hug that takes your health", seed=1, allow_reuse=True)
+    assert "hug" in " ".join(b["text"] for b in s["beats"]).lower()
 
 
 def test_script_and_director():
@@ -73,3 +73,63 @@ def test_director_phases_actor_and_location():
     assert ph[0] == "hook" and ph[1] == "rule" and ph[-2] == "twist" and ph[-1] == "ending"
     assert st["beats"][2]["act"].startswith("teacher:laugh")
     assert st["beats"][3]["loc"] != st["beats"][2]["loc"]
+
+
+def test_every_authored_story_passes_the_critic():
+    """Each story (in its best variant) answers all 6 beat questions and reaches every criterion minimum."""
+    from inthistown.story.stories import STORIES
+    from inthistown.story import critic
+    from inthistown.story.generator import build_from_story, _normalize_cast
+    for st in STORIES:
+        best = None
+        for hi in range(len(st["hooks"])):
+            d = build_from_story(st, hi, True, 1)
+            _normalize_cast(d)
+            r = critic.critique(d, [])
+            best = r if best is None or r["total"] > best["total"] else best
+        assert best["passed"], (st["id"], best["failed_criteria"], best["issues"])
+        assert best["est_seconds"] <= 38.0
+
+
+def test_critic_catches_broken_story():
+    """Missing causes, an unplanted payoff, a purposeless character and an unknown action are found."""
+    from inthistown.story import critic
+    story = {"title": "x", "cast": [{"id": "me"}, {"id": "doctor"}], "beats": [
+        {"text": "In this town, cats can talk.", "phase": "hook", "loc": "city", "act": "me:surprised"},
+        {"text": "Then a spaceship landed and I won the lottery.", "phase": "conflict", "act": "me:fly"},
+        {"text": "It was my cat all along.", "phase": "twist", "act": "me:shocked", "pay": "cat_secret"},
+        {"text": "The end.", "phase": "ending", "act": "me:happy", "cast": ["me", "doctor@nowhere"]},
+    ]}
+    r = critic.critique(story, [])
+    assert not r["passed"]
+    assert any("never set up" in i for i in r["issues"])
+    assert any("no purpose" in i for i in r["issues"])
+    bad = {row["i"]: row for row in r["beats"]}
+    assert not bad[1]["answers"]["why"] and not bad[1]["answers"]["animatable"]
+    assert not bad[3]["answers"]["animatable"]
+
+
+def test_revision_drops_optional_beats_when_too_long():
+    import copy
+    from inthistown.story import critic
+    from inthistown.story.stories import STORIES
+    from inthistown.story.generator import build_from_story, _normalize_cast
+    st = copy.deepcopy(next(s for s in STORIES if s["id"] == "health_hug"))
+    d = build_from_story(st, 0, True, 1)
+    _normalize_cast(d)
+    filler = dict(d["beats"][-3], text="I kept running and running down the very long hallway again.", opt=True,
+                  plant=None, pay=None)
+    d["beats"][5:5] = [dict(filler) for _ in range(4)]
+    r0 = critic.critique(d, [])
+    assert r0["est_seconds"] > critic.TARGET[1]
+    out, changes, r1 = critic.revise(d, r0, [])
+    assert r1["est_seconds"] <= critic.TARGET[1] and changes
+
+
+def test_draft_selection_records_drafts_and_revisions():
+    import random
+    from inthistown.story.generator import _story_drafts, select_and_revise
+    drafts = _story_drafts(None, None, [], random.Random(3))
+    assert len(drafts) >= 14
+    best = select_and_revise(drafts, [])
+    assert best["critique"]["passed"] and best["drafts"] and "revision" in best

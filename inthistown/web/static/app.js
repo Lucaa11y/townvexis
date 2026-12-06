@@ -43,8 +43,25 @@ function renderStory(st, el) {
   el.innerHTML = `<h3 style="margin:0 0 6px">${esc(st.title)}</h3>
     <div class="scores">${pill("Gesamt", s.total)}${pill("Hook", s.hook)}${pill("Struktur", s.structure)}${pill("Spannung", s.tension)}${pill("Klarheit", s.clarity)}${pill("Originalität", s.originality)}
     <span class="pill">${s.words} Wörter · ~${s.est_seconds}s</span><span class="pill">Quelle: ${esc(st.source || "kit")}</span></div>
-    ${st.beats.map(b => `<div class="beat ${b.phase}"><span class="ph">${b.phase}</span>${esc(b.text)}
-      <span class="small muted"> · ${esc(b.loc || "")}</span></div>`).join("")}`;
+    ${critiqueHtml(st)}
+    ${st.beats.map((b, i) => { const q = st.critique && st.critique.beats[i];
+      const bad = q && !q.ok ? `<div class="small" style="color:var(--bad)">⚠ ${q.issues.map(esc).join(" · ")}</div>` : "";
+      const why = b.why ? `<div class="small muted">Warum: ${esc(b.why)} · Bedeutung: ${esc(b.stakes || "–")}</div>` : "";
+      return `<div class="beat ${b.phase}"><span class="ph">${b.phase}</span>${esc(b.text)}
+      <span class="small muted"> · ${esc(b.loc || "")}</span>${why}${bad}</div>`; }).join("")}`;
+}
+const CRIT_DE = {originality: "Originalität", clarity: "Verständlichkeit", logic: "Logik", character: "Figurenentwicklung",
+  motivation: "Motivation", tension: "Spannung", action: "Action", emotion: "Emotion", hook: "Hook", twist: "Twist",
+  feasibility: "Umsetzbarkeit", ending: "Ende"};
+function critiqueHtml(st) {
+  const c = st.critique; if (!c) return "";
+  const p = (k, v) => `<span class="pill ${v >= 75 ? "ok" : v >= 60 ? "warn" : "bad"}">${CRIT_DE[k] || k} ${Math.round(v)}</span>`;
+  const drafts = (st.drafts || []).slice(0, 5).map(d => `${esc(d.title)} (${esc(d.variant)}): ${d.total}`).join(" · ");
+  return `<div class="small"><b>Story-QA:</b> ${c.passed ? '<span class="pill ok">bestanden</span>' : '<span class="pill warn">mit Hinweisen</span>'} Gesamt ${c.total}, ~${c.est_seconds}s</div>
+    <div class="scores">${Object.entries(c.scores).map(([k, v]) => p(k, v)).join("")}</div>
+    ${c.issues.length ? `<div class="small muted">Hinweise: ${c.issues.map(esc).join(" · ")}</div>` : ""}
+    ${(st.revision || []).length ? `<div class="small muted">Überarbeitet: ${st.revision.map(esc).join(" · ")}</div>` : ""}
+    ${drafts ? `<div class="small muted">Verglichene Entwürfe: ${drafts}</div>` : ""}`;
 }
 $("#btnPreview").onclick = async e => {
   const b = e.target; busy(b, true, "Schreibe…");
@@ -142,9 +159,10 @@ async function loadAudio() {
   const [st, vs] = await Promise.all([api("/api/status"), api("/api/voices")]);
   $("#voice").innerHTML = vs.map(v => `<option ${v === st.voice ? "selected" : ""}>${v}</option>`).join("");
   $("#speed").value = st.speed;
-  $("#musicStatus").innerHTML = st.music.user_file
-    ? `<span class="pill ok">eigene Musik</span> ${esc(st.music.file)}`
-    : `<span class="pill warn">Platzhalter</span> Die gewünschte Musik ist noch nicht hinterlegt. Es wird ein eigener, lizenzfreier Platzhalter-Loop verwendet. Erwarteter Pfad: <code>${esc(st.music.configured_path)}</code>`;
+  $("#musicStatus").innerHTML = st.music.present
+    ? `<span class="pill ok">Musik hinterlegt</span> ${esc(st.music.file)}`
+    : `<span class="pill bad">Keine Musik</span> Es gibt keine Ersatzmusik. Bitte lade die Datei hoch (erwarteter Pfad: <code>${esc(st.music.configured_path)}</code>). Bis dahin bricht die Produktion mit einem Hinweis ab.`;
+  $("#musicRights").checked = !!st.music.rights_confirmed;
 }
 $("#btnVoice").onclick = async e => {
   busy(e.target, true, "Erzeuge…");
@@ -160,10 +178,14 @@ $("#btnUpload").onclick = async e => {
   try { await api("/api/music/upload", {method: "POST", body: fd}); toast("Musik gespeichert."); loadAudio(); } catch (err) { toast(err.message, 8000); }
   busy(e.target, false);
 };
+$("#musicRights").onchange = async e => {
+  await api("/api/music/rights", {method: "POST", body: {confirmed: e.target.checked}});
+  toast(e.target.checked ? "Nutzungsrechte bestätigt." : "Bestätigung zurückgenommen – die QA meldet die Musik wieder zur Prüfung.");
+};
 $("#btnMusicTest").onclick = async e => {
   busy(e.target, true, "Mische…");
   try { const r = await api("/api/music/test", {method: "POST"}); $("#musicAudio").src = r.url; $("#musicAudio").play();
-        $("#musicInfo").textContent = `Musik: ${r.music_licensed ? "eigene Datei" : "Platzhalter"} · Lautheit normalisiert auf -14 LUFS, True Peak ≤ -1.5 dB`; }
+        $("#musicInfo").textContent = `Musik ${r.voice_music_ratio_db} dB unter der Stimme (Ziel 15–22 dB, gemessen) · Lautheit auf -14 LUFS normalisiert, True Peak ≤ -1.5 dB`; }
   catch (err) { toast(err.message, 8000); }
   busy(e.target, false);
 };
@@ -195,6 +217,6 @@ $("#btnCast").onclick = () => openModal("/api/library/preview/cast/all.jpg", "Wi
     const th = await api("/api/story/themes");
     $("#theme").innerHTML = th.map(t => `<option>${esc(t)}</option>`).join("");
     const st = await api("/api/status");
-    $("#statusLine").innerHTML = `Stimme: ${esc(st.voice)} · Musik: ${st.music.user_file ? "eigene Datei" : "Platzhalter (siehe Stimme & Musik)"} · Geschichten-KI (Ollama): ${st.ollama ? "aktiv" : "aus – eingebaute Geschichten"} · ${st.stories_used} Geschichten bereits verwendet · Ausgabe ${st.video.width}×${st.video.height}, ${st.video.fps} FPS, max. ${st.video.max_seconds}s`;
+    $("#statusLine").innerHTML = `Stimme: ${esc(st.voice)} · Musik: ${st.music.present ? (st.music.rights_confirmed ? "eigene Datei, Rechte bestätigt" : "eigene Datei, Rechte noch nicht bestätigt") : "FEHLT (siehe Stimme & Musik)"} · Geschichten-KI (Ollama): ${st.ollama ? "aktiv" : "aus – eingebaute Geschichten"} · ${st.stories_used} Geschichten bereits verwendet · Ausgabe ${st.video.width}×${st.video.height}, ${st.video.fps} FPS, max. ${st.video.max_seconds}s`;
   } catch (e) { toast("Server nicht erreichbar: " + e.message, 10000); }
 })();

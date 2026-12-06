@@ -78,8 +78,10 @@ def status():
     cfg = load_config()
     from ..audio.mixer import music_file
     from ..story import llm
-    mf, licensed = music_file(cfg)
-    return {"music": {"file": str(mf), "user_file": licensed, "configured_path": cfg["audio"]["music_path"]},
+    mf, present = music_file(cfg)
+    return {"music": {"file": str(mf), "user_file": present, "present": present,
+                      "rights_confirmed": bool(cfg["audio"].get("music_rights_confirmed")),
+                      "configured_path": cfg["audio"]["music_path"]},
             "ollama": llm.available(cfg["story"]["ollama_url"]),
             "voice": cfg["tts"]["voice"], "speed": cfg["tts"]["speed"],
             "render": {k: cfg["render"].get(k) for k in ("engine", "scale", "eevee_samples", "workers")},
@@ -260,8 +262,13 @@ VOICE_CACHE = {}
 
 @app.get("/api/voices")
 def voices():
-    d = path(load_config()["tts"]["model_dir"]) / "voices"
-    return sorted(p.stem for p in d.glob("*.bin"))
+    cfg = load_config()
+    d = path(cfg["tts"]["model_dir"]) / "voices"
+    out = sorted(p.stem for p in d.glob("*.bin"))
+    # blends (style-vector mix inside the model, see tools/voice_test.py) - the tested favourites first
+    blends = ["am_michael:0.5+am_puck:0.5", "am_michael:0.6+am_fenrir:0.4", "am_puck:0.6+am_liam:0.4"]
+    cur = cfg["tts"]["voice"]
+    return list(dict.fromkeys([cur] + blends + out))
 
 
 @app.post("/api/voice/test")
@@ -285,6 +292,14 @@ def voice_test(body: dict = Body(default={})):
 @app.post("/api/voice/save")
 def voice_save(body: dict = Body(...)):
     save_user_overrides({"tts": {"voice": body["voice"], "speed": float(body["speed"])}})
+    load_config(reload=True)
+    return {"ok": True}
+
+
+@app.post("/api/music/rights")
+def music_rights(body: dict = Body(...)):
+    """The user confirms (or withdraws) that they hold the YouTube usage rights for the music file."""
+    save_user_overrides({"audio": {"music_rights_confirmed": bool(body.get("confirmed"))}})
     load_config(reload=True)
     return {"ok": True}
 
