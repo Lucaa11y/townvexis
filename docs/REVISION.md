@@ -156,9 +156,72 @@ lives in the generator, not in a one-off fix for the test video.
 | Narration length model vs. 180 real syntheses | mean abs. error 0.12 s per beat |
 | Critic on all 7 stories × variants (22 drafts) | best variant of every story passes; failing drafts found (too long, hook > 3.5 s, no time pressure) and the stories were tightened |
 | Planner dry run of all 7 stories with real TTS timing | 0 issues (collisions, floating, path failures) after the fixes in section 2; 22–25 shots, avg. 1.5 s; max gap small change ≤ 1.4 s, notable ≤ 2.6 s |
-| `pytest` (31 tests, incl. new: critic catches a broken story, revision shortens, all stories pass the critic, all stories plan clean, countdown clock, new actions) | 31 passed |
+| `pytest` (32 tests, incl. new: critic catches a broken story, revision shortens, all stories pass the critic, all stories plan clean, countdown clock, new actions, frame-exact scene switch) | 32 passed (run 2026-12-07 after the last fixes) |
 | New full test video | see section 4 |
 
 ## 4. New test video
 
-See section 4 at the end of this file (filled in after the render and review).
+Production `output/20261206-220907-62d9`, a completely new story (`noon_bell`: the noon bell freezes
+the town, only the narrator can move, the mayor uses the freeze to rob people, the hero catches him,
+and when the freeze ends the mayor shouts "Arrest that boy!"). Everything was produced again: script,
+new voice, new mix with the user's track, new animation and new render. No old video got a new
+audio track.
+
+### Story QA result
+Critic: passed, weighted score 99.0, all 12 criteria above their minimum, 13 beats with all 6
+questions answered. Estimated length before TTS: ~35 s; real: 35.05 s.
+
+### Review rounds and fixes (all fixed in the generator, not only in this video)
+| Round | Found by | Problem | Permanent fix |
+|---|---|---|---|
+| Preview 1 | per-shot preview | aura covered the hero during the whole scene | effect limited to its beat |
+| Preview 1 | per-shot preview | hook opened on mom instead of the hero | the hook stays on the hero |
+| Preview 2 | per-shot preview | resumed production reused an outdated plan | code hash in the plan cache key |
+| Preview 2-3 | per-shot preview | camera behind a character / character filling the foreground, characters tiny in group shots | whole-shot visibility, angular foreground test, alternatives, group shots frame nearby people only |
+| Full video 1 | contact sheet + single frames | red car roof filled the lower third at 4.2 s; a bench and lamp post in front of the camera at 16.6 s | `foreground_clutter`: props within 3.5 units in the frame count as an error, checked over the whole shot |
+| Full video 1 | single frames | "MAYOR" label cut to "OR" at the frame edge | labels slide inward to stay fully in frame |
+| Full video 1 | single frames | "THIEF" stamp covered the countdown | stamps/warnings stack below an active countdown |
+| Tests after the fixes | `pytest` (dry-run of all 7 stories) | at every location change the characters entered 1-3 frames after the cut; the camera aimed at their old position (quality 0 in `four_oclock`); in `one_dollar` a run from the old scene pulled the hero back for 3 frames | the scene switch is aligned to the frame grid; old movements end with the scene; new regression test |
+| Pipeline | code review | a change to the Blender scene code never reached cached frames | render-code hash: frames are invalidated |
+
+After the fixes, the plan was rebuilt; only the changed frames were rendered again (frame-preserving
+re-plan), plus the frames with the corrected labels.
+
+### Measured result of the final version
+Automatic QA of `final.mp4` (all values measured, run 2026-12-07 12:04):
+
+| Check | Value |
+|---|---|
+| Length | 35.05 s (limit 40 s) |
+| Format | 1080x1920, 60 fps, H.264/AAC |
+| Loudness / true peak | -14.1 LUFS / -1.4 dBTP |
+| Voice vs. music during speech | 17.5 dB (target 15-22) |
+| SFX vs. voice (peak) | -8.4 dB |
+| Speech recognition, clean / phone simulation | WER 0.01 / 0.01 |
+| Subtitle sync (median) | 0.14 s, 103/103 words |
+| Shots | 23, avg 1.52 s, longest 2.48 s |
+| Visual rhythm | small change every <= 1.4 s, notable every <= 2.48 s |
+| Black frames, freezes, camera in geometry, collisions, floating | 0 |
+| Result | **passed**, 0 failures; 1 warning: shot 10 (15.6-16.8 s, tracking run) hero visible in 73 % of the frames, the bench back passes through the foreground |
+| Manual checks open | music rights, story entertainment value, acting |
+
+Still visible in the final frames (found by me, not fixed in this render):
+* 15.6-16.8 s: the bench back crosses the lower foreground during the tracking run (QA warning above).
+* about 25 s: the floating "MAYOR" label sits next to the countdown at the top, and the "THIEF"
+  stamp lies over the hero's head; the mayor's back fills the right half of the frame.
+
+### Remaining limitations (honest)
+* **I cannot listen.** Voice, music level and SFX are judged by measurements (pitch, loudness, speech
+  recognition through a phone simulation), not by ear. A human listening check is still needed.
+* **Music rights:** the software cannot check them. The QA shows "manual check" until you tick the box
+  in the web UI. If the track is registered in Content ID, YouTube can claim the video.
+* **Ollama path untested:** no local LLM was available here. New stories currently come from the 7
+  authored stories (each can be used once per hook variant); the LLM path is implemented with the
+  same critic, but was not run.
+* **Visual quality is "good Roblox-style animation", not hand-animated:** shot #19 (28-30 s) shows the
+  hero from behind; the shot at 24.7 s shows the mayor large in the foreground (the hero is holding
+  his arm). Both were judged acceptable but not ideal.
+* **Story judgement:** the critic is a rule system. Whether a story is really entertaining has to be
+  decided by a person watching the video.
+* Render time on this CPU-only container: about 1 hour per 35 s video (2 workers, ~33 frames/min).
+  A Windows PC with a GPU is much faster.
