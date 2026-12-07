@@ -189,7 +189,7 @@
   {
    "loc": "living_room",
    "cast": [
-    "dad@door",
+    "dad@center",
     "me@left"
    ],
    "act": "dad:dance; me:facepalm",
@@ -320,7 +320,7 @@
    "cast": [
     "me@window"
    ],
-   "act": "me:think; me:point",
+   "act": "me:surprised; me:point",
    "shot": "push",
    "hl": [
     "windows"
@@ -382,7 +382,7 @@
    "loc": "suburb",
    "cast": [
     "dad@left",
-    "mom@right",
+    "mom@far_left",
     "grandpa@center",
     "rich@far_right"
    ],
