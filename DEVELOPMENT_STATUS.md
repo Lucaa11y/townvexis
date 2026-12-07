@@ -88,7 +88,7 @@ hören – bitte anhören.
 | Musik unter Stimme / SFX unter Stimme | 17,5 dB / −8,4 dB |
 | WER direkt / Handy | 0,029 / 0,029 |
 | Untertitel-Versatz (Median) | **0,182 s – Warnung** (Grenze 0,15 s), 106/106 Wörter |
-| Rhythmus klein / deutlich / Highlight | 1,21 / 2,66 / 3,79→3,3 s |
+| Rhythmus klein / deutlich / Highlight | 1,21 / 2,66 / 3,3 s |
 | Automatische Prüfungen | 38: 34 bestanden, 1 Warnung, 0 Fehler, 3 „Mensch muss prüfen“ |
 
 Zur Warnung: Gegen Whisper gemessen liegen unsere Wortanfänge im Median 0,19 s später (v1:
