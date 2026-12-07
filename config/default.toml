@@ -40,6 +40,9 @@ comma_pause = 0.04
 # Fixed background track used for EVERY video (no substitute music exists).
 # Default: TEMPOREX - "Numbers" (file provided by the user). Upload/replace it in the UI.
 music_path = "assets/music/background.mp3"
+# V3: only the instrumental start of the track is used (the song sings later): a seamless loop is
+# built automatically from 0 .. music_loop_window_s (shortened if vocals are detected inside).
+music_loop_window_s = 10.0
 # Set to true (UI: "Stimme & Musik") once you have confirmed that you may use the track on YouTube.
 music_rights_confirmed = false
 duck_below_voice_db = 18.0   # music level under the narrator (measured on the stems, re-calibrated)

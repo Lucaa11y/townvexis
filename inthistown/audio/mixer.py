@@ -208,6 +208,17 @@ def prepare_music(m, n, fade_out=1.4):
     return m, first / SR
 
 
+def finish_music(m, fade_out=1.4):
+    """10 ms fade-in (no click on the first sample), fade-out at the end of the video."""
+    m = m.copy()
+    n = len(m)
+    fi = int(0.01 * SR)
+    m[:fi] *= np.linspace(0, 1, fi)[:, None]
+    fo = int(min(fade_out, n / SR * 0.1) * SR)
+    m[-fo:] *= (np.linspace(1, 0, fo) ** 1.6)[:, None]
+    return m
+
+
 # ------------------------------------------------------------------ sfx
 SFX_GAIN = {"whoosh": -6, "whoosh_short": -8, "tick": -6, "beep": -8, "pop": -6, "alarm": -9, "heartbeat": -2,
             "riser": -7, "bass_hit": 0, "boom": -2, "impact": -3, "grab": -5, "door_slam": -3, "door_creak": -6,
@@ -278,7 +289,14 @@ def mix(voice_wav: Path, duration: float, sfx_events: list[dict], out_wav: Path)
     voice = process_voice(voice)
     speech = speech_activity(voice)
 
-    music_raw, lead_trim = prepare_music(load_audio(mpath), n)
+    # V3: only the instrumental beginning of the track, as a seamless loop (the song sings later)
+    from . import music_loop
+    win = float(ac.get("music_loop_window_s", 10.0))
+    intro_p, loop_p, loop_meta = music_loop.ensure(mpath, win, cfg.get("qa", {}).get("asr_model", "base.en"))
+    intro_a = sf.read(str(intro_p), dtype="float32", always_2d=True)[0]
+    body_a = sf.read(str(loop_p), dtype="float32", always_2d=True)[0]
+    music_raw = finish_music(music_loop.loop_track(intro_a, body_a, n))
+    lead_trim = loop_meta["lead_silence_s"]
     v_lv, hop = k_level(voice)
     m_lv, _ = k_level(music_raw)
     sp_blocks = np.array([speech[min(n - 1, i * hop + hop * 2)] > 0.9 for i in range(len(v_lv))])
@@ -318,6 +336,9 @@ def mix(voice_wav: Path, duration: float, sfx_events: list[dict], out_wav: Path)
     both = (speech > 0.9)
     sfx_over = float(20 * np.log10((np.abs(fx[both]).max() + 1e-9) / (np.abs(voice[both]).max() + 1e-9))) \
         if both.any() else -99.0
+    stats.update(music_loop=dict(start_s=loop_meta['loop_start_s'], end_s=loop_meta['loop_end_s'],
+                                 window_s=loop_meta['window_s'], seam_test_passed=loop_meta['seam_test']['passed'],
+                                 first_vocal_s=loop_meta['first_vocal_s']))
     stats.update(music_file=str(mpath), music_present=True, music_lead_trim_s=round(lead_trim, 3),
                  music_rms_db=round(float(music_rms_db), 1), voice_music_ratio_db=round(ratio, 1) if ratio else None,
                  duck_db=round(float(duck), 1), sfx=placed, sfx_vs_voice_peak_db=round(sfx_over, 1),

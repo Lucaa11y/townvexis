@@ -284,7 +284,7 @@ class Production:
         from .audio.mixer import mix, music_file
         mf, _ = music_file(cfg)
         h = _h(self.state["steps"].get("tts"), plan["sfx"], plan["duration"], cfg["audio"], str(mf),
-               mf.stat().st_mtime if mf.exists() else 0, _code_hash("audio/mixer.py", "audio/synth.py"))
+               mf.stat().st_mtime if mf.exists() else 0, _code_hash("audio/mixer.py", "audio/synth.py", "audio/music_loop.py"))
         if self.done("mix", h) and (self.dir / "mix.json").exists():
             return self.jload("mix.json")
         self.report("mix", 0.3, "mixing voice, music and sound effects")

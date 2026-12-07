@@ -1,0 +1,47 @@
+{
+  "source": "background.mp3",
+  "source_mtime": 1796593069.8196535,
+  "window_s": [
+    0.0,
+    10.0
+  ],
+  "used_window_end_s": 10.0,
+  "first_vocal_s": null,
+  "lead_silence_s": 0.071,
+  "tempo_bpm": 93.75,
+  "first_beat_s": 0.35,
+  "loop_start_s": 3.55,
+  "loop_end_s": 8.641,
+  "loop_beats": 8,
+  "loop_len_s": 5.091,
+  "crossfade_s": 0.04,
+  "seam_test": {
+    "passed": true,
+    "repeats": 4,
+    "seams": [
+      {
+        "t": 8.57,
+        "level_step_db": 6.26,
+        "sample_jump": 0.0063
+      },
+      {
+        "t": 13.661,
+        "level_step_db": 6.26,
+        "sample_jump": 0.0063
+      },
+      {
+        "t": 18.752,
+        "level_step_db": 6.26,
+        "sample_jump": 0.0063
+      },
+      {
+        "t": 3.479,
+        "level_step_db": 6.52,
+        "sample_jump": 0.0063
+      }
+    ],
+    "ref_level_step_db_p95": 8.11,
+    "ref_sample_jump_p999": 0.059
+  },
+  "note": "cut + crossfade only: no pitch or tempo change"
+}

@@ -129,3 +129,25 @@ def test_web_api_basics():
     lib = c.get("/api/library").json()
     assert len(lib["locations"]) >= 18 and len(lib["characters"]) >= 10
     assert c.get("/api/productions/../../etc/file").status_code in (400, 404)
+
+
+def test_music_loop_instrumental_and_seamless():
+    """V3: only the first 10 s of the user's track are used, as a loop with clean seams (4 repeats
+    measured), and the loop never contains sung words."""
+    import json
+    from inthistown.audio import music_loop
+    from inthistown.audio.mixer import music_file
+    mf, ok = music_file()
+    if not ok:
+        import pytest
+        pytest.skip("no music file")
+    intro, body, meta = music_loop.ensure(mf, 10.0)
+    assert meta["loop_end_s"] <= 10.0 and meta["loop_start_s"] >= 0.0
+    assert meta["first_vocal_s"] is None or meta["first_vocal_s"] >= meta["loop_end_s"]
+    assert meta["seam_test"]["passed"] and meta["seam_test"]["repeats"] >= 4
+    import soundfile as sf
+    import numpy as np
+    b, sr = sf.read(str(body), always_2d=True)
+    assert abs(len(b) / sr - meta["loop_len_s"]) < 0.01
+    tr = music_loop.loop_track(sf.read(str(intro), always_2d=True)[0], b, int(40 * sr))
+    assert len(tr) == int(40 * sr) and np.abs(tr).max() < 1.0
