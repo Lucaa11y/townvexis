@@ -21,7 +21,7 @@ from .. import db
 from ..config import load_config
 from ..world.locations import LOCATIONS
 from . import director, llm
-from . import critic
+from . import critic, ideas
 from .kits import KITS
 from .scorer import score_story
 from .stories import STORIES
@@ -79,6 +79,17 @@ def build_from_story(st: dict, hook_i: int, keep_opt: bool, seed: int) -> dict:
         "source": "builtin", "theme": st["theme"], "title": st["title"], "seed": seed, "logline": st["logline"],
         "goal": st["goal"], "rule": st["rule"], "cast": copy.deepcopy(st["cast"]), "beats": beats,
     }
+
+
+def _develop(st, rng):
+    """All drafts (hook variants x with/without optional beats) of one developed story."""
+    out = []
+    for hi in range(len(st["hooks"])):
+        for keep in (True, False):
+            if not keep and not any(b.get("opt") for b in st["beats"]):
+                continue
+            out.append(build_from_story(st, hi, keep, rng.randrange(1 << 30)))
+    return out
 
 
 def _story_drafts(idea, theme, used, rng):
@@ -236,7 +247,23 @@ def generate_story(idea: str | None = None, theme: str | None = None, seed: int 
     elif backend == "ollama":
         raise StoryError("Ollama backend selected but no Ollama server is running.")
 
-    pool = _story_drafts(idea, theme, [] if allow_reuse else used, rng)
+    ideation = None
+    u = [] if allow_reuse else used
+    try:
+        stories = [st for st in STORIES if not theme or theme.lower() in st["theme"].lower()] or STORIES
+        res = ideas.ideate(stories, u, idea=idea,
+                           develop=lambda st: _develop(st, rng),
+                           critic_fn=lambda d: (_normalize_cast(d), critic.critique(d, u))[1])
+        ideation = res["report"]
+        pool = res["finalists"][0]["drafts"] if res["finalists"] else []
+        log.info("ideation: %d ideas, %d rejected, top3 %s -> %s", ideation["ideas_considered"],
+                 sum(1 for i in ideation["ideas"] if i["rejected"]), [t["id"] for t in ideation["top3"]],
+                 ideation.get("chosen"))
+    except Exception:
+        log.exception("ideation failed; falling back to all unused stories")
+        pool = []
+    if not pool:
+        pool = _story_drafts(idea, theme, u, rng)
     if cfg.get("legacy_kits", False):
         legacy = _builtin_candidates(idea, theme, [] if allow_reuse else used, rng)
         rng.shuffle(legacy)
@@ -246,6 +273,8 @@ def generate_story(idea: str | None = None, theme: str | None = None, seed: int 
         raise StoryError("All built-in stories have been used. Start Ollama (local LLM) for unlimited new "
                          "stories, or type your own story script.")
     best = select_and_revise(candidates, [] if allow_reuse else used, log.info)
+    if ideation:
+        best["ideation"] = ideation
     if not best["critique"]["passed"]:
         log.warning("best story did not pass every QA check: %s", best["critique"]["failed_criteria"])
     db.save_story(best)
