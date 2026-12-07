@@ -1,0 +1,59 @@
+"""Fluent narration: no sentence split after abbreviations, sentences read together, capped pauses.
+Runs without the Kokoro model (the model call is replaced by a fake with known durations)."""
+import numpy as np
+
+from inthistown.tts import kokoro_engine as K
+
+
+def test_no_split_after_abbreviations_and_spoken_form():
+    s = K.split_sentences("Mr. Grimm gave me detention. Three days in a row. Dr. Patel laughed.")
+    assert s == ["Mr. Grimm gave me detention.", "Three days in a row.", "Dr. Patel laughed."]
+    assert K.spoken_text("Mr. Grimm, Mrs. Lee and Dr. Patel.") == "Mister Grimm, Missus Lee and Doctor Patel."
+    # one spoken word per written word, so the subtitle words stay 1:1
+    assert len(K.spoken_text("Mr. Grimm gave me detention.").split()) == 5
+
+
+def test_sentences_are_grouped_into_few_chunks():
+    sents = ["In this town, every door has a loading screen."] + ["One percent per minute."] * 12
+    chunks = K.chunk_sentences(sents)
+    assert len(chunks) <= 2 and all(len(c) <= K.MAX_CHUNK_CHARS for c in chunks)
+    assert " ".join(chunks) == " ".join(sents)
+
+
+class _Fake(K.KokoroTTS):
+    """Kokoro stand-in: every phoneme lasts 0.05 s, '.' lasts 0.6 s and ',' 0.3 s (long model pauses)."""
+    def __init__(self):
+        self.calls = []
+
+    def _phonemize(self, text):
+        spans, pieces, pos = [], [], 0
+        for w in text.split():
+            core = w.rstrip(".,?!")
+            for tok in [core] + ([w[len(core):]] if w[len(core):] else []):
+                spans.append((pos, pos + len(tok), tok))
+                pieces.append(tok)
+                pos += len(tok)
+            pieces.append(" ")
+            pos += 1
+        return "".join(pieces).rstrip(), spans
+
+    def _infer(self, ph):
+        self.calls.append(ph)
+        d = np.array([0.05] + [0.6 if c == "." else 0.3 if c == "," else 0.05 for c in ph] + [0.05])
+        n = int(d.sum() * K.SR)
+        return (np.sin(np.arange(n) / 7.0) * 0.3).astype(np.float32), d / 0.05 * 1.0
+
+
+def test_long_model_pauses_are_capped_and_words_stay_in_order():
+    eng = _Fake()
+    text = "Mr. Grimm gave me detention. Three days in a row. Then, I noticed something."
+    audio, words = eng.synthesize(text, 0.1, stop_pause_max=0.16, comma_pause_max=0.07)
+    assert len(eng.calls) == 1                      # all three sentences in one model call
+    assert [w.text for w in words][:2] == ["Mr.", "Grimm"]
+    starts = [w.start for w in words]
+    assert starts == sorted(starts)
+    gaps = [b.start - a.end for a, b in zip(words, words[1:])]
+    assert max(gaps) <= 0.16 + 0.06                 # no pause longer than the cap (+ word spacing)
+    # uncapped this text would carry 2 x 0.6 s + 0.3 s of pauses; capped audio is clearly shorter
+    raw = sum(0.6 if c == "." else 0.3 if c == "," else 0.05 for c in eng.calls[0])
+    assert len(audio) / K.SR < raw - 0.9

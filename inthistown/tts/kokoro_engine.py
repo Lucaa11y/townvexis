@@ -21,6 +21,79 @@ log = logging.getLogger(__name__)
 SR = 24000
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
+# Fluent narration (fix 2026-12-07, user report: "the voice stops after 'Mr.' for a second, and pauses
+# almost everywhere"). Causes: (1) the text was cut into single sentences at every '.', so "Mr." became
+# a sentence of its own; (2) every sentence was synthesised separately, so Kokoro restarted its
+# intonation each time and every sentence got its own trailing silence + a fixed gap; (3) pauses that
+# the model puts on punctuation were never limited.  Now: abbreviations are spoken words, several
+# sentences go to the model together (natural prosody), and punctuation pauses are capped.
+ABBREVIATIONS = {   # written form -> spoken form (one word each, so subtitle words stay 1:1)
+    "Mr.": "Mister", "Mrs.": "Missus", "Ms.": "Miz", "Dr.": "Doctor", "Jr.": "Junior", "Sr.": "Senior",
+    "Prof.": "Professor", "vs.": "versus", "etc.": "etcetera", "St.": "Saint", "Mt.": "Mount",
+    "No.": "Number", "approx.": "approximately", "a.m.": "AM", "p.m.": "PM",
+}
+MAX_CHUNK_CHARS = 320      # stays well under Kokoro's 510-token context
+STOP_PUNCT, PAUSE_PUNCT = ".!?…", ",;:—–"
+
+
+def spoken_text(text: str) -> str:
+    """Replace written abbreviations by their spoken form (keeps the number of words where possible)."""
+    out = []
+    for w in text.split():
+        core = w.rstrip("\"')")
+        tail = w[len(core):]
+        out.append(ABBREVIATIONS.get(core, core) + tail)
+    return " ".join(out)
+
+
+def split_sentences(text: str) -> list[str]:
+    """Sentence split that does not cut after abbreviations such as 'Mr.'."""
+    parts = [s for s in _SENT_SPLIT.split(text.strip()) if s.strip()]
+    out: list[str] = []
+    for s in parts:
+        if out and out[-1].split()[-1] in ABBREVIATIONS:
+            out[-1] = out[-1] + " " + s
+        else:
+            out.append(s)
+    return out
+
+
+def chunk_sentences(sentences: list[str], max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
+    """Group consecutive sentences into chunks the model reads in one go."""
+    chunks: list[str] = []
+    for s in sentences:
+        if chunks and len(chunks[-1]) + 1 + len(s) <= max_chars:
+            chunks[-1] += " " + s
+        else:
+            chunks.append(s)
+    return chunks
+
+
+def pause_cuts(ph: str, cum: np.ndarray, stop_max: float, comma_max: float) -> list[tuple[float, float]]:
+    """Time intervals (s) to remove so that no punctuation pause inside a chunk is longer than allowed.
+    Phoneme j spans cum[j+1]..cum[j+2] (index 0 of the duration vector is the leading pad)."""
+    cuts = []
+    for j, c in enumerate(ph[:-1]):          # the final punctuation is handled by the end trim
+        lim = stop_max if c in STOP_PUNCT else comma_max if c in PAUSE_PUNCT else None
+        if lim is None or j + 2 >= len(cum):
+            continue
+        a, b = float(cum[j + 1]), float(cum[j + 2])
+        if b - a > lim:
+            mid = (a + b) / 2
+            cuts.append((mid - (b - a - lim) / 2, mid + (b - a - lim) / 2))
+    return cuts
+
+
+def _shift(t: float, cuts: list[tuple[float, float]]) -> float:
+    """Map a time in the uncut audio to the time after the cuts were removed."""
+    d = 0.0
+    for a, b in cuts:
+        if t >= b:
+            d += b - a
+        elif t > a:
+            d += t - a
+    return t - d
+
 
 @dataclass
 class Word:
@@ -108,14 +181,19 @@ class KokoroTTS:
                                             "speed": np.array([self.speed], dtype=np.float32)})
         return wav[0].astype(np.float32), dur[0].astype(np.float64)
 
-    def synthesize(self, text: str, sentence_pause: float = 0.1, comma_pause: float = 0.0):
-        """Return (audio float32 @24k, [Word]) for the full text."""
-        sentences = [s.strip() for s in _SENT_SPLIT.split(text.strip()) if s.strip()]
+    def synthesize(self, text: str, sentence_pause: float = 0.1, comma_pause: float = 0.0,
+                   stop_pause_max: float = 0.16, comma_pause_max: float = 0.07):
+        """Return (audio float32 @24k, [Word]) for the full text.
+
+        Several sentences are read in one model call (fluent prosody); `sentence_pause` is only
+        inserted between such chunks. Pauses on punctuation inside a chunk are capped at
+        `stop_pause_max` (. ! ?) and `comma_pause_max` (, ; :)."""
+        chunks = chunk_sentences(split_sentences(text))
         audio_parts: list[np.ndarray] = []
         words: list[Word] = []
         t0 = 0.0
-        for si, sent in enumerate(sentences):
-            ph, spans = self._phonemize(sent)
+        for si, chunk in enumerate(chunks):
+            ph, spans = self._phonemize(spoken_text(chunk))
             wav, dur = self._infer(ph)
             total_units = dur.sum()
             spu = len(wav) / total_units if total_units else 600.0   # samples per duration unit
@@ -123,29 +201,37 @@ class KokoroTTS:
             cum = np.concatenate([[0.0], np.cumsum(dur)]) * spu / SR
             lead = cum[1]                     # leading pad duration
             n = len(ph)
-            end_speech = cum[n + 1 - 0] if n + 1 < len(cum) else cum[-1]
             # trim: keep a tiny bit of the lead-in, drop the trailing pad
             cut_start = max(0.0, lead - 0.03)
             cut_end = min(len(wav) / SR, cum[n + 1] + 0.06) if n + 1 < len(cum) else len(wav) / SR
             # cap the silence carried by final punctuation so pacing stays snappy
-            if n >= 1 and ph[-1] in ".!?…" and n + 1 < len(cum):
+            if n >= 1 and ph[-1] in STOP_PUNCT and n + 1 < len(cum):
                 cut_end = min(cut_end, cum[n] + 0.12)
-            seg = _level(wav[int(cut_start * SR):int(cut_end * SR)].copy())
-            # tiny fades to avoid clicks at chunk joins
+            # remove over-long punctuation pauses inside the chunk
+            cuts = [(a, b) for a, b in pause_cuts(ph, cum, stop_pause_max, comma_pause_max)
+                    if a >= cut_start and b <= cut_end]
+            keep = np.ones(len(wav), bool)
+            for a, b in cuts:
+                keep[int(a * SR):int(b * SR)] = False
+            keep[:int(cut_start * SR)] = False
+            keep[int(cut_end * SR):] = False
+            seg = _level(wav[keep].copy())
+            # tiny fades to avoid clicks at chunk joins (and at every cut)
             fl = min(len(seg) // 4, int(0.006 * SR))
             if fl > 0:
                 seg[:fl] *= np.linspace(0, 1, fl)
                 seg[-fl:] *= np.linspace(1, 0, fl)
+            base = _shift(cut_start, cuts)
             for a, b, txt in spans:
                 if not re.search(r"[A-Za-z0-9]", txt):
                     continue
-                ws = cum[a + 1] - cut_start + t0
-                we = cum[b + 1] - cut_start + t0 if b + 1 < len(cum) else ws + 0.2
+                ws = _shift(cum[a + 1], cuts) - base + t0
+                we = (_shift(cum[b + 1], cuts) - base + t0) if b + 1 < len(cum) else ws + 0.2
                 words.append(Word(txt, round(float(ws), 4), round(float(max(we, ws + 0.05)), 4),
                                   ph[a:b]))
             audio_parts.append(seg)
             t0 += len(seg) / SR
-            if si < len(sentences) - 1 and sentence_pause > 0:
+            if si < len(chunks) - 1 and sentence_pause > 0:
                 audio_parts.append(np.zeros(int(sentence_pause * SR), np.float32))
                 t0 += sentence_pause
         audio = np.concatenate(audio_parts) if audio_parts else np.zeros(1, np.float32)

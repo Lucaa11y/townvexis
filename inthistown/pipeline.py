@@ -122,7 +122,8 @@ class Production:
         cfg = load_config()
         t = cfg["tts"]
         text = " ".join(b["text"] for b in story["beats"])
-        h = _h(text, t["voice"], t["speed"], t["sentence_pause"], "v2")
+        h = _h(text, t["voice"], t["speed"], t["sentence_pause"], t.get("stop_pause_max", 0.16),
+               t.get("comma_pause_max", 0.07), "v3-fluent")
         if self.done("tts", h) and (self.dir / "voice.wav").exists():
             return self.jload("words.json")
         self.report("tts", 0.1, "synthesising narration")
@@ -132,7 +133,9 @@ class Production:
         max_audio = cfg["video"]["max_seconds"] - 1.0
         for attempt in range(4):
             eng.speed = speed
-            audio, words = eng.synthesize(text, t["sentence_pause"])
+            audio, words = eng.synthesize(text, t["sentence_pause"],
+                                          stop_pause_max=t.get("stop_pause_max", 0.16),
+                                          comma_pause_max=t.get("comma_pause_max", 0.07))
             dur = len(audio) / SR
             if dur <= max_audio:
                 break

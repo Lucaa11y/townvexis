@@ -33,8 +33,10 @@ model_dir = "models/kokoro"
 voice = "am_michael:0.5+am_puck:0.5"   # chosen by tools/voice_test.py (see docs/REVISION.md)
 speed = 1.15
 sample_rate = 24000
-sentence_pause = 0.10        # seconds of silence after . ! ?
+sentence_pause = 0.10        # silence between synthesis chunks (several sentences are read together)
 comma_pause = 0.04
+stop_pause_max = 0.16        # longest pause the model may keep after . ! ? inside a chunk (fluent flow)
+comma_pause_max = 0.07       # longest pause after , ; : inside a chunk
 
 [audio]
 # Fixed background track used for EVERY video (no substitute music exists).

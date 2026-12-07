@@ -282,7 +282,9 @@ def voice_test(body: dict = Body(default={})):
     eng = VOICE_CACHE.get(key) or KokoroTTS(path(cfg["tts"]["model_dir"]), voice, speed)
     VOICE_CACHE[key] = eng
     eng.speed = speed
-    audio, words = eng.synthesize(text, cfg["tts"]["sentence_pause"])
+    audio, words = eng.synthesize(text, cfg["tts"]["sentence_pause"],
+                                  stop_pause_max=cfg["tts"].get("stop_pause_max", 0.16),
+                                  comma_pause_max=cfg["tts"].get("comma_pause_max", 0.07))
     out = path(cfg["paths"]["cache_dir"]) / "voice_test.wav"
     write_wav(out, audio)
     return {"url": f"/api/cache/voice_test.wav?t={time.time()}", "seconds": round(len(audio) / 24000, 2),
