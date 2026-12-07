@@ -32,6 +32,8 @@
 * Figuren tragen keine echten Gegenstände: „Blumen“ oder „Pfefferglas“ werden als generisches
   Item (Geschenk/Trank) in der Hand dargestellt.
 * Verwandlungen sind Skalierungen (Körper, Kopf, Schwebehöhe) mit Funkeneffekt, keine Formänderung.
+* Verfolgungen: Der Verfolger rennt erst los, wenn der Fliehende an ihm vorbei ist; in engen Räumen
+  schneidet er den Weg ab, statt hinterherzulaufen (gewollt, damit sich niemand durchdringt).
 * Vereinzelt verdeckt bei Nahaufnahmen eine zweite Figur einen Teil des Bildes (die
   Sichtbarkeitsprüfung warnt, verhindert es aber nicht immer).
 

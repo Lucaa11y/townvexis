@@ -26,6 +26,14 @@
 * Neues Widget „meter“; neue SFX grow/shrink/teleport.
 * Neuer Ort **`vault`** (Banktresor: runde Tresortür, Gold, Geldregale); `bank` → `vault`.
 * Rhythmusprüfung: großes Highlight ≤ 6 s und Ereignis in der ersten Sekunde (Planner + QA).
+* **Verfolgungen füllen den Satz** (Fehler aus dem echten Testvideo: bei „I chased him around the
+  gold“ standen beide 1,1 s still, der Räuber verdeckte eine Nahaufnahme): Flucht über mehrere
+  Etappen um Hindernisse herum, auf die verfügbare Zeit gekürzt (kein Übersprint); der Verfolger
+  läuft die Route nach oder schneidet den Weg ab, mit kurzer Reaktionszeit, ohne den Fliehenden zu
+  kreuzen; keine Verfolgung über das Satzende hinaus.
+* Schrittfrequenz und Gangart aus der echten Geschwindigkeit (keine rutschenden Füße).
+* Zwei Figuren, die gleichzeitig gehen, laufen nicht mehr durcheinander (der zweite wartet kurz).
+* Nahaufnahmen: niemand darf näher an der Kamera stehen als die gezeigte Figur.
 * Render-Worker beenden sich selbst, wenn die Pipeline stirbt; alte Worker derselben Produktion werden
   beim nächsten Lauf beendet (vorher schrieben verwaiste Worker Bilder einer veralteten Szene).
 
