@@ -1,4 +1,30 @@
-# Entwicklungsstand (2026-12-07, V3)
+# Entwicklungsstand (2026-12-07, V4)
+
+## V4 – Story-Engine „Absurd World & Viral Comedy“ (2026-12-07)
+* Neuer Story-Prozess für jeden `/town`-Aufruf (`docs/STORY_ENGINE_V4.md`, Skill aktualisiert):
+  Weltsimulation vor dem Drehbuch, 7 Erzählmuster, Anti-Generic-Filter, Austauschbarkeitstest,
+  V4-Bewertung nach Lucas Gewichtung, 13 Prüffragen.
+* Im Code erzwungen (`story/ideas.py`, `check-story`, Fallback in `generator.py`): Standardplots
+  (Raub, Polizei, Verfolgung, Bürgermeister …) und Geschichten, die ohne ihre Regel funktionieren,
+  werden verworfen. Die V3-Niesen-Geschichte (Räuber, Tresor, Polizei) fällt jetzt durch
+  (Treffer: robbery, police/arrest, standard chase; nur 17 % der Sätze brauchen die Regel).
+  Ebenso fallen die meisten älteren V2/V3-Geschichten durch; neue Geschichten entwickelt `/town`.
+* Recherche: `docs/RESEARCH_V4.md` (44 Prämissen aus Zweitquellen; YouTube/TikTok-Transkripte
+  waren nicht abrufbar). 20 Storykonzepte mit Bewertung: `docs/story_concepts_v4.md`.
+* 13 neue Ideenkarten mit Erzählmuster (`IDEA_CARDS`, V4-Pitches), erste V4-Geschichte
+  `data/stories/door_loading.json` („every door has a loading screen“, Muster D Smart Loophole):
+  V4-Score 8,75, Weltfolgen 10/10, Austauschbarkeit 86 %, Story-QA 94,4.
+* Tests: `tests/test_story_engine_v4.py` (5 neue Tests); `test_ideas.py`/`test_story.py` an V4
+  angepasst (alte Standardplots werden absichtlich nicht mehr produziert).
+* Grafik, Figuren, Musik, Stimme, Untertitel, Kamera, Rendering, Export: unverändert.
+
+### Story-Historie (für Abwechslung bei Muster, Ende, Ort, Hauptfigur)
+| Datum | Story | Regel | Muster | Ende | Hauptort | Hauptfigur |
+|---|---|---|---|---|---|---|
+| 2026-12-07 | sneeze_teleport (V3) | Niesen teleportiert | – (Standardplot) | Held allein im Tresor | Supermarkt/Tresor | Junge |
+| 2026-12-07 | door_loading (V4) | Jede Tür hat einen Ladebildschirm | D Smart Loophole (+C) | Wortspiel/Umkehr („Windows-Update“) | Vorstadt/Haus | Junge, Familie |
+
+# Stand V3 (vorher)
 
 ## Fertig und getestet
 * Ideenpipeline (26 Ideenkarten, 12 Kriterien, Ausschluss, Top 3, 11 Prüffragen), Skill `/town`.

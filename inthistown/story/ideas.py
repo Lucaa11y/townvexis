@@ -34,9 +34,102 @@ WEIGHTS = {"creativity": 1.2, "originality": 1.0, "absurdity": 1.1, "humor": 1.0
 BORING_GATES = ("creativity", "absurdity", "hook", "surprise")
 MIN_GATE, MIN_TOTAL = 6.0, 6.5
 
+# --------------------------------------------------------------------- Story-Engine V4
+# Paradigm: rule -> absurd everyday life -> surprising consequences -> creative action -> ever crazier
+# escalation -> exceptional punchline. The rule must shape the whole society, not be a tool inside a
+# generic plot (robber, police, chase ...). See docs/STORY_ENGINE_V4.md.
+PATTERNS = {
+    "A": "Absurd World Comedy", "B": "Everybody Except Me", "C": "Infinite Escalation", "D": "Smart Loophole",
+    "E": "Brainrot & Meme Comedy", "F": "Deadpan Comedy", "G": "Emotional & Unexpected",
+}
+# V4 quality score (internal heuristic, no virality guarantee): weights from the user's spec
+V4_WEIGHTS = {"originality": 0.20, "absurdity": 0.15, "humor": 0.20, "worldbuilding": 0.15,
+              "visual_gags": 0.10, "hook": 0.10, "ending": 0.10}
+MIN_V4_TOTAL = 6.5
+MIN_WORLD_EFFECTS = 10          # world simulation: at least 10 everyday consequences of the rule
+MIN_SWAP_SHARE = 0.5            # exchangeability test: share of beats that depend on the rule
+# Anti-generic filter: standard plots that a strange rule alone does not make interesting.
+GENERIC_MARKERS = {
+    "robbery": r"\brob(s|bed|ber|bers|bery)?\b|\bheist\b|\bbank vault\b|\bvault\b",
+    "theft": r"\bthie(f|ves)\b|\bstole\b|\bsteal(s|ing)?\b",
+    "police/arrest": r"\bpolice\b|\barrest(ed|s)?\b|\bcops?\b|\bjail\b|\bprison\b",
+    "standard chase": r"\bchas(e|ed|es|ing)\b",
+    "evil mayor": r"\bmayor\b",
+    "secret organisation": r"\bsecret (agency|organi[sz]ation|government)\b|\bgovernment agents?\b",
+    "evil scientist": r"\b(evil|mad) scientist\b",
+    "conspiracy": r"\bconspiracy\b",
+    "villain": r"\bvillain\b|\bevil\b",
+    "save the world": r"\bsaves? (the|our) (world|town|city)\b",
+    "random monster": r"\bmonsters?\b|\bcreature\b",
+    "revenge": r"\brevenge\b",
+}
+GENERIC_LIMIT = 2               # two or more different standard-plot markers -> rejected
+BANNED_ENDINGS = r"\b(arrested|everyone cheered|it was all a dream|thanked (me|the hero)|saved everyone)\b"
+
+
+def story_text(card: dict, story: dict | None) -> str:
+    parts = [card.get("rule", ""), card.get("premise", "")]
+    if story:
+        parts += [story.get("logline", ""), story.get("goal", "")]
+        for b in (story.get("hooks") or [[]])[0] + story.get("beats", []):
+            parts.append(b.get("text", ""))
+    return " ".join(parts).lower()
+
+
+def generic_hits(card: dict, story: dict | None = None) -> list[str]:
+    """Which standard-plot markers appear in the idea / story (Anti-Generic-Filter)."""
+    txt = story_text(card, story)
+    hits = [k for k, rx in GENERIC_MARKERS.items() if re.search(rx, txt)]
+    if story and re.search(BANNED_ENDINGS, " ".join(b.get("text", "") for b in story.get("beats", [])[-2:]).lower()):
+        hits.append("banned ending")
+    return hits
+
+
+def _beat_words(b: dict) -> str:
+    extra = []
+    for o in (b.get("ui") or []) + (b.get("fx") or []):
+        extra += [str(o.get(k, "")) for k in ("text", "label", "value")]
+    return (b.get("text", "") + " " + " ".join(extra)).lower()
+
+
+def swap_share(story: dict | None, rule: str) -> float | None:
+    """Exchangeability test (measured part): share of beats that still need the rule. A beat needs it
+    when its narration or its on-screen UI names a rule word (prefix match, 4 letters) or it shows one
+    of the rule's mechanics. Remove the rule mentally: if most beats work without it, the plot is
+    generic. Returns None for an undeveloped idea."""
+    if not story:
+        return None
+    rw = {w[:4] for w in _stem(_tokens(rule)) if len(w) >= 3}
+    beats = (story.get("hooks") or [[]])[0] + story.get("beats", [])
+    mech = set(story.get("mechanics", []))
+    hit = 0
+    for b in beats:
+        words = {w[:4] for w in re.findall(r"[a-z]+", _beat_words(b)) if len(w) >= 3}
+        acts = set(re.findall(r":(\w+)", b.get("act", "") or ""))
+        if words & rw or acts & mech:
+            hit += 1
+    return round(hit / max(1, len(beats)), 2)
+
+
+def v4_story_ok(story: dict) -> bool:
+    """Hard V4 gates for a developed story: no standard plot, passes the exchangeability test."""
+    card = {"rule": story.get("rule", ""), "premise": story.get("logline", "")}
+    if story.get("generic_ok"):
+        gen_ok = True
+    else:
+        gen_ok = len(generic_hits(card, story)) < GENERIC_LIMIT
+    sw = swap_share(story, story.get("rule", ""))
+    return gen_ok and (sw is None or sw >= MIN_SWAP_SHARE)
+
+
+def last_patterns(used: list[dict], n: int = 2) -> list[str]:
+    """Narrative patterns of the last produced stories (to vary them)."""
+    by_story = {c.get("story") or c["id"]: c.get("pattern") for c in IDEA_CARDS}
+    return [by_story.get(u.get("kit")) for u in used[-n:] if by_story.get(u.get("kit"))]
+
 # what the engine can show (planner + renderer + compositor)
 SUPPORTED = {"shrink", "grow", "bighead", "float", "teleport", "label", "money", "meter", "countdown", "chase",
-             "grab", "shove", "freeze", "hide", "particles", "portal", "glow", "aura", "hologram", "lightning",
+             "grab", "shove", "freeze", "hide", "land", "particles", "portal", "glow", "aura", "hologram", "lightning",
              "beam", "warning", "status", "stamp", "rarity", "jump", "fall", "collapse", "give", "pick_up",
              "hug", "door", "env"}
 
@@ -102,6 +195,55 @@ IDEA_CARDS: list[dict] = [
          categories=["mystery", "social"], mechanics=["label", "chase"], premise="Max forgotten", tags=["friends"]),
     dict(id="hand_in_hand", story="hand_in_hand", rule="(see stories.py)", categories=["mystery", "action"],
          mechanics=["grab", "chase"], premise="the girl is the robber", tags=["crime"]),
+    # ---- V4 pitches (Story-Engine V4 test run 2026-12-07, docs/story_concepts_v4.md; pattern = A-G)
+    dict(id="ice_cream_money", rule="ice cream is money", pattern="B", categories=["money", "absurd", "comedy"],
+         mechanics=["money", "meter", "particles", "shrink"], tags=["money", "summer", "food"],
+         premise="lactose-intolerant boy is the only one who can't eat his money; richest in winter; a heatwave "
+                 "melts his fortune into a river the kids swim in"),
+    dict(id="seen_muscles", rule="every time someone leaves you on seen, you gain a muscle", pattern="A",
+         categories=["internet", "transformation", "comedy"], mechanics=["grow", "shrink", "label", "status"],
+         tags=["phone", "chat", "crush", "internet"],
+         premise="his crush never answers, he no longer fits through doors; she finally writes 'k', he deflates"),
+    dict(id="yawn_sleep", rule="if you yawn, everyone within ten meters falls asleep", pattern="C",
+         categories=["absurd", "chaos", "comedy"], mechanics=["collapse", "meter", "env"],
+         tags=["school", "internet", "sleep"],
+         premise="one yawn at the assembly, one at a concert, one on the school video call: the whole internet sleeps"),
+    dict(id="sneeze_commute", rule="every time you sneeze, you teleport", pattern="F",
+         categories=["absurd", "deadpan", "comedy"], mechanics=["teleport", "particles", "label"],
+         tags=["allergy", "travel"],
+         premise="pepper is a bus ticket, pollen season is travel season; the only boy who never sneezed finally "
+                 "does - and lands exactly where he stood"),
+    dict(id="lie_pixels", rule="every lie lowers your resolution", pattern="F",
+         categories=["internet", "gaming", "transformation"], mechanics=["glow", "label", "stamp"],
+         tags=["gaming", "pixel", "family"],
+         premise="he lies about his report card until he is one pixel; he confesses; his parents are 144p"),
+    dict(id="loudest_gravity", rule="gravity pulls toward the loudest person in the room", pattern="C",
+         categories=["absurd", "chaos"], mechanics=["float", "fall", "land"], tags=["baby", "family"],
+         premise="his baby brother learns to scream; the whole town orbits him until he falls asleep"),
+    dict(id="sing_to_drive", rule="cars only move while someone inside is singing", pattern="A",
+         categories=["absurd", "comedy", "family"], mechanics=["label", "meter"], tags=["car", "road trip", "music"],
+         premise="eight-hour road trip, dad knows one song; on the way back grandma sings death metal"),
+    dict(id="clap_doubles", rule="every clap doubles the size of a random object", pattern="C",
+         categories=["absurd", "chaos"], mechanics=["grow", "particles"], tags=["birthday", "party"],
+         premise="polite clapping at a birthday turns the cake into a mountain the town moves onto"),
+    dict(id="no_cap_gravity", rule="every time someone says no cap, gravity flips for five seconds", pattern="E",
+         categories=["meme", "brainrot", "absurd"], mechanics=["float", "fall", "countdown"],
+         tags=["slang", "meme", "brainrot", "school"],
+         premise="a class trip stays slang-free for thirty minutes - until grandma says 'no cap' for the first time"),
+    dict(id="one_undo", rule="everyone gets one undo per day", pattern="D", categories=["gaming", "time", "comedy"],
+         mechanics=["teleport", "label", "countdown"], tags=["gaming", "ctrl z"],
+         premise="he wastes his undo on cereal at 7 am; grandpa's undo saved since 1974 makes grandpa 20 again"),
+    dict(id="cat_landlords", rule="cats own every house", pattern="F", categories=["animals", "absurd", "deadpan"],
+         mechanics=["money", "stamp", "label"], tags=["cats", "pets", "rent"],
+         premise="rent is paid in tuna; the family gets evicted for dad's allergy; the hero's dog buys the street "
+                 "with sticks"),
+    dict(id="morning_boss", rule="you have to beat a boss fight before you can leave the house", pattern="E",
+         categories=["gaming", "family", "comedy"], mechanics=["meter", "shove", "label"], tags=["gaming", "boss"],
+         premise="he grinds against mom every morning, finally beats grandma; twenty years later he is the boss"),
+    dict(id="eat_become", rule="you become whatever you eat for one hour", pattern="C",
+         categories=["absurd", "transformation", "food"], mechanics=["grow", "shrink", "particles"],
+         tags=["food", "school"], premise="fish-stick day turns the class into flopping fish; the teacher eats "
+                                         "mystery meat and becomes the lunch lady"),
     # ---- pitches (not developed yet: /town turns them into data/stories/<id>.json)
     dict(id="punch_future", rule="every punch sends you one year into the future",
          categories=["action", "absurd", "time"], mechanics=["teleport", "label", "shove"],
@@ -167,10 +309,26 @@ _PITCH = {
     "npc_town": (7, 7, 8, 6, 4, 7, 6, 8), "homework_pet": (7, 8, 8, 6, 7, 6, 6, 5),
     "compliment_grow": (6, 6, 5, 4, 4, 5, 7, 5), "rain_secrets": (6, 6, 6, 6, 3, 6, 5, 4),
     "rewind_mistakes": (7, 6, 7, 6, 4, 7, 7, 5),
+    # V4 pitches (editorial, see docs/story_concepts_v4.md)
+    "ice_cream_money": (8, 8, 8, 5, 6, 7, 8, 5), "seen_muscles": (8, 8, 8, 5, 6, 7, 8, 7),
+    "yawn_sleep": (7, 8, 8, 6, 7, 7, 7, 5), "sneeze_commute": (7, 7, 8, 4, 6, 8, 9, 4),
+    "lie_pixels": (8, 8, 7, 5, 5, 7, 8, 6), "loudest_gravity": (8, 9, 7, 6, 8, 7, 6, 4),
+    "sing_to_drive": (8, 8, 8, 4, 5, 7, 8, 5), "clap_doubles": (7, 9, 7, 5, 7, 7, 7, 4),
+    "no_cap_gravity": (7, 8, 7, 5, 7, 7, 7, 8), "one_undo": (7, 8, 7, 5, 5, 7, 8, 6),
+    "cat_landlords": (7, 8, 7, 4, 5, 6, 6, 5), "morning_boss": (7, 7, 7, 6, 8, 7, 8, 7),
+    "eat_become": (6, 9, 7, 5, 7, 7, 7, 5),
+}
+_V4_EXTRA = {   # V4 editorial: (worldbuilding, visual_gags) - pitches have no world list yet (capped at 4)
+    "ice_cream_money": (9, 8), "seen_muscles": (7, 8), "yawn_sleep": (7, 9), "sneeze_commute": (9, 8),
+    "lie_pixels": (7, 8), "loudest_gravity": (7, 9), "sing_to_drive": (7, 6), "clap_doubles": (6, 9),
+    "no_cap_gravity": (6, 9), "one_undo": (7, 7), "cat_landlords": (8, 7), "morning_boss": (6, 8),
+    "eat_become": (7, 9),
 }
 for _c in IDEA_CARDS:
     if _c["id"] in _PITCH and "pitch" not in _c:
         _c["pitch"] = dict(zip(_P, _PITCH[_c["id"]]), hook=7)
+    if _c["id"] in _V4_EXTRA:
+        _c["pitch"].update(worldbuilding=_V4_EXTRA[_c["id"]][0], visual_gags=_V4_EXTRA[_c["id"]][1])
 
 
 # --------------------------------------------------------------------- scoring
@@ -228,7 +386,23 @@ def score_idea(card: dict, used: list[dict], trends: dict, story: dict | None = 
         s["logic"] = 5.0           # an undeveloped pitch has no checked logic yet
         s["hook"] = float(pitch.get("hook", 6))
     total = sum(s[k] * WEIGHTS[k] for k in CRITERIA) / sum(WEIGHTS.values())
+    # ---- V4: world simulation, visual gags, anti-generic filter, exchangeability test, pattern variety
+    world = (story or {}).get("world") or card.get("world") or []
+    s["worldbuilding"] = float(pitch.get("worldbuilding", 5))
+    if len(world) < MIN_WORLD_EFFECTS:      # no documented world simulation -> weak worldbuilding
+        s["worldbuilding"] = min(s["worldbuilding"], 4.0)
+    s["visual_gags"] = float(pitch.get("visual_gags", 5))
+    pattern = (story or {}).get("pattern") or card.get("pattern")
+    if pattern and pattern in last_patterns(used):
+        s["originality"] = round(max(0.0, s["originality"] - 1.0), 1)     # same pattern as just produced
+    v4 = sum(s[k] * w for k, w in V4_WEIGHTS.items())
+    gen = generic_hits(card, story)
+    if gen and not ((story or {}).get("generic_ok") or card.get("generic_ok")):
+        v4 -= 0.75 * len(gen)                                              # standard plots are devalued
+    swap = swap_share(story, card.get("rule", ""))
     return {"scores": {k: round(v, 1) for k, v in s.items()}, "total": round(total, 2),
+            "v4_total": round(v4, 2), "pattern": pattern, "world_effects": len(world),
+            "generic": gen, "swap_share": swap,
             "measured": sorted(MEASURED), "unsupported": unsupported}
 
 
@@ -238,6 +412,12 @@ def reject_reason(card: dict, sc: dict, used_ids: set[str]) -> str | None:
     low = [k for k in BORING_GATES if sc["scores"][k] < MIN_GATE]
     if low:
         return "boring / predictable: " + ", ".join(f"{k} {sc['scores'][k]}" for k in low)
+    if len(sc.get("generic", [])) >= GENERIC_LIMIT and not card.get("generic_ok"):
+        return "Standardplot (Anti-Generic-Filter): " + ", ".join(sc["generic"])
+    if sc.get("swap_share") is not None and sc["swap_share"] < MIN_SWAP_SHARE:
+        return f"Austauschbarkeitstest nicht bestanden (nur {sc['swap_share']:.0%} der Saetze brauchen die Regel)"
+    if sc.get("v4_total", 10) < MIN_V4_TOTAL:
+        return f"V4-Score {sc['v4_total']} < {MIN_V4_TOTAL}"
     if sc["scores"]["originality"] < 5:
         return f"too close to a published or used story (originality {sc['scores']['originality']})"
     if sc["total"] < MIN_TOTAL:
@@ -264,6 +444,10 @@ QA_QUESTIONS = [
     ("Ist das Ende logisch und ueberraschend?", "m", lambda sc, cr: cr["scores"]["ending"] >= 80 and sc["ending"] >= 7),
     ("Kann die Geschichte innerhalb von 40 Sekunden verstanden werden?", "m",
      lambda sc, cr: cr["est_seconds"] <= 39 and cr["scores"]["clarity"] >= 80),
+    # V4
+    ("Praegt die Weltregel die ganze Gesellschaft (>= 10 Alltagsfolgen)?", "e",
+     lambda sc, cr: sc.get("worldbuilding", 0) >= 6),
+    ("Gibt es genug visuelle Gags (Humor nicht nur im Text)?", "e", lambda sc, cr: sc.get("visual_gags", 0) >= 7),
 ]
 
 
@@ -304,15 +488,16 @@ def ideate(stories: list[dict], used: list[dict], idea: str | None = None, trend
         st = by_id.get(c.get("story"))
         sc = score_idea(c, used, trends, st)
         rej = reject_reason(c, sc, used_ids)
-        # the user's own idea wins over the editorial "boring" gate (the user decided it), but a used
-        # story or an unshowable mechanic is still rejected
+        # the user's own idea wins over the editorial "boring" gate (the user decided the RULE), but a used
+        # story, an unshowable mechanic, a standard plot or a failed exchangeability test is still rejected
+        # (V4: the user gives the rule, the plot must still be built from the rule)
         if rej and idea and c.get("_match") and c["_match"] == best_match and not rej.startswith(
-                ("already", "engine")):
+                ("already", "engine", "Standardplot", "Austauschbarkeit")):
             rej = None
         rows.append({"card": c, "score": sc, "reject": rej, "developed": bool(st), "match": c.get("_match", 0)})
     considered = rows
     keep = [r for r in considered if not r["reject"]]
-    keep.sort(key=lambda r: (r["match"], r["score"]["total"]), reverse=True)
+    keep.sort(key=lambda r: (r["match"], r["score"]["v4_total"]), reverse=True)
     top = [r for r in keep if r["developed"]][:top_n]
     pitches = [r for r in keep if not r["developed"]][:5]
     # develop the top three: every draft, critic, re-score with the measured critic values
@@ -328,7 +513,7 @@ def ideate(stories: list[dict], used: list[dict], idea: str | None = None, trend
             continue
         best = drafts[0]
         rs = score_idea(r["card"], used, trends, st, best["critique"])
-        combined = round(0.5 * rs["total"] * 10 + 0.5 * best["critique"]["total"], 1)
+        combined = round(0.6 * rs["v4_total"] * 10 + 0.4 * best["critique"]["total"], 1)
         pf = preflight(rs["scores"], best["critique"])
         finalists.append({"row": r, "draft": best, "drafts": drafts, "rescore": rs, "combined": combined,
                           "preflight": pf, "passed": best["critique"]["passed"] and pf["passed"]})
@@ -337,9 +522,11 @@ def ideate(stories: list[dict], used: list[dict], idea: str | None = None, trend
         "ideas_considered": len(considered),
         "trends": trends,
         "ideas": [{"id": r["card"]["id"], "rule": r["card"]["rule"], "categories": r["card"].get("categories", []),
-                   "developed": r["developed"], "total": r["score"]["total"], "scores": r["score"]["scores"],
-                   "rejected": r["reject"]} for r in sorted(rows, key=lambda r: -r["score"]["total"])],
-        "top3": [{"id": f["row"]["card"]["id"], "idea_score": f["rescore"]["total"],
+                   "developed": r["developed"], "total": r["score"]["total"], "v4_total": r["score"]["v4_total"],
+                   "pattern": r["score"]["pattern"], "generic": r["score"]["generic"],
+                   "swap_share": r["score"]["swap_share"], "scores": r["score"]["scores"],
+                   "rejected": r["reject"]} for r in sorted(rows, key=lambda r: -r["score"]["v4_total"])],
+        "top3": [{"id": f["row"]["card"]["id"], "idea_score": f["rescore"]["v4_total"],
                   "critic": f["draft"]["critique"]["total"], "passed": f["passed"], "combined": f["combined"],
                   "drafts": len(f["drafts"]),
                   "preflight_failed": [a["q"] for a in f["preflight"]["answers"] if not a["yes"]]} for f in finalists],

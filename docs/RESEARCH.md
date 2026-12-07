@@ -95,3 +95,11 @@ people", "everyone sneezes glitter".
 8. https://ovideo.io/resources/roblox-story-video-generator
 9. https://www.tryzyvo.com/blog/how-to-make-in-this-town-story-shorts
 10. https://github.com/laSenu/roblox-in-this-town (references/story.md, viral_patterns.md)
+
+
+## V4-Nachtrag (2026-12-07)
+Zweite Recherche für die Story-Engine V4: `docs/RESEARCH_V4.md` (44 Prämissen, davon ~25 mit Handlung,
+abgeleitete Prinzipien, belegte Trends Dezember 2026). Wichtigste Folgerung: In den erfolgreichen
+Comedy-Clips ist die Regel selbst der Witz (Name sagen = Geld, Nein sagen = längerer Hals, huss =
+größerer Kopf → die Stadt schwebt davon); die düsteren Compilation-Geschichten mit Bösewicht und
+Befreiung sind eine andere, längere Gattung und wirken in 40 Sekunden generisch.

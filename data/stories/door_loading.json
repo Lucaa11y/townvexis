@@ -1,0 +1,480 @@
+{
+ "id": "door_loading",
+ "theme": "gaming",
+ "categories": [
+  "gaming",
+  "absurd",
+  "comedy",
+  "creative loopholes",
+  "internet"
+ ],
+ "title": "Every Door Has A Loading Screen",
+ "logline": "In a town where every door has a loading screen, the boy with the slowest door finds out windows don't load - until the whole town copies him and the windows get an update.",
+ "goal": "get to school on time despite the slowest front door in town",
+ "rule": "every door has a loading screen",
+ "pattern": "D",
+ "patterns": [
+  "D",
+  "C"
+ ],
+ "mechanics": [
+  "meter",
+  "jump",
+  "stamp",
+  "warning",
+  "status",
+  "freeze",
+  "env"
+ ],
+ "tags": [
+  "gaming",
+  "loading screen",
+  "windows update",
+  "school",
+  "internet",
+  "family"
+ ],
+ "world": [
+  "a night trip to the bathroom takes forty minutes, so people plan ahead",
+  "rich people buy fast SSD doors and are inside in one click",
+  "the fridge loads so slowly that the milk expires inside the loading screen",
+  "loading screens show tips like 'Tip: you are late'",
+  "the whole class waits as a crowd in front of the school door every morning",
+  "car doors still load when the light turns green",
+  "dogs use dog flaps, which never load, so dogs are always on time",
+  "burglars are useless: everyone sees them waiting twenty minutes at the door",
+  "elevator doors load twice: in and out",
+  "grandpa calls doors 'cutscenes'"
+ ],
+ "swap_test": "Without the loading-screen rule nothing is left: no slow door, no window loophole, no update ending.",
+ "visual_gags": [
+  "loading bars over doors",
+  "dad dancing in front of the bathroom door at 3%",
+  "EXPIRED stamp on the milk",
+  "tip text roasting the hero",
+  "jump through the window",
+  "whole town jumps through windows",
+  "update bar freezes everyone"
+ ],
+ "ending_type": "ironic reversal / pun (Windows update)",
+ "cast": [
+  {
+   "id": "me"
+  },
+  {
+   "id": "dad"
+  },
+  {
+   "id": "mom"
+  },
+  {
+   "id": "teacher"
+  },
+  {
+   "id": "rich"
+  },
+  {
+   "id": "grandpa"
+  }
+ ],
+ "pitch": {
+  "creativity": 9,
+  "originality": 9,
+  "absurdity": 8,
+  "humor": 9,
+  "tension": 6,
+  "trend": 8,
+  "hook": 9,
+  "action": 8,
+  "surprise": 9,
+  "ending": 10,
+  "worldbuilding": 9,
+  "visual_gags": 9
+ },
+ "hooks": [
+  [
+   {
+    "loc": "suburb",
+    "cast": [
+     "me@center",
+     "rich@door"
+    ],
+    "act": "rich:walk_to(door); me:look_at>rich",
+    "shot": "push",
+    "hl": [
+     "loading",
+     "screen"
+    ],
+    "ui": [
+     {
+      "type": "meter",
+      "label": "LOADING...",
+      "from": 0,
+      "to": 64,
+      "max": 100,
+      "unit": "%",
+      "color": "#4cff6a"
+     }
+    ],
+    "plant": "door",
+    "text": "In this town, every door has a loading screen.",
+    "phase": "hook"
+   },
+   {
+    "act": "rich:smug; me:shocked",
+    "shot": "medium",
+    "hl": [
+     "fast",
+     "click"
+    ],
+    "ui": [
+     {
+      "type": "stamp",
+      "text": "SSD DOOR",
+      "color": "#ffe14d"
+     }
+    ],
+    "text": "Rich people have fast doors. One click, and they're in.",
+    "phase": "hook"
+   }
+  ],
+  [
+   {
+    "loc": "suburb",
+    "cast": [
+     "me@center",
+     "rich@door"
+    ],
+    "act": "rich:walk_to(door); me:look_at>rich",
+    "shot": "push",
+    "hl": [
+     "loading",
+     "screen"
+    ],
+    "ui": [
+     {
+      "type": "meter",
+      "label": "LOADING...",
+      "from": 0,
+      "to": 64,
+      "max": 100,
+      "unit": "%",
+      "color": "#4cff6a"
+     }
+    ],
+    "plant": "door",
+    "text": "In this town, every single door has a loading screen.",
+    "phase": "hook"
+   },
+   {
+    "act": "rich:smug; me:shocked",
+    "shot": "medium",
+    "hl": [
+     "fast",
+     "click"
+    ],
+    "ui": [
+     {
+      "type": "stamp",
+      "text": "SSD DOOR",
+      "color": "#ffe14d"
+     }
+    ],
+    "text": "Rich people have fast doors. One click, and they're in.",
+    "phase": "hook"
+   }
+  ]
+ ],
+ "beats": [
+  {
+   "loc": "living_room",
+   "cast": [
+    "dad@door",
+    "me@left"
+   ],
+   "act": "dad:dance; me:facepalm",
+   "shot": "medium",
+   "hl": [
+    "forty",
+    "minutes"
+   ],
+   "ui": [
+    {
+     "type": "meter",
+     "label": "BATHROOM",
+     "from": 0,
+     "to": 3,
+     "max": 100,
+     "unit": "%",
+     "color": "#ff3b3b"
+    }
+   ],
+   "why": "every door loads, slow doors take ages",
+   "link": "shows the rule at home",
+   "stakes": "even the bathroom is a waiting game",
+   "adv": "setup",
+   "text": "Our bathroom door takes forty minutes. Dad plans ahead.",
+   "phase": "rule"
+  },
+  {
+   "cast": [
+    "mom@center",
+    "me@left"
+   ],
+   "act": "mom:freeze; me:shrug",
+   "shot": "close",
+   "hl": [
+    "milk",
+    "expires"
+   ],
+   "ui": [
+    {
+     "type": "stamp",
+     "text": "EXPIRED",
+     "color": "#ff3b3b"
+    }
+   ],
+   "why": "the fridge door loads too",
+   "link": "another door in the same house",
+   "stakes": "the rule ruins breakfast",
+   "adv": "escalate",
+   "text": "Mom's fridge loads so slowly, the milk expires inside.",
+   "phase": "rule"
+  },
+  {
+   "loc": "suburb",
+   "cast": [
+    "me@door"
+   ],
+   "act": "me:sleepy",
+   "shot": "close",
+   "hl": [
+    "one",
+    "percent"
+   ],
+   "ui": [
+    {
+     "type": "meter",
+     "label": "LOADING...",
+     "from": 0,
+     "to": 1,
+     "max": 100,
+     "unit": "%",
+     "color": "#ff3b3b"
+    }
+   ],
+   "why": "the family has the cheapest door",
+   "link": "the rich neighbor's door was fast",
+   "stakes": "he can never leave on time",
+   "adv": "reveal",
+   "text": "And my front door? One percent per minute.",
+   "phase": "conflict"
+  },
+  {
+   "act": "me:sad",
+   "shot": "medium",
+   "hl": [
+    "late"
+   ],
+   "ui": [
+    {
+     "type": "warning",
+     "text": "TIP: YOU ARE LATE"
+    }
+   ],
+   "why": "loading screens show tips",
+   "link": "he is still waiting at the door",
+   "stakes": "school starts without him",
+   "adv": "escalate",
+   "text": "The loading tip just says: You are late.",
+   "phase": "conflict"
+  },
+  {
+   "loc": "classroom",
+   "cast": [
+    "teacher@center",
+    "me@left"
+   ],
+   "act": "teacher:point>me; me:afraid",
+   "shot": "ots",
+   "hl": [
+    "detention",
+    "three"
+   ],
+   "ui": [
+    {
+     "type": "stamp",
+     "text": "LATE x3",
+     "color": "#ff3b3b"
+    }
+   ],
+   "why": "he is late every day because of the door",
+   "link": "the slow door made him late",
+   "stakes": "one more and he is in big trouble",
+   "adv": "escalate",
+   "text": "Mr. Grimm gave me detention. Three days in a row.",
+   "phase": "conflict"
+  },
+  {
+   "loc": "bedroom",
+   "cast": [
+    "me@window"
+   ],
+   "act": "me:think; me:point",
+   "shot": "push",
+   "hl": [
+    "windows"
+   ],
+   "plant": "window",
+   "why": "he looks for another way out",
+   "link": "he must stop being late",
+   "stakes": "a way around the rule",
+   "adv": "decision",
+   "text": "Then I noticed something. Windows don't load.",
+   "phase": "action"
+  },
+  {
+   "loc": "suburb",
+   "cast": [
+    "me@center"
+   ],
+   "act": "me:jump; me:run_to(far_right)",
+   "shot": "track",
+   "hl": [
+    "jumped"
+   ],
+   "sfx": "whoosh",
+   "why": "a window is not a door, so it has no loading screen",
+   "link": "he found the loophole",
+   "stakes": "will it work",
+   "adv": "action",
+   "text": "So I jumped right through mine.",
+   "phase": "action"
+  },
+  {
+   "loc": "classroom",
+   "cast": [
+    "me@center",
+    "teacher@right"
+   ],
+   "act": "me:cheer; teacher:shocked",
+   "shot": "medium",
+   "hl": [
+    "zero",
+    "first"
+   ],
+   "ui": [
+    {
+     "type": "status",
+     "label": "LOADING TIME",
+     "value": "0.0 s",
+     "color": "#4cff6a"
+    }
+   ],
+   "why": "no loading screen on a window",
+   "link": "he jumped through the window",
+   "stakes": "no more detention",
+   "adv": "payoff",
+   "text": "Zero seconds. First in class for the first time ever.",
+   "phase": "action"
+  },
+  {
+   "loc": "suburb",
+   "cast": [
+    "dad@left",
+    "mom@right",
+    "grandpa@center",
+    "rich@far_right"
+   ],
+   "act": "dad:jump; mom:jump; grandpa:jump; teacher:jump; rich:jump",
+   "shot": "wide",
+   "hl": [
+    "whole",
+    "town"
+   ],
+   "why": "everyone copied his loophole",
+   "link": "his trick worked",
+   "stakes": "his secret is gone",
+   "adv": "escalate",
+   "text": "By Monday, the whole town jumped through windows.",
+   "phase": "twist"
+  },
+  {
+   "cast": [
+    "grandpa@door",
+    "me@center"
+   ],
+   "act": "grandpa:smug; me:shrug",
+   "shot": "medium",
+   "hl": [
+    "decoration"
+   ],
+   "ui": [
+    {
+     "type": "stamp",
+     "text": "DECORATION",
+     "color": "#ffe14d"
+    }
+   ],
+   "why": "nobody needs doors anymore",
+   "link": "the whole town uses windows",
+   "stakes": "the town changed because of him",
+   "adv": "consequence",
+   "opt": true,
+   "text": "Doors were just decoration now.",
+   "phase": "twist"
+  },
+  {
+   "cast": [
+    "me@center",
+    "dad@left",
+    "mom@right"
+   ],
+   "act": "me:freeze; dad:freeze; mom:freeze",
+   "shot": "push",
+   "hl": [
+    "update"
+   ],
+   "env": "glitch",
+   "sfx": "bass_hit",
+   "ui": [
+    {
+     "type": "meter",
+     "label": "INSTALLING UPDATE",
+     "from": 0,
+     "to": 1,
+     "max": 847,
+     "unit": " / 847",
+     "color": "#ffe14d"
+    }
+   ],
+   "why": "windows are used like doors now, so they got loading too",
+   "link": "the whole town uses windows",
+   "stakes": "nobody can get in or out",
+   "adv": "payoff",
+   "pay": "window",
+   "text": "Then the windows got an update.",
+   "phase": "ending"
+  },
+  {
+   "act": "me:facepalm",
+   "shot": "close",
+   "hl": [
+    "house"
+   ],
+   "ui": [
+    {
+     "type": "warning",
+     "text": "DO NOT TURN OFF YOUR HOUSE"
+    }
+   ],
+   "why": "the update message",
+   "link": "the update started",
+   "stakes": "everyone is stuck again",
+   "adv": "consequence",
+   "pay": "door",
+   "text": "Do not turn off your house.",
+   "phase": "ending"
+  }
+ ]
+}

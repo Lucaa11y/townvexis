@@ -1,5 +1,25 @@
 # Changelog
 
+## V4 – Story-Engine „Absurd World & Viral Comedy“ (2026-12-07)
+### Story-Logik (einziger Schwerpunkt)
+* Neues Paradigma: Weltregel → absurder Alltag → überraschende Konsequenzen → kreative Handlung →
+  Eskalation → Pointe. Dokumentiert in `docs/STORY_ENGINE_V4.md`, verbindlich im Skill `/town`,
+  in `CLAUDE.md`, `PROJECT_SPEC.md`, `QUALITY_STANDARD.md`.
+* `story/ideas.py`: `PATTERNS` (A–G), `V4_WEIGHTS` (Originalität 20 %, Absurdität 15 %, Humor 20 %,
+  Weltaufbau 15 %, Visuelle Gags 10 %, Hook 10 %, Ende 10 %), `generic_hits` (Anti-Generic-Filter
+  inkl. verbotener Enden), `swap_share` (Austauschbarkeitstest), Weltsimulation (`world` ≥ 10),
+  Musterwechsel, `v4_story_ok`; Ranking und Endauswahl nach V4-Score. Eine vom Nutzer vorgegebene
+  Regel überstimmt nie Anti-Generic-Filter oder Austauschbarkeitstest.
+* 2 neue Prüffragen (jetzt 13): Weltregel prägt die Gesellschaft, genug visuelle Gags.
+* `check-story` prüft die V4-Gates zuerst; `ideas` zeigt V4-Score und Muster.
+* `generator.py`: Rückfall auf alte Geschichten nur noch mit V4-tauglichen Geschichten.
+* 13 neue V4-Ideenkarten, erste V4-Geschichte `data/stories/door_loading.json`.
+* Recherche `docs/RESEARCH_V4.md`, 20 Konzepte `docs/story_concepts_v4.md`,
+  Entwicklungsprotokoll `docs/story_dev/door_loading.md`.
+* `SUPPORTED` um `land` ergänzt (war in der Engine schon vorhanden).
+### Unverändert
+Grafik, Figuren, Gesichter, Musik-Loop, Stimme, Untertitel, Kamera, Rendering, Exportformat.
+
 ## V3 – Qualitätsupdate (2026-12-07)
 ### Gesichter
 * **Ursache der Linie im Gesicht** gefunden und zentral behoben (`render/blender_scene.py::head_bm`):

@@ -13,27 +13,38 @@ Vollautomatische, lokale und kostenlose Produktion von YouTube Shorts im Stil �
 
 ## Inhalt jeder Produktion
 1. **Recherche** (bei `/town`): aktuelle Trends → `data/trends.json`; Muster aus `docs/RESEARCH.md`.
-2. **Ideen:** mindestens 10 Ideenkarten, je 12 Kriterien bewertet (Kreativität, Originalität,
+2. **Story-Engine V4** (`docs/STORY_ENGINE_V4.md`): Weltregel → absurder Alltag → überraschende
+   Konsequenzen → kreative Handlung → immer verrücktere Entwicklung → außergewöhnliche Pointe.
+   Vor dem Drehbuch: ≥ 20 Weltregeln, Weltsimulation (≥ 10 Alltagsfolgen je Regel), Top 5, je ≥ 3
+   Handlungsverläufe in verschiedenen Erzählmustern (A Absurd World, B Everybody Except Me,
+   C Infinite Escalation, D Smart Loophole, E Brainrot & Meme, F Deadpan, G Emotional), Anti-Generic-
+   Filter, Austauschbarkeitstest, Top 3, V4-Bewertung, Logikcheck. Gibt der Nutzer eine Regel vor,
+   werden mehrere Handlungsverläufe zu dieser Regel entwickelt. Nie automatisch die erste Idee.
+3. **Ideen:** mindestens 10 Ideenkarten, je 12 Kriterien bewertet (Kreativität, Originalität,
    Skurrilität, Humor, Spannung, Trendbezug, Hook, Action, visuelle Umsetzbarkeit, Logik,
    Überraschung, Ende). Langweilige oder vorhersehbare Ideen werden verworfen, bereits produzierte
    werden ausgeschlossen.
-3. **Top 3** werden vollständig entwickelt (alle Entwürfe), von der Story-QA geprüft, die beste
+4. **Top 3** werden vollständig entwickelt (alle Entwürfe), von der Story-QA geprüft, die beste
    gewählt (Ideenwert + Story-QA) und überarbeitet.
-4. **Struktur (7 Schritte):** Hook mit Regel im ersten Satz → Regel-Beispiele → Held mit Ziel und
+5. **Struktur:** Hook mit Regel im ersten Satz → Regel-Beispiele → Held mit Ziel und
    Problem → Eskalation durch die Regel → aktive, kreative Lösung mit der Regel → Twist (gelegte Spur
    zahlt sich aus) → überraschendes Ende. Kausale Logik, die Regel bleibt bis zum Ende relevant.
-5. **11 Prüffragen vor dem Rendern** (QUALITY_STANDARD.md); bei einem Nein wird überarbeitet
+   V4: Nicht jedes Video braucht einen dramatischen Twist; ein absurder visueller Höhepunkt oder eine
+   starke Pointe zählt genauso. Kein Bösewicht/Polizei/Verfolgungs-Standardplot, keine Enden wie
+   „Bösewicht verhaftet“, „alle jubeln“, „alles nur ein Traum“. Humor auch in der Animation
+   (≥ 4 visuelle Gags), nicht nur im Text.
+6. **13 Prüffragen vor dem Rendern** (QUALITY_STANDARD.md); bei einem Nein wird überarbeitet
    oder ersetzt.
-6. **Inszenierung:** jede erzählte Handlung ist sichtbar (Verwandlungen grow/shrink/bighead/float,
+7. **Inszenierung:** jede erzählte Handlung ist sichtbar (Verwandlungen grow/shrink/bighead/float,
    Teleport, Verfolgung, Zugriff, Statusanzeigen, Geld, Countdown, Meter …).
-7. **Kamera:** kleine Änderung alle 0,5–1,5 s, deutliche alle 2–3 s, großes Highlight alle 4–6 s,
+8. **Kamera:** kleine Änderung alle 0,5–1,5 s, deutliche alle 2–3 s, großes Highlight alle 4–6 s,
    erste Sekunde mit Bewegung; kein übertriebenes Wackeln, keine Blitze.
-8. **Musik:** nur der instrumentale Anfang (0,000–10,000 s, kürzer falls Gesang beginnt) der
+9. **Musik:** nur der instrumentale Anfang (0,000–10,000 s, kürzer falls Gesang beginnt) der
    Nutzerdatei als nahtloser Loop; startet sofort, auf Videolänge geschnitten.
-9. **Mix:** getrennte Spuren (Stimme, Musik, SFX, Atmo), Musik 15–22 dB unter der Stimme,
+10. **Mix:** getrennte Spuren (Stimme, Musik, SFX, Atmo), Musik 15–22 dB unter der Stimme,
    −14 LUFS, True Peak ≤ −1 dBTP, Ducking, Handy-Lautsprecher-Test.
-10. **SFX** nur synchron zu sichtbaren Ereignissen (Whoosh, Pop, Bass, Teleport, Verwandlung, Glitch …).
-11. **QA nach dem Rendern:** Kontaktbögen, Gesichts-Nahaufnahmen, Animation, Kamera, Untertitel,
+11. **SFX** nur synchron zu sichtbaren Ereignissen (Whoosh, Pop, Bass, Teleport, Verwandlung, Glitch …).
+12. **QA nach dem Rendern:** Kontaktbögen, Gesichts-Nahaufnahmen, Animation, Kamera, Untertitel,
     Mix, Länge; Fehler werden behoben und neu gerendert.
 
 ## Nicht-Ziele

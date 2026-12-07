@@ -1,6 +1,6 @@
 ---
 name: town
-description: Produce one complete "In This Town" YouTube Short (1080x1920, 60 FPS, max 40 s) with the TownVexis generator in this project - trend research, at least 10 ideas, scoring on 12 criteria, top-3 development, story QA, render, review and fixes. Use for "/town" (the generator picks the best idea) and "/town <own video idea>" (develop that idea). Never uploads anything.
+description: Produce one complete "In This Town" YouTube Short (1080x1920, 60 FPS, max 40 s) with the TownVexis generator in this project - Story-Engine V4 (trend research, 20+ absurd world rules, world simulation, 7 narrative patterns, anti-generic filter, exchangeability test, V4 scoring), story QA, render, review and fixes. Use for "/town" (the generator picks the best idea) and "/town <own video idea>" (develop that idea). Never uploads anything.
 ---
 
 # /town - full production of one In-This-Town Short
@@ -27,51 +27,66 @@ Binding rules (from CLAUDE.md / QUALITY_STANDARD.md):
    against them; this is the measured "trend" criterion). If nothing could be read, write an empty
    keyword list and say so - never fill it with guesses.
 3. Add genuinely new published stories you found to `docs/RESEARCH.md` (section A, with source); new
-   rules also go into `PUBLISHED` in `inthistown/story/ideas.py` so they are never copied.
+   rules also go into `PUBLISHED` in `inthistown/story/ideas.py` so they are never copied. Derive
+   principles, never copy stories (V4 principles: `docs/RESEARCH_V4.md`).
 
-## 2. Ideas (at least 10)
-1. `.venv/bin/python -m inthistown ideas` (with `--idea "<user idea>"` if one was given) prints every
-   idea card, its 12-criteria score, the rejected ones with the reason, the top 3 and the
-   11-question preflight. Already produced stories are rejected automatically (`data/inthistown.db`).
-2. Write at least 3 NEW idea cards of your own (more if fewer than 10 unused ideas remain), from the
-   trend keywords and the patterns in `docs/RESEARCH.md` section C. Categories to mix: absurd comedy,
-   superpowers, gaming, money, social rules, transformations, glitches, mystery, action, survival,
-   creative loopholes, emotional, internet trends, memes. Not again: mayor, thief/robbery, conspiracy
-   as the core idea.
-   A rule is good when it is **visible** (body change, number, label, teleport) and **countable**,
-   and when the hero can **use it** for a loophole. Add them to `IDEA_CARDS` in
-   `inthistown/story/ideas.py` (with editorial ratings in `_PITCH`; be honest: unrated = 5).
-   Only engine mechanics from `ideas.SUPPORTED` can be shown.
-3. Re-run `ideas`. Boring ideas (creativity / absurdity / hook / surprise < 6, or total < 6.5) are
-   rejected - do not pick a boring idea because it is easier to animate.
-4. With a user idea: the user's idea wins over the editorial gates, but it still must pass the
-   critic and the preflight (step 3). If it matches no card, develop it yourself (step 3).
+## 2. Story-Engine V4: world first, then story (binding, see docs/STORY_ENGINE_V4.md)
+Paradigm: **rule -> absurd everyday life -> surprising consequences -> creative action -> ever crazier
+escalation -> exceptional punchline.** Forbidden: rule -> ordinary problem -> villain -> chase -> resolution.
+The rule is not a tool inside a generic plot; the whole society treats the absurd rule as completely
+normal, and the story must be funny as plain text (no music, no animation).
 
-## 3. Develop the top 3 and choose
-For each of the 3 best ideas WITHOUT a developed story (`dev` column = `idea`), write a full story
-`data/stories/<id>.json`. Template: `.venv/bin/python -m inthistown export-story sneeze_teleport`
-(fields: id, theme, categories, title, logline, goal, rule, cast, pitch, hooks[2], beats; each beat:
-text, phase, loc, cast, act, shot, hl, sfx/ui/fx, why, link, stakes, adv, plant/pay, opt).
+Write everything of this step into `docs/story_dev/<story id>.md` (never invent sources or numbers):
+1. **Trend check** (from step 1): which real trends/memes/games fit? Use a trend only when it creates a
+   real story.
+2. **At least 20 world rules** (absurd comedy, gaming mechanics in real life, internet/brainrot, money,
+   school, food, phones, AI, superpowers ...). With a user idea: keep the user's RULE and develop at
+   least 5 different plots for it instead.
+3. **World simulation:** for each promising rule at least 10 everyday consequences across school,
+   family, friends, money, work, shopping, sport, gaming, transport, food, sleep, internet, tech,
+   rich vs. poor, animals, public places. Drop rules with few creative consequences; keep the **top 5**.
+4. **At least 3 plots per top rule** in different patterns: A Absurd World Comedy, B Everybody Except
+   Me, C Infinite Escalation, D Smart Loophole, E Brainrot & Meme Comedy, F Deadpan, G Emotional &
+   Unexpected. Do not use the pattern of the last production again (DEVELOPMENT_STATUS.md, story history).
+5. **Anti-generic filter:** bank robbery, ordinary theft, standard chase, police catches villain, evil
+   mayor, secret organisation, evil scientist, conspiracy, saving the world without a twist, random
+   monsters, interchangeable villains, revenge -> drop (allowed only if truly exceptional; then set
+   `generic_ok` with the reason). Banned endings: villain arrested, hero saves everyone, mayor thanks
+   the hero, everyone cheers, it was a dream.
+6. **Exchangeability test:** remove the rule mentally. If the plot still works almost the same, it is
+   generic -> rewrite. (Measured too: share of sentences that need the rule >= 50 %.)
+7. Pick the **top 3**, sharpen humour, escalation and punchline (>= 4 visual gags that work without
+   sound: size changes, absurd use of objects, game UI in the real world, the whole town at once, a
+   running gag resolved visually). Never pick the first idea automatically.
+8. **V4 score** (internal heuristic, no virality guarantee): originality 20 %, absurdity 15 %, humour
+   20 %, worldbuilding 15 %, visual gags 10 %, hook 10 %, ending 10 %. Gates (all must pass): logical,
+   coherent, rule understandable, creative consequences, no standard plot, no repeat, animatable,
+   exchangeability test.
 
-Required structure (7 steps, 10-13 sentences, about 80-100 words):
-1. hook = the rule, first sentence ("In this town, ..."), something visible happens in second 1;
-2. 1-2 roll-call/rule examples (the rule shown, getting sillier);
-3. the hero + a concrete goal and a problem with stakes;
-4. escalation: first attempt fails BECAUSE of the rule;
-5. the hero acts - a creative use of the rule (no luck, no rescue from outside);
-6. twist: a planted detail pays off (plant -> pay);
-7. ending flips the start or gives a funny consequence; no moral, no "we all learned".
-Every beat: one visible action in `act` (morphs grow/shrink/bighead/float/land/normal, teleport,
-chase, grab, shove, give, pick_up, hug, collapse, ...), causal `why` + `link`. Text rules: max 16
-words per sentence, no word longer than 11 letters, max 2 commas. Locations: `inthistown/world/locations.py`
-(LOCATIONS; `bank`/`bank_vault` -> `vault`).
+## 3. Build the story file and check it
+Write the chosen story as `data/stories/<id>.json`. Template: `.venv/bin/python -m inthistown
+export-story door_loading` (fields: id, theme, categories, title, logline, goal, rule, **pattern**
+(A-G), **world** (>= 10 everyday consequences), **swap_test** (one sentence), **visual_gags**,
+**ending_type**, mechanics, tags, cast, pitch incl. **worldbuilding** and **visual_gags** ratings,
+hooks[2], beats; each beat: text, phase, loc, cast, act, shot, hl, sfx/ui/fx, why, link, stakes, adv,
+plant/pay, opt). Add a pitch card to `IDEA_CARDS` in `inthistown/story/ideas.py` for the other
+top ideas (with `pattern`), so later runs can develop them.
 
-Check each file: `.venv/bin/python -m inthistown check-story data/stories/<id>.json`
-(critic 12 criteria + per-beat questions + 11-question preflight). Fix every failure and check again.
-A story that cannot pass after 3 rounds is replaced by the next idea. Then
-`.venv/bin/python -m inthistown ideas` must choose the intended story (it ranks by idea score +
-critic score). Critically improve the chosen script once more: Is the hook funny on its own? Does
-every sentence change something on screen? Is the ending a surprise?
+Script style: simple American English, starts with "In this town, ..." (or a fitting variant), short
+fast sentences, dry humour, no explanations, no filler, no long dialogue; several absurd consequences
+right after the hook; **max 40 s** (shorter is fine when it is punchier). Technical text limits: max
+16 words per sentence, no word longer than 11 letters, max 2 commas. Every beat needs one visible
+action in `act` (morphs grow/shrink/bighead/float/land/normal, teleport, jump, run, freeze, dance,
+grab, give, pick_up, hug, collapse ...) and/or a UI widget (meter, status, warning, stamp, money,
+countdown, rarity). Locations: `inthistown/world/locations.py`.
+
+Check: `.venv/bin/python -m inthistown check-story data/stories/<id>.json` (V4 gates: pattern, world
+effects >= 10, anti-generic filter, exchangeability share, V4 score; then critic 12 criteria +
+per-beat questions + 13-question preflight). Fix every failure and check again. A story that cannot
+pass after 3 rounds is replaced by the next of the top 3. Then `.venv/bin/python -m inthistown ideas`
+must choose the intended story (it ranks by V4 score + critic). Critically improve the script once
+more: Is the hook funny on its own? Does every sentence change something on screen? Is the ending a
+real punchline?
 
 ## 4. Produce
 `.venv/bin/python -m inthistown produce --idea "<keywords of the chosen story>"` (runs in the
@@ -94,6 +109,8 @@ continue with `.venv/bin/python -m inthistown resume <ID>`.
 5. Copy the final file to `output/in_this_town_<story id>.mp4` and send it to the user.
 
 ## 6. Report (German)
-Chosen idea + why (scores), rejected ideas, research sources actually read, QA numbers measured,
-what was fixed, what still is a limitation (KNOWN_ISSUES.md). Update `DEVELOPMENT_STATUS.md`
-and `CHANGELOG.md` when code changed. Commit locally if the project is a git repository.
+Chosen idea + why (V4 scores, pattern), rejected ideas and why (generic / exchangeability), research
+sources actually read, QA numbers measured, what was fixed, what still is a limitation
+(KNOWN_ISSUES.md). Add the story to the **story history** in `DEVELOPMENT_STATUS.md` (rule, pattern,
+ending type, main location, main character) so the next run varies them. Update `CHANGELOG.md` when
+code changed. Commit if the project is a git repository.

@@ -1,4 +1,4 @@
-# Qualitätsstandard (V3)
+# Qualitätsstandard (V4)
 
 Jede Zahl unten wird automatisch gemessen, außer sie ist als **redaktionell** oder **manuell**
 markiert. Ergebnisse stehen pro Video in `output/<ID>/qa.json`.
@@ -15,13 +15,25 @@ Verworfen wird eine Idee bei: Kreativität, Skurrilität, Hook oder Überraschun
 Gesamt < 6,5 · bereits produziert · nicht darstellbare Mechanik. Eine **eigene Idee des Nutzers**
 überstimmt nur die redaktionellen Schwellen.
 
+## 1b. Story-Engine V4 (`story/ideas.py`, `check-story`)
+| Prüfung | Quelle | Schwelle |
+|---|---|---|
+| V4-Score: Originalität 20 %, Absurdität 15 %, Humor 20 %, Weltaufbau 15 %, Visuelle Gags 10 %, Hook 10 %, Ende 10 % | redaktionell + Originalität gemessen | ≥ 6,5 |
+| Weltsimulation | gemessen: Anzahl Einträge `world` | ≥ 10, sonst Weltaufbau max. 4 |
+| Anti-Generic-Filter (Raub, Diebstahl, Polizei/Festnahme, Standard-Verfolgung, Bürgermeister, Geheimorganisation, böser Wissenschaftler, Verschwörung, Bösewicht, Welt retten, Monster, Rache, verbotene Enden) | gemessen: Schlüsselwörter in Regel, Logline, Sätzen | ≥ 2 Treffer → verworfen (Ausnahme nur mit begründetem `generic_ok`); jeder Treffer −0,75 V4-Punkte |
+| Austauschbarkeitstest | gemessen: Anteil der Sätze, deren Text oder Bildschirm-UI die Regel braucht | ≥ 50 %, plus Satz `swap_test` (redaktionell) |
+| Erzählmuster A–G | redaktionell (`pattern`) | gleiches Muster wie die letzte Produktion: Originalität −1 |
+| Eigene Regel des Nutzers | – | überstimmt nur die redaktionellen Schwellen, nie Anti-Generic-Filter oder Austauschbarkeitstest |
+
+Der V4-Score ist eine interne Heuristik, keine Garantie für Viralität.
+
 ## 2. Geschichte (`story/critic.py`)
 12 Kriterien mit Mindestwerten (Hook, Verständlichkeit, Logik, Figur, Motivation, Spannung, Action,
 Emotion, Twist, Umsetzbarkeit, Ende, Originalität), pro Satz 6 Fragen (Warum? Anschluss?
 Bedeutung? Fortschritt? Verständlich? Animierbar?). Satz ≤ 16 Wörter, kein Wort > 11 Buchstaben,
 ≤ 2 Kommas. Twist zwischen 20 und 34 s, geschätzte Länge 30–37,5 s, hart ≤ 39 s.
 
-## 3. Die 11 Fragen vor dem Rendern (`ideas.QA_QUESTIONS`)
+## 3. Die 13 Fragen vor dem Rendern (`ideas.QA_QUESTIONS`)
 | Frage | Ja, wenn |
 |---|---|
 | Ist die Grundidee wirklich außergewöhnlich? | Kreativität und Skurrilität ≥ 7, Originalität ≥ 6 (teils redaktionell) |
@@ -35,6 +47,8 @@ Bedeutung? Fortschritt? Verständlich? Animierbar?). Satz ≤ 16 Wörter, kein W
 | Wird die Geschichte kontinuierlich interessanter? | Spannung ≥ 70 |
 | Ist das Ende logisch und überraschend? | Ende ≥ 80 und redaktionell ≥ 7 |
 | In 40 Sekunden verständlich? | geschätzte Länge ≤ 39 s und Verständlichkeit ≥ 80 |
+| Prägt die Weltregel die ganze Gesellschaft? | Weltaufbau ≥ 6 (≥ 10 Alltagsfolgen dokumentiert) |
+| Genug visuelle Gags? | Visuelle Gags ≥ 7 (redaktionell) |
 
 Ein Nein bedeutet: Der nächste Finalist wird gewählt (ersetzen). Bei `/town` wird die Geschichte
 überarbeitet und mit `check-story` erneut geprüft.

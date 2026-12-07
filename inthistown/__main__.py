@@ -96,8 +96,8 @@ def main(argv=None):
         else:
             print(f"{rep['ideas_considered']} ideas (used: {sorted({u.get('kit') for u in used})})")
             for it in rep["ideas"]:
-                print(f"  {it['total']:5.2f} {'dev ' if it['developed'] else 'idea'} {it['id']:<20} "
-                      f"{it['rule'][:60]:<60} {it['rejected'] or ''}")
+                print(f"  V4 {it['v4_total']:5.2f} {it['pattern'] or '-'} {'dev ' if it['developed'] else 'idea'} "
+                      f"{it['id']:<20} {it['rule'][:56]:<56} {it['rejected'] or ''}")
             print("top 3:", json.dumps(rep["top3"], ensure_ascii=False))
             print("chosen:", rep.get("chosen"), "| best pitches to develop:", rep["best_pitches_to_develop"])
             if rep.get("preflight"):
@@ -116,8 +116,22 @@ def main(argv=None):
         st.setdefault("alts", {})
         used = db.used_stories()
         card = dict(id=st["id"], story=st["id"], rule=st.get("rule", ""), categories=st.get("categories", []),
-                    mechanics=st.get("mechanics", []), premise=st.get("logline", ""), tags=st.get("tags", []))
+                    mechanics=st.get("mechanics", []), premise=st.get("logline", ""), tags=st.get("tags", []),
+                    pattern=st.get("pattern"), generic_ok=st.get("generic_ok"))
         ok = True
+        # V4 gates on the story itself: world simulation, anti-generic filter, exchangeability test
+        sc0 = ideas.score_idea(card, used, ideas.load_trends(), st)
+        print(f"V4: pattern {sc0['pattern'] or '-'} ({ideas.PATTERNS.get(sc0['pattern'], 'fehlt')}), "
+              f"world effects {sc0['world_effects']}/{ideas.MIN_WORLD_EFFECTS}, "
+              f"generic {sc0['generic'] or 'none'}, swap share {sc0['swap_share']}, V4 score {sc0['v4_total']}")
+        rej = ideas.reject_reason(card, sc0, set())
+        if sc0["world_effects"] < ideas.MIN_WORLD_EFFECTS:
+            rej = rej or f"Weltsimulation fehlt: {sc0['world_effects']} < {ideas.MIN_WORLD_EFFECTS} Alltagsfolgen ('world')"
+        if not st.get("swap_test"):
+            rej = rej or "Austauschbarkeitstest nicht dokumentiert ('swap_test')"
+        if rej:
+            print("   - V4 FAILED:", rej)
+            ok = False
         for d in G._develop(st, random.Random(0)):
             G._normalize_cast(d)
             cr = critic.critique(d, used)

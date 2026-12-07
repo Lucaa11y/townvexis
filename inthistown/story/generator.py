@@ -95,6 +95,8 @@ def _develop(st, rng):
 def _story_drafts(idea, theme, used, rng):
     used_ids = {u["kit"] for u in used}
     pool = [s for s in STORIES if s["id"] not in used_ids]
+    # Story-Engine V4: the fallback never returns a standard plot or a story that works without its rule
+    pool = [s for s in pool if ideas.v4_story_ok(s)]
     if theme:
         pool = [s for s in pool if theme.lower() in s["theme"].lower()] or pool
     if idea:
@@ -270,8 +272,8 @@ def generate_story(idea: str | None = None, theme: str | None = None, seed: int 
         pool += legacy[: cfg.get("candidates", 24)]
     candidates += pool
     if not candidates:
-        raise StoryError("All built-in stories have been used. Start Ollama (local LLM) for unlimited new "
-                         "stories, or type your own story script.")
+        raise StoryError("All V4 stories have been used (standard plots are filtered out). Run /town to "
+                         "develop new stories, start Ollama (local LLM), or type your own story script.")
     best = select_and_revise(candidates, [] if allow_reuse else used, log.info)
     if ideation:
         best["ideation"] = ideation

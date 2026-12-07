@@ -4,6 +4,7 @@ from inthistown import db
 from inthistown.story import director
 from inthistown.story.generator import generate_story, story_from_script, _builtin_candidates
 from inthistown.story.kits import KITS
+from inthistown.story.stories import STORIES
 from inthistown.story.scorer import score_story, similarity
 
 PHASES = ["hook", "rule", "conflict", "twist", "ending"]
@@ -33,14 +34,23 @@ def test_similarity_detects_reworded_copy():
 
 
 def test_generate_never_repeats_used_story():
-    s1 = generate_story(seed=3)
-    db.mark_used(s1["id"])
-    seen = {(s1.get("kit"), s1.get("branch"))}
-    for seed in range(4, 9):
-        s = generate_story(seed=seed)
+    # V4: only stories that pass the anti-generic filter and the exchangeability test are produced.
+    # When they are used up, generation stops and asks for new /town stories instead of falling back
+    # to an old standard plot.
+    from inthistown.story import ideas
+    from inthistown.story.generator import StoryError
+    seen = set()
+    for seed in range(3, 9):
+        try:
+            s = generate_story(seed=seed)
+        except StoryError as e:
+            assert "/town" in str(e)
+            break
         assert (s.get("kit"), s.get("branch")) not in seen
+        assert ideas.v4_story_ok(next(x for x in STORIES if x["id"] == s.get("kit")))
         db.mark_used(s["id"])
         seen.add((s.get("kit"), s.get("branch")))
+    assert seen, "no V4 story could be generated"
 
 
 def test_idea_matches_kit_keywords():
@@ -130,6 +140,6 @@ def test_draft_selection_records_drafts_and_revisions():
     import random
     from inthistown.story.generator import _story_drafts, select_and_revise
     drafts = _story_drafts(None, None, [], random.Random(3))
-    assert len(drafts) >= 14
+    assert len(drafts) >= 4          # V4: only rule-driven stories (no standard plots) are drafted
     best = select_and_revise(drafts, [])
     assert best["critique"]["passed"] and best["drafts"] and "revision" in best
