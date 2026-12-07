@@ -36,11 +36,12 @@ HARD_MAX = 39.0
 PHASES = ("hook", "rule", "conflict", "action", "twist", "ending")
 ADV = {"reveal", "escalate", "decision", "action", "consequence", "setup", "payoff"}
 FX_TYPES = {"label", "aura", "portal", "hologram", "glow", "particles", "beam", "lightning"}
-UI_TYPES = {"money", "countdown", "warning", "status", "rarity", "stamp"}
+UI_TYPES = {"money", "countdown", "warning", "status", "rarity", "stamp", "meter"}
 ENVS = {"alarm", "dark", "golden", "glitch", "flash", "freeze", "red"}
 PHYSICAL = {"chase", "grab", "shove", "pull", "reach", "hide", "bang", "collapse", "run_to", "run_away", "run",
             "jump", "fall", "hug", "give", "pick_up", "startle", "walk_to"}
-STRONG_PHYSICAL = {"chase", "grab", "shove", "pull", "bang", "run_to", "run_away", "run", "jump", "reach", "collapse"}
+STRONG_PHYSICAL = {"chase", "grab", "shove", "pull", "bang", "run_to", "run_away", "run", "jump", "reach", "collapse",
+                   "grow", "shrink", "bighead", "float", "teleport"}
 EMOTIONS = {"afraid", "scared", "angry", "cry", "sad", "shocked", "surprised", "happy", "laugh", "smug",
             "determined", "confused", "think", "smile", "cheer", "collapse"}
 TIME_WORDS = re.compile(r"\b(seconds?|minutes?|midnight|tonight|morning|left|four o'clock|by dinner|"

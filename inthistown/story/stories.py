@@ -491,3 +491,33 @@ story(
 
 ACTION_WORDS = {"run", "ran", "chase", "chased", "grab", "grabbed", "shove", "shoved", "sprinted", "dove",
                 "kicked", "jumped", "reached", "escape", "hid", "pulled", "followed", "fled", "caught"}
+
+
+# --------------------------------------------------------------------- V3 library
+# V3 stories (absurd visible rules) and stories added later by /town (data/stories/*.json, same format
+# as the dicts above: id, theme, categories, title, logline, goal, rule, cast, hooks, beats, pitch).
+from . import stories_v3  # noqa: E402,F401  (registers its stories in STORIES)
+
+
+def _load_json_library():
+    import json
+    from pathlib import Path
+    d = Path(__file__).resolve().parents[2] / "data" / "stories"
+    if not d.exists():
+        return
+    known = {s["id"] for s in STORIES}
+    for fp in sorted(d.glob("*.json")):
+        try:
+            st = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception as e:      # a broken file must not stop the generator
+            import logging
+            logging.getLogger("stories").warning("cannot read %s: %s", fp.name, e)
+            continue
+        if st.get("id") and st["id"] not in known:
+            st.setdefault("alts", {})
+            st["source_file"] = fp.name
+            STORIES.append(st)
+            known.add(st["id"])
+
+
+_load_json_library()

@@ -206,6 +206,29 @@ def draw_widget(canvas: Image.Image, ov: dict, t: float, dy: float = 0.0):
         d.text((x0 + 35, y0 + 24), label + ":", font=f1, fill=(230, 230, 230, 255))
         d.text((x0 + 35 + f1.getlength(label + ": "), y0 + 15), val, font=f2, fill=_hex(ov.get("color", "#4cff6a")),
                stroke_width=4, stroke_fill=(0, 0, 0, 255))
+    elif typ == "meter":
+        # V3: a game-style bar (health / money / size / luck ...) that animates from 'from' to 'to'
+        label = str(ov.get("label", "HP"))
+        vmax = float(ov.get("max", 100))
+        a_, b_ = float(ov.get("from", vmax)), float(ov.get("to", vmax))
+        v = a_ + (b_ - a_) * ease_out(min(1.0, max(0.0, (age - 0.15) / 0.9)))
+        frac = max(0.0, min(1.0, v / vmax if vmax else 0))
+        col = _hex(ov.get("color", "#4cff6a"))
+        if frac < 0.25 and b_ < a_:
+            col = _hex("#ff3b3b")
+        bw, bh = 640, 64
+        x0, y0 = (W - bw) / 2, H * 0.115
+        f1 = font(44)
+        d.text((x0, y0 - 56), label, font=f1, fill=(255, 255, 255, 255), stroke_width=5, stroke_fill=(0, 0, 0, 255))
+        unit = str(ov.get("unit", ""))
+        txt = (ov.get("prefix", "") + f"{int(round(v)):,}" + unit)
+        tw = f1.getlength(txt)
+        d.text((x0 + bw - tw, y0 - 56), txt, font=f1, fill=col, stroke_width=5, stroke_fill=(0, 0, 0, 255))
+        _rounded(d, (x0, y0, x0 + bw, y0 + bh), 20, (10, 10, 15, 210), (255, 255, 255, 255), 5)
+        if frac > 0.005:
+            pulse = 1.0 if b_ >= a_ else (0.85 + 0.15 * math.sin(age * 12))
+            _rounded(d, (x0 + 9, y0 + 9, x0 + 9 + (bw - 18) * frac, y0 + bh - 9), 13,
+                     tuple(int(c * pulse) for c in col[:3]) + (255,))
     elif typ == "rarity":
         tier = ov.get("tier", "COMMON")
         col = _hex(ov.get("color", "#c8c8c8"))
@@ -341,7 +364,8 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
     sc = cfg["subtitles"]
     chunk_imgs = [render_chunk(c, cfg, v["width"]) for c in chunks]
     overlays = plan["overlays"]
-    widgets = [o for o in overlays if o["type"] in ("money", "countdown", "warning", "status", "rarity", "stamp")]
+    widgets = [o for o in overlays if o["type"] in ("money", "countdown", "warning", "status", "rarity", "stamp",
+                                                    "meter")]
     screen = [o for o in overlays if o["type"] == "screen_fx"]
     trans = [o for o in overlays if o["type"] == "transition"]
     punches = plan.get("punches") or [{"t": e["t"], "kind": "shake", "amount": 1.0}
@@ -393,7 +417,7 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
                 arr = np.roll(arr, (int(rng.uniform(-amp, amp)), int(rng.uniform(-amp, amp))), (0, 1))
             canvas = Image.fromarray(arr).convert("RGBA")
             active = [ov for ov in widgets if ov["t0"] <= t < ov["t1"]]
-            top_bar = any(ov["type"] in ("countdown", "status") for ov in active)
+            top_bar = any(ov["type"] in ("countdown", "status", "meter") for ov in active)
             for ov in active:
                 lower = top_bar and ov["type"] in ("stamp", "warning", "rarity")
                 draw_widget(canvas, ov, t, WIDGET_STACK_DY * canvas.size[1] if lower else 0.0)

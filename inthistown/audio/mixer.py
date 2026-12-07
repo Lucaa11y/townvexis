@@ -222,7 +222,8 @@ def finish_music(m, fade_out=1.4):
 # ------------------------------------------------------------------ sfx
 SFX_GAIN = {"whoosh": -6, "whoosh_short": -8, "tick": -6, "beep": -8, "pop": -6, "alarm": -9, "heartbeat": -2,
             "riser": -7, "bass_hit": 0, "boom": -2, "impact": -3, "grab": -5, "door_slam": -3, "door_creak": -6,
-            "gasp_hit": -4, "sting": -6, "cash": -6, "ding": -7, "glitch": -6}
+            "gasp_hit": -4, "sting": -6, "cash": -6, "ding": -7, "glitch": -6,
+            "grow": -6, "shrink": -6, "teleport": -7, "magic": -8}
 
 
 def place_sfx(n, events, sdir, speech, base_db):

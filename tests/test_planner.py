@@ -94,7 +94,8 @@ def test_all_authored_stories_plan_clean():
         dyn = res["dynamics"]
         assert dyn["max_gap_small_s"] <= 1.5 and dyn["max_gap_notable_s"] <= 3.0, (st["id"], dyn)
         names = [e["name"] for e in res["sfx"]]
-        assert any(n.startswith("step_run") for n in names), st["id"]
+        # physical action: running steps, or (V3) a body morph / teleport / impact synced from the animation
+        assert any(n.startswith("step_run") or n in ("grow", "shrink", "teleport", "impact", "magic") for n in names), st["id"]
         assert any(n.startswith("amb_") for n in names), st["id"]
         assert "riser" in names, st["id"]
 

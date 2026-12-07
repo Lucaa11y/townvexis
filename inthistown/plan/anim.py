@@ -20,7 +20,11 @@ import numpy as np
 
 from ..world.faces import EYES, MOUTHS
 
-NCH = 19
+NCH = 22
+# 19 body scale (x look scale), 20 head scale, 21 hover height: persistent body morphs (V3:
+# shrink / grow / bighead / float), animated with a small overshoot so a change reads as a 'pop'
+MORPH_CH = {"body": 19, "head": 20, "hover": 21}
+MORPH_DEFAULT = {19: 1.0, 20: 1.0, 21: 0.0}
 J = dict(lean=4, twist=5, hpitch=6, hyaw=7, hroll=8, alf=9, alo=10, arf=11, aro=12, llf=13, lrf=14)
 
 # expression presets: (eyes, mouth)
@@ -56,7 +60,9 @@ GESTURES = {"talk", "argue", "point", "wave", "pick_up", "give", "hold", "startl
             "determined", "sad", "smug", "grab", "shove", "stagger", "reach", "hide", "bang", "collapse",
             "freeze", "smile", "sleepy"}
 KNOWN_ACTIONS = GESTURES | LOCOMOTION | {"sit", "stand_up", "wake_up", "look_at", "jump", "fall", "lie", "idle",
-                                         "chase", "pull"}
+                                         "chase", "pull",
+                                         # V3 body morphs and magic movement
+                                         "grow", "shrink", "bighead", "float", "land", "normal", "teleport"}
 WALK_SPEED, RUN_SPEED = 9.0, 17.0
 
 
@@ -217,6 +223,7 @@ class CharTrack:
     looks: list = field(default_factory=list)        # (t0, t1, target)
     held: list = field(default_factory=list)         # (t0, t1, item)
     speech: list = field(default_factory=list)       # (t0, t1, phonemes)
+    morph: list = field(default_factory=list)        # (t0, channel, target value, duration)
 
 
 # ------------------------------------------------------------------ lip sync
@@ -267,6 +274,30 @@ def ang_diff(a, b):
     return (a - b + 180) % 360 - 180
 
 
+def head_z(row, scale):
+    """Height of the eyes for one frame row [x, y, z, ..., body, head, hover], so the camera and the
+    effects follow a grown / shrunk / big-headed / floating character."""
+    body = float(row[19]) if len(row) > 19 and row[19] > 0 else 1.0
+    head = float(row[20]) if len(row) > 20 and row[20] > 0 else 1.0
+    return float(row[2]) + (4.75 + 0.9 * (head - 1)) * scale * body
+
+
+def ease_back(x, over=1.6):
+    """0..1 with a small overshoot (a squash-and-stretch 'pop')."""
+    x = min(1.0, max(0.0, x)) - 1
+    return 1 + x * x * ((over + 1) * x + over)
+
+
+def morph_value(tr, ch, t):
+    v = MORPH_DEFAULT[ch]
+    for (t0, c, target, dur) in sorted(tr.morph, key=lambda m: m[0]):
+        if c != ch or t0 > t:
+            continue
+        k = (t - t0) / max(0.05, dur)
+        v = v + (target - v) * (ease_back(k) if ch != 21 else smoothstep(k))
+    return v
+
+
 def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None, seed: int = 0) -> np.ndarray:
     """Return array [C, F, NCH]."""
     out = np.zeros((len(tracks), n_frames, NCH), dtype=np.float32)
@@ -280,6 +311,8 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
         for f in range(n_frames):
             t = f / fps
             fr = out[ci, f]
+            for ch_ in MORPH_DEFAULT:
+                fr[ch_] = morph_value(tr, ch_, t) if tr.morph else MORPH_DEFAULT[ch_]
             # ---- presence
             pres = next((p for p in tr.presence if p[0] <= t < p[1]), None)
             if pres is None:
@@ -428,11 +461,14 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
                     back = 1.2 * smoothstep(lt / 0.2) * wgt
                     fr[0] -= math.sin(yawr) * back
                     fr[1] += math.cos(yawr) * back
+            # ---- hovering (float): lifted with a gentle bob
+            if fr[21] > 0.01:
+                fr[2] += fr[21] + 0.18 * math.sin(t * 3.1 + phase) * min(1.0, fr[21])
             # ---- head look-at (relative to body)
             if look_pos is not None and stance_kind != "lie":
                 hx, hy = look_pos[0] - fr[0], look_pos[1] - fr[1]
                 want = ang_diff(yaw_to(hx, hy), fr[3])
-                hz = (look_pos[2] if len(look_pos) > 2 else 4.6) - (4.6 * tr.scale + fr[2])
+                hz = (look_pos[2] if len(look_pos) > 2 else 4.6) - (4.6 * tr.scale * fr[19] + fr[2])
                 pitch = -math.degrees(math.atan2(hz, max(0.5, math.hypot(hx, hy))))
                 lw = envelope(t, look[0], look[1], 0.25, 0.25)
                 j["hyaw"] += max(-70, min(70, want)) * lw

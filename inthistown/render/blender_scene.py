@@ -856,7 +856,9 @@ class FX:
             f = anim["frame"]
             root = anim["chars"][ci][f]
             sc = anim["scales"][ci]
-            anchor = Vector((root[0], root[1], root[2] + 6.3 * sc))
+            bs = float(root[19]) if len(root) > 19 and root[19] > 0 else 1.0
+            hs = float(root[20]) if len(root) > 20 and root[20] > 0 else 1.0
+            anchor = Vector((root[0], root[1], root[2] + (6.3 + 1.5 * (hs - 1)) * sc * bs))
         if self.kind == "label":
             m = self.main
             m.location = anchor + Vector(s.get("offset", (0, 0, 0)))
@@ -1079,6 +1081,12 @@ def apply_frame(ctx, anim, f, t, spec):
     for ci, rig in enumerate(ctx["rigs"]):
         a = chars[ci][f]
         rig.root.location = (a[0], a[1], a[2])
+        # V3 body morphs (older anim files have 19 channels: no morph)
+        bs = float(a[19]) if len(a) > 19 and a[19] > 0 else 1.0
+        hs = float(a[20]) if len(a) > 20 and a[20] > 0 else 1.0
+        base = spec["characters"][ci]["look"].get("scale", 1.0)
+        rig.root.scale = (base * bs, base * bs, base * bs)
+        rig.neck.scale = (hs, hs, hs)
         rig.root.rotation_euler = (math.radians(a[18]), 0, math.radians(a[3]))
         # a[4] torso lean, a[5] torso twist, a[6..8] head pitch/yaw/roll, a[9..10] armL fwd/out,
         # a[11..12] armR fwd/out, a[13] legL, a[14] legR, a[15] eyes, a[16] mouth, a[17] held id

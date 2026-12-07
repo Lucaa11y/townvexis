@@ -275,6 +275,37 @@ def sfx_gasp_hit():
     return _norm(np.tanh(x * 1.3), 0.85)
 
 
+def sfx_grow():
+    """rising cartoon 'bwoing' (body or head grows)"""
+    t = _t(0.55)
+    f = 180 * 2 ** (t / 0.55 * 2.2)
+    vib = 1 + 0.06 * np.sin(2 * np.pi * 18 * t)
+    x = np.sin(2 * np.pi * np.cumsum(f * vib) / SR) + 0.35 * np.sin(4 * np.pi * np.cumsum(f * vib) / SR)
+    return _norm(x * _env(len(t), 0.01, 0.35))
+
+
+def sfx_shrink():
+    """falling squeaky slide (character shrinks)"""
+    t = _t(0.5)
+    f = 1400 * 2 ** (-t / 0.5 * 2.5)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR)
+    x = np.sign(x) * np.abs(x) ** 0.6 * 0.5 + x * 0.5
+    return _norm(_lp_fast(x, 5000) * _env(len(t), 0.005, 0.3))
+
+
+def sfx_teleport():
+    """phaser sweep up + sparkle tail (vanish / appear)"""
+    t = _t(0.6)
+    f = 300 * 2 ** (t / 0.6 * 3)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(2 * np.pi * 7 * t) ** 2
+    rng = np.random.default_rng(9)
+    for k in range(6):
+        st = 0.25 + k * 0.05
+        e = np.where(t > st, np.exp(-(t - st) * 18), 0)
+        x += 0.4 * np.sin(2 * np.pi * (2400 + 300 * k) * t + rng.uniform(0, 6)) * e
+    return _norm(x * _env(len(t), 0.01, 0.4))
+
+
 # ---- ambience beds (seamless loops, mixed very low under the music)
 def _loop(x, xf=0.3):
     n = int(xf * SR)
@@ -326,12 +357,12 @@ SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "
        "sad": sfx_sad, "freeze": sfx_freeze, "tick": sfx_tick, "rewind": sfx_rewind, "party": sfx_party,
        "door_slam": sfx_door_slam, "door_creak": sfx_door_creak, "impact": sfx_impact, "grab": sfx_grab,
        "bass_hit": sfx_bass_hit, "riser": sfx_riser, "beep": sfx_beep, "whoosh_short": sfx_whoosh_short,
-       "gasp_hit": sfx_gasp_hit,
+       "gasp_hit": sfx_gasp_hit, "grow": sfx_grow, "shrink": sfx_shrink, "teleport": sfx_teleport,
        **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
        **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
        "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd}
 
-SFX_VERSION = "2"
+SFX_VERSION = "3"
 
 
 def ensure_assets(root: Path):

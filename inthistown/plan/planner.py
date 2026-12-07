@@ -274,7 +274,7 @@ class Planner:
                         op = state[tgt]["pos"]
                         dx, dy = st["pos"][0] - op[0], st["pos"][1] - op[1]
                         dd = math.hypot(dx, dy) or 1
-                        near = 3.6 if kind == "reach" else 2.5
+                        near = (3.6 if kind == "reach" else 2.5) * self._size_pair(tracks, cid, tgt, cur)
                         if dd > near + 0.7 and st["stance"] == "stand":
                             goal = (op[0] + dx / dd * near, op[1] + dy / dd * near)
                             others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 != cid]
@@ -290,11 +290,16 @@ class Planner:
                         op = state[tgt]["pos"]
                         dx, dy = st["pos"][0] - op[0], st["pos"][1] - op[1]
                         dd = math.hypot(dx, dy) or 1
-                        goal = (op[0] + dx / dd * 3.0, op[1] + dy / dd * 3.0)
+                        cn = 3.0 * self._size_pair(tracks, cid, tgt, cur)
+                        goal = (op[0] + dx / dd * cn, op[1] + dy / dd * cn)
                         others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 not in (cid, tgt)]
                         path = nav.path(tuple(st["pos"]), goal, others) or [tuple(st["pos"]), goal]
                         start = cur + 0.2
                         dur = max(0.5, min(avail - 0.2, A.path_length(path) / A.RUN_SPEED * 1.05))
+                        # never overtake the runner: arrive after the fleeing character has stopped
+                        flee = [sg for sg in tracks[tgt].segs if sg.kind in A.LOCOMOTION and sg.t1 > start and sg.path]
+                        if flee:
+                            dur = max(dur, min(avail + 0.6, max(sg.t1 for sg in flee) - start + 0.2))
                         if st["stance"] in ("sit", "lie"):
                             tr.stance.append((cur, "stand", None))
                             st["stance"] = "stand"
@@ -324,7 +329,7 @@ class Planner:
                                 op = state[other]["pos"]
                                 dx, dy = st["pos"][0] - op[0], st["pos"][1] - op[1]
                                 dd = math.hypot(dx, dy) or 1
-                                near = 2.6 if kind == "hug" else 3.4
+                                near = (2.6 if kind == "hug" else 3.4) * self._size_pair(tracks, cid, other, cur)
                                 if dd > near + 0.5:
                                     goal = (op[0] + dx / dd * near, op[1] + dy / dd * near)
                                 tgt = other
@@ -483,6 +488,58 @@ class Planner:
                         if tgt and tgt in state:
                             tracks[tgt].segs.append(A.Seg(cur + 0.1, end, "hug"))
                             tracks[tgt].looks.append((cur, end, cid))
+                    elif kind in ("grow", "shrink", "bighead", "float", "land", "normal"):
+                        # V3 body morphs: persistent until changed, with a pop and a matching sound
+                        try:
+                            val = float(a["arg"]) if a["arg"] else None
+                        except ValueError:
+                            val = None
+                        t_m = cur + 0.1
+                        if kind == "grow":
+                            tr.morph.append((t_m, 19, val or 1.7, 0.45))
+                        elif kind == "shrink":
+                            tr.morph.append((t_m, 19, val or 0.45, 0.45))
+                        elif kind == "bighead":
+                            tr.morph.append((t_m, 20, val or 1.9, 0.4))
+                        elif kind == "float":
+                            tr.morph.append((t_m, 21, val or 3.0, 0.9))
+                        elif kind == "land":
+                            tr.morph.append((t_m, 21, 0.0, 0.5))
+                        else:
+                            for ch_, dv in A.MORPH_DEFAULT.items():
+                                tr.morph.append((t_m, ch_, dv, 0.4))
+                        tr.segs.append(A.Seg(cur, min(end, cur + 0.8), "startle" if kind != "float" else "cheer"))
+                        tr.expr.append((cur, end, emo.get(cid) or {"grow": "surprised", "shrink": "shocked",
+                                                                   "bighead": "shocked", "float": "happy",
+                                                                   "land": "neutral", "normal": "happy"}[kind]))
+                        sfx.append({"t": t_m, "name": {"grow": "grow", "shrink": "shrink", "bighead": "grow",
+                                                         "float": "magic", "land": "pop", "normal": "pop"}[kind],
+                                    "auto": True, "event": True})
+                        fx.append({"type": "particles", "style": "sparkle", "who": cid, "who_index": self.cidx[cid],
+                                   "t0": t_m, "t1": t_m + 0.7, "scene": scene_id, "count": 18,
+                                   "color": "#ffe14d" if kind in ("grow", "bighead", "float") else "#7fd6ff"})
+                    elif kind == "teleport":
+                        # vanish with a puff, appear at the mark (or 6 studs ahead) with a puff
+                        away = a["arg"] == "away"           # vanish from this scene (lands somewhere else)
+                        m = self._mark(loc, a["arg"]) if a["arg"] and not away else None
+                        if m is None:
+                            yawr = math.radians(st.get("yaw", 0))
+                            m = (st["pos"][0] - math.sin(yawr) * 6, st["pos"][1] + math.cos(yawr) * 6, st.get("yaw", 0))
+                        others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 != cid]
+                        dest = list(nav.nearest_free(m[0], m[1], others))
+                        t_out = cur + 0.15
+                        for pr in tr.presence:
+                            if pr[1] is None:
+                                pr[1] = t_out
+                        if not away:
+                            tr.presence.append([t_out + 0.06, None, (dest[0], dest[1], m[2] if len(m) > 2 else 0)])
+                        puffs = [(st["pos"][0], st["pos"][1], t_out)] + ([] if away else [(dest[0], dest[1], t_out + 0.06)])
+                        for (px, py, tt) in puffs:
+                            fx.append({"type": "particles", "style": "sparkle", "pos": [px, py, 3.0], "t0": tt,
+                                       "t1": tt + 0.6, "scene": scene_id, "count": 22, "color": "#b388ff"})
+                        sfx.append({"t": t_out, "name": "teleport", "auto": True, "event": True})
+                        st["pos"] = dest
+                        tr.expr.append((t_out, end, emo.get(cid) or "surprised"))
                     else:
                         gk = kind if kind != "run" else "afraid"
                         tr.segs.append(A.Seg(cur, end, gk))
@@ -638,7 +695,7 @@ class Planner:
         def head_dyn(cid, f):
             i = self.cidx[cid]
             a = arr[i, min(f, self.F - 1)]
-            return (float(a[0]), float(a[1]), float(a[2]) + 4.7 * tracks[cid].scale)
+            return (float(a[0]), float(a[1]), A.head_z(a, tracks[cid].scale) - 0.05 * tracks[cid].scale)
         arr = A.evaluate(self.tracks, self.fps, self.F, head_dyn, self.seed)
         self.arr = arr
         # ---- camera
@@ -760,7 +817,7 @@ class Planner:
     def _events(self, shots, overlays, fx, punches):
         fps = self.fps
         notable = [s["f0"] / fps for s in shots]
-        notable += [o["t0"] for o in overlays if o["type"] in ("transition", "money", "countdown", "warning",
+        notable += [o["t0"] for o in overlays if o["type"] in ("transition", "money", "countdown", "warning", "meter",
                                                                   "status", "rarity", "stamp", "screen_fx")]
         notable += [e["t0"] for e in fx]
         notable += [p["t"] for p in punches if p["kind"] == "shake"]
@@ -816,6 +873,13 @@ class Planner:
             if h[1] > t and h[0] <= t:
                 h[1] = t
         st["held"] = None
+
+    @staticmethod
+    def _size_pair(tracks, a, b, t):
+        """Mean body scale of two characters at time t (morphs): giants keep more distance."""
+        sa = A.morph_value(tracks[a], 19, t) if a in tracks else 1.0
+        sb = A.morph_value(tracks[b], 19, t) if b in tracks else 1.0
+        return max(0.6, (sa + sb) / 2)
 
     def _exit(self, tr, st, t, held_items):
         for p in tr.presence:
@@ -881,7 +945,7 @@ class Planner:
                         if 0 < len(valid) < n:
                             idx = np.searchsorted(valid, np.arange(n)).clip(0, len(valid) - 1)
                             seg = seg[valid[idx]]
-                        track = np.stack([seg[:, 0], seg[:, 1], seg[:, 2] + 4.75 * sc], 1)
+                        track = np.stack([seg[:, 0], seg[:, 1], np.array([A.head_z(r, sc) for r in seg])], 1)
                         moved = float(np.linalg.norm(track[-1, :2] - track[0, :2]))
                         if moved > 3.0 and kind not in ("wide", "reveal"):
                             kind = "track"
@@ -897,14 +961,15 @@ class Planner:
                         # would push the camera so far back that everybody becomes tiny
                         if c != subj and math.hypot(m[0] - mid[0], m[1] - mid[1]) > 14.0:
                             continue
-                        heads.append((float(m[0]), float(m[1]), float(m[2]) + 4.75 * self.cast[i]["look"]["scale"]))
+                        heads.append((float(m[0]), float(m[1]), A.head_z(m, self.cast[i]["look"]["scale"])))
                     char_boxes = []
                     for c in on_stage:
                         if c == subj:
                             continue
                         i = self.cidx[c]
                         m = arr[i, a0]
-                        char_boxes.append((m[0] - 1.0, m[1] - 1.0, m[2], m[0] + 1.0, m[1] + 1.0, m[2] + 5.3))
+                        char_boxes.append((m[0] - 1.0 * m[19], m[1] - 1.0 * m[19], m[2], m[0] + 1.0 * m[19], m[1] + 1.0 * m[19],
+                                           A.head_z(m, self.cast[i]["look"]["scale"]) + 0.6))
                     solver = self.cams[loc]
                     t_a, t_b = a0 / fps, a1 / fps
                     has_label = any(e["type"] in ("label", "hologram") and e.get("who") == subj and e["t0"] < t_b
@@ -948,7 +1013,8 @@ class Planner:
                                 if m[2] < -100:
                                     continue
                                 sc2 = self.cast[oi]["look"]["scale"]
-                                boxes.append((m[0] - 1.1, m[1] - 1.1, m[2], m[0] + 1.1, m[1] + 1.1, m[2] + 5.4 * sc2))
+                                boxes.append((m[0] - 1.1 * m[19], m[1] - 1.1 * m[19], m[2], m[0] + 1.1 * m[19], m[1] + 1.1 * m[19],
+                                               A.head_z(m, sc2) + 0.65))
                                 dc = math.hypot(cpos[i][0] - m[0], cpos[i][1] - m[1])
                                 if dc < 2.0:
                                     inside = True
@@ -1077,7 +1143,7 @@ class Planner:
                 for b2 in range(a + 1, len(on)):
                     i, j = on[a], on[b2]
                     d = math.hypot(arr[i, f, 0] - arr[j, f, 0], arr[i, f, 1] - arr[j, f, 1])
-                    if d < 1.7 and f not in hug_frames:
+                    if d < 0.85 * (arr[i, f, 19] + arr[j, f, 19]) and f not in hug_frames:
                         coll += 1
         self.collision_frames = coll * 3
         if coll:
@@ -1091,7 +1157,7 @@ class Planner:
                     air.update(range(int(sg.t0 * self.fps), int(sg.t1 * self.fps) + 2))
             for f in range(0, F, 2):
                 z, pitch, leg = arr[ci, f, 2], arr[ci, f, 18], arr[ci, f, 13]
-                if z > -100 and f not in air and abs(pitch) < 1 and leg < 45 and z > 0.45:
+                if z > -100 and f not in air and abs(pitch) < 1 and leg < 45 and z > 0.45 and arr[ci, f, 21] < 0.01:
                     floating += 1
         self.floating_frames = floating * 2
         if floating:
