@@ -334,6 +334,7 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
                          and s.t0 >= pres[0] - 1e-6), None)
             moving = False
             gait = None
+            gait_v = 0.0
             if loco:
                 L = path_length(loco.path)
                 dur = max(0.05, loco.t1 - loco.t0)
@@ -352,6 +353,11 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
                     base_yaw = hd
                     moving = True
                     gait = "run" if loco.kind in ("run_to", "run_away", "run") else "walk"
+                    # steps follow the real speed (a stretched run is a jog/walk, no sliding feet)
+                    v_real = L / dur
+                    if gait == "run" and v_real < 0.6 * RUN_SPEED:
+                        gait = "walk"
+                    gait_v = v_real
             else:
                 done = [s for s in tr.segs if s.kind in LOCOMOTION and s.t1 <= t and s.path and s.t1 > pres[0]]
                 if done:
@@ -390,7 +396,7 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
             j = {k: 0.0 for k in J}
             # ---- base pose
             if moving:
-                spd = RUN_SPEED if gait == "run" else WALK_SPEED
+                spd = min(gait_v, RUN_SPEED * 1.3) if gait_v else (RUN_SPEED if gait == "run" else WALK_SPEED)
                 cyc = t * spd / (7.0 if gait == "run" else 5.0) * 2 * math.pi
                 amp_l = 52 if gait == "run" else 32
                 amp_a = 48 if gait == "run" else 26

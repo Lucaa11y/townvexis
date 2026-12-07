@@ -93,6 +93,21 @@ def beat_timing(beats, words, audio_dur, max_seconds):
     return out
 
 
+def _along(path, f):
+    """Point at fraction f (0..1) of the length of a polyline."""
+    pts = [tuple(q[:2]) for q in path]
+    total = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+    if total <= 0 or f <= 0:
+        return pts[0]
+    want, acc = min(1.0, f) * total, 0.0
+    for a, b in zip(pts, pts[1:]):
+        seg = math.hypot(b[0] - a[0], b[1] - a[1])
+        if acc + seg >= want:
+            k = (want - acc) / (seg or 1)
+            return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+        acc += seg
+    return pts[-1]
+
 class Planner:
     def __init__(self, story, words, audio_dur, cfg, face_dir, seed=0, cam_overrides=None):
         self.cam_overrides = cam_overrides or {}
@@ -295,11 +310,63 @@ class Planner:
                         others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 not in (cid, tgt)]
                         path = nav.path(tuple(st["pos"]), goal, others) or [tuple(st["pos"]), goal]
                         start = cur + 0.2
-                        dur = max(0.5, min(avail - 0.2, A.path_length(path) / A.RUN_SPEED * 1.05))
-                        # never overtake the runner: arrive after the fleeing character has stopped
+                        # follow the runner's route (around the obstacles), not a shortcut to its end
+                        route = [sg for sg in tracks[tgt].segs if sg.kind in A.LOCOMOTION and sg.t1 > start
+                                 and sg.path and len(sg.path) > 2]
+                        direct = path
                         flee = [sg for sg in tracks[tgt].segs if sg.kind in A.LOCOMOTION and sg.t1 > start and sg.path]
-                        if flee:
-                            dur = max(dur, min(avail + 0.6, max(sg.t1 for sg in flee) - start + 0.2))
+                        flee_end = max((sg.t1 for sg in flee), default=None)
+
+                        def _dur(pth, s0):
+                            d_ = max(0.5, min(avail - 0.2, A.path_length(pth) / A.RUN_SPEED * 1.05))
+                            if flee_end is not None:      # never overtake: arrive after the runner has stopped
+                                d_ = max(d_, min(avail + 0.6, flee_end - s0 + 0.2))
+                            # ...but never run into the next beat (a scene cut there would teleport the chaser)
+                            return max(0.4, min(d_, t1 - 0.05 - s0))
+
+                        def _gap(pth, d_, s0):
+                            # smallest distance to the runner while both move (sampled)
+                            sg = route[-1]
+                            best_ = 99.0
+                            for i_ in range(41):
+                                t_ = s0 + d_ * i_ / 40
+                                a_ = _along(pth, (t_ - s0) / d_)
+                                b_ = _along(sg.path, min(1.0, max(0.0, (t_ - sg.t0) / max(1e-3, sg.t1 - sg.t0))))
+                                best_ = min(best_, math.hypot(a_[0] - b_[0], a_[1] - b_[1]))
+                            return best_
+
+                        dur = _dur(path, start)
+                        if route:
+                            # follow the runner's route (around the obstacles), joining it at the first waypoint the
+                            # runner has already left behind: never cross or overtake the runner
+                            rp = [tuple(q) for q in route[-1].path]
+                            found = False
+                            for delay in (0.0, 0.3, 0.6, 0.9):     # a short reaction: let the runner pass
+                                s0 = start + delay
+                                for kj in range(0, len(rp) - 1):
+                                    join = nav.path(tuple(st["pos"]), rp[kj], others)
+                                    if not join:
+                                        continue
+                                    cand = list(join) + [q for q in rp[kj + 1:-1]] + [goal]
+                                    cd = _dur(cand, s0)
+                                    if (A.path_length(cand) / cd <= A.RUN_SPEED * 1.4 and s0 + cd >= flee_end + 0.1
+                                            and _gap(cand, cd, s0) >= 2.2):
+                                        path, dur, start, found = cand, cd, s0, True
+                                        break
+                                if found:
+                                    break
+                            if not found:
+                                # cutting across: also wait until the runner has passed
+                                # watch for a moment, then sprint to cut him off (a real run, not a stroll)
+                                d0 = _dur(direct, start)
+                                sprint = max(0.0, d0 - A.path_length(direct) / (0.72 * A.RUN_SPEED))
+                                for delay in sorted({round(sprint, 2), 0.0, 0.3, 0.6, 0.9}, reverse=True):
+                                    if delay > sprint + 1e-6:
+                                        continue
+                                    cd = _dur(direct, start + delay)
+                                    if _gap(direct, cd, start + delay) >= 2.2:
+                                        path, dur, start = direct, cd, start + delay
+                                        break
                         if st["stance"] in ("sit", "lie"):
                             tr.stance.append((cur, "stand", None))
                             st["stance"] = "stand"
@@ -353,6 +420,7 @@ class Planner:
                                 return (free, clear >= 3.0, math.sqrt(L2) >= 6.0, math.hypot(v[0] - tx, v[1] - ty))
                             far = max(cands, key=flee_score)
                             goal = (far[0], far[1])
+                            flee_cands = cands
                         elif a["arg"]:
                             m = self._mark(loc, a["arg"])
                             goal = (m[0], m[1])
@@ -369,9 +437,61 @@ class Planner:
                             if path is None:
                                 path = [tuple(st["pos"]), tuple(nav.nearest_free(goal[0], goal[1], others))]
                                 self.issues.append(f"beat {bi}: no path for {cid}, direct move")
+                            if kind == "run_away":
+                                # a flight that ends after two steps leaves the sentence ("I chased him
+                                # around the gold") without action: keep running through further marks
+                                # (around the obstacles) until the time of this action is filled
+                                want = min(avail * (0.75 if remaining > 1 else 0.9), avail - 0.6) * speed
+                                visited = [tuple(path[0])]
+
+                                def _ahead(pth, v):
+                                    # keep running forward or around a corner, never back through the chaser
+                                    (ax, ay), (bx, by) = pth[-2] if len(pth) > 1 else (px, py), pth[-1]
+                                    dx1, dy1, dx2, dy2 = bx - ax, by - ay, v[0] - bx, v[1] - by
+                                    n1, n2 = math.hypot(dx1, dy1) or 1, math.hypot(dx2, dy2) or 1
+                                    return (dx1 * dx2 + dy1 * dy2) / (n1 * n2) > -0.35
+                                for _leg in range(4):
+                                    if A.path_length(path) >= want:
+                                        break
+                                    end = path[-1]
+                                    visited.append(tuple(end))
+                                    ring = []
+                                    for ang in range(0, 360, 30):
+                                        for rad in (7.0, 10.0):
+                                            q = (end[0] + rad * math.cos(math.radians(ang)),
+                                                 end[1] + rad * math.sin(math.radians(ang)))
+                                            if nav.is_free(q[0], q[1], others):
+                                                ring.append(q)
+                                    nxt = [v for v in list(flee_cands) + ring
+                                           if math.hypot(v[0] - end[0], v[1] - end[1]) >= 5.0
+                                           and all(math.hypot(v[0] - q[0], v[1] - q[1]) >= 4.0 for q in visited)
+                                           and math.hypot(v[0] - tx, v[1] - ty) >= 3.0
+                                           and _ahead(path, v)]
+                                    if not nxt:
+                                        break
+                                    v = max(nxt, key=lambda v: math.hypot(v[0] - end[0], v[1] - end[1]))
+                                    leg = nav.path(tuple(end), (v[0], v[1]), others)
+                                    if not leg:
+                                        break
+                                    path = list(path) + list(leg[1:])
+                                if A.path_length(path) > want:
+                                    # cut the last leg where the time runs out (no superhuman sprint)
+                                    acc, cut = 0.0, [path[0]]
+                                    for q0, q1 in zip(path, path[1:]):
+                                        seg = math.hypot(q1[0] - q0[0], q1[1] - q0[1])
+                                        if acc + seg >= want and len(cut) > 1:
+                                            f_ = (want - acc) / (seg or 1)
+                                            q = (q0[0] + (q1[0] - q0[0]) * f_, q0[1] + (q1[1] - q0[1]) * f_)
+                                            cut.append(tuple(nav.nearest_free(q[0], q[1], others)))
+                                            break
+                                        cut.append(q1)
+                                        acc += seg
+                                    path = cut
                             Lp = A.path_length(path)
                             dur = max(0.45, Lp / speed)
                             share = avail * (0.75 if remaining > 1 or kind in ("hug", "give", "sit") else 1.0)
+                            if kind == "run_away" and share > 1.5:
+                                share = min(share, avail - 0.6)     # leave the chaser time to arrive after
                             if dur > share:
                                 # too far for the time available: run instead of walk
                                 speed = A.RUN_SPEED
@@ -383,6 +503,13 @@ class Planner:
                                 tr.stance.append((cur, "stand", None))
                                 st["stance"] = "stand"
                                 cur += 0.35
+                            # two characters walking at the same moment must not walk through each other:
+                            # wait until the other one has passed (short delays only)
+                            for _w in range(4):
+                                hit = self._crossing(tracks, cid, path, cur, dur)
+                                if hit is None or hit - cur > 1.0 or hit + dur > t1 + 0.3:
+                                    break
+                                cur = hit + 0.05
                             tr.segs.append(A.Seg(cur, cur + dur, kind_l, path=path, speed=speed))
                             tr.expr.append((cur, cur + dur, expr or ("afraid" if kind == "run_away" else "neutral")))
                             if kind == "run_away":
@@ -1068,7 +1195,10 @@ class Planner:
                                 # foreground intrusion: someone much nearer than the subject fills the frame
                                 # (allowed only as the shoulder of an over-the-shoulder shot)
                                 ds = math.hypot(cpos[i][0] - track[i][0], cpos[i][1] - track[i][1])
-                                if kind != "ots" and dc < 0.75 * ds and dc < 6.0:
+                                # tight framings (close/push/low/dutch): anyone nearer than the subject
+                                # and inside the lens fills half the picture -> not allowed
+                                near_lim = (ds - 0.4) if kind in ("close", "push", "low", "dutch") else 0.75 * ds
+                                if kind != "ots" and dc < near_lim and dc < 6.0:
                                     # angular test with the body's width (arms reach out ~1.4 studs)
                                     fx_, fy_ = ctgt[i][0] - cpos[i][0], ctgt[i][1] - cpos[i][1]
                                     ox, oy = m[0] - cpos[i][0], m[1] - cpos[i][1]
@@ -1136,6 +1266,26 @@ class Planner:
     ALT_KIND = {"close": "medium", "medium": "close", "wide": "medium", "push": "close", "ots": "close",
                 "low": "close", "track": "close", "reveal": "close", "high": "medium", "dutch": "medium"}
     ACTION_KINDS = ["close", "low", "medium", "ots"]
+
+    @staticmethod
+    def _crossing(tracks, cid, path, t0, dur, min_d=1.9):
+        """If walking `path` during [t0, t0+dur] comes closer than min_d to another character's
+        simultaneous movement, return the end time of that movement, else None."""
+        for oid, otr in tracks.items():
+            if oid == cid:
+                continue
+            for sg in otr.segs:
+                if sg.kind not in A.LOCOMOTION or not sg.path or sg.t1 <= t0 or sg.t0 >= t0 + dur:
+                    continue
+                for i in range(21):
+                    t = t0 + dur * i / 20
+                    if not (sg.t0 <= t <= sg.t1):
+                        continue
+                    a = _along(path, (t - t0) / dur)
+                    b = _along(sg.path, (t - sg.t0) / max(1e-3, sg.t1 - sg.t0))
+                    if math.hypot(a[0] - b[0], a[1] - b[1]) < min_d:
+                        return sg.t1
+        return None
 
     def _split_shots(self, b, bt, f0, f1, hint, focus, on_stage):
         """Cut a beat into shots no longer than SHOT_MAX[phase]; cuts land between words and the

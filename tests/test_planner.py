@@ -140,3 +140,37 @@ def test_v3_stories_no_empty_shot_and_highlight_rhythm():
         if empty or dyn["max_gap_highlight_s"] > 6.0 or dyn["first_second_events"] < 1:
             bad.append((st["id"], empty, dyn["max_gap_highlight_s"], dyn["first_second_events"]))
     assert not bad, bad
+
+
+def test_chase_fills_the_sentence():
+    """Regression (V3 test video): "He ran. I chased him around the gold." - the flight ended after
+    1.2 s at a wall and both stood still for the rest of the sentence. Runner and chaser must move
+    for most of the beat, at a plausible speed, without touching."""
+    from inthistown.story.stories import STORIES
+    from inthistown.story.generator import build_from_story
+    from inthistown.plan import anim as A
+    cfg = load_config()
+    st = next(s for s in STORIES if s["id"] == "sneeze_teleport")
+    d = build_from_story(st, 0, True, 7)
+    _normalize_cast(d)
+    words, dur = _fake_words(d)
+    P = Planner(d, words, dur, cfg, path("cache/faces"), seed=7)
+    res = P.plan()
+    assert not res["issues"], res["issues"]
+    bi = next(i for i, b in enumerate(d["beats"]) if "chased" in b["text"])
+    t0, t1 = res["timing"][bi]["t0"], res["timing"][bi]["t1"]
+    ids = [c["id"] for c in d["cast"]]
+    ch = res["anim"]["chars"]
+    fps = cfg["video"]["fps"]
+    f0, f1 = int(t0 * fps), int((t1 - 0.4) * fps)
+    speed = {}
+    for who in ("me", "robber"):
+        i = ids.index(who)
+        speed[who] = np.hypot(np.diff(ch[i, f0:f1, 0]), np.diff(ch[i, f0:f1, 1])) * fps
+        assert speed[who].max() <= A.RUN_SPEED * 1.6, (who, float(speed[who].max()))   # no teleport-sprint
+    # the chaser really runs (not a stroll), and no half second of the sentence is without movement
+    assert speed["me"].max() >= 0.6 * A.RUN_SPEED, float(speed["me"].max())
+    anyone = (speed["me"] > 2.0) | (speed["robber"] > 2.0)
+    win = int(0.5 * fps)
+    still = [k for k in range(0, len(anyone) - win) if not anyone[k:k + win].any()]
+    assert not still, f"nobody moves for 0.5 s at beat frame {still[0]}"
