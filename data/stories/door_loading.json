@@ -244,10 +244,10 @@
   {
    "loc": "suburb",
    "cast": [
-    "me@door"
+    "me@center"
    ],
    "act": "me:sleepy",
-   "shot": "close",
+   "shot": "medium",
    "hl": [
     "one",
     "percent"
@@ -387,7 +387,7 @@
     "rich@far_right"
    ],
    "act": "dad:jump; mom:jump; grandpa:jump; teacher:jump; rich:jump",
-   "shot": "wide",
+   "shot": "medium",
    "hl": [
     "whole",
     "town"
