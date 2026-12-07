@@ -293,12 +293,18 @@ def ideate(stories: list[dict], used: list[dict], idea: str | None = None, trend
         best = max(c["_match"] for c in cards)
         if best:
             cards = [c for c in cards if c["_match"] >= max(1, best - 1)] + [c for c in cards if c["_match"] < max(1, best - 1)]
+    best_match = max((c.get("_match", 0) for c in cards), default=0)
     rows = []
     for c in cards:
         st = by_id.get(c.get("story"))
         sc = score_idea(c, used, trends, st)
-        rows.append({"card": c, "score": sc, "reject": reject_reason(c, sc, used_ids),
-                     "developed": bool(st), "match": c.get("_match", 0)})
+        rej = reject_reason(c, sc, used_ids)
+        # the user's own idea wins over the editorial "boring" gate (the user decided it), but a used
+        # story or an unshowable mechanic is still rejected
+        if rej and idea and c.get("_match") and c["_match"] == best_match and not rej.startswith(
+                ("already", "engine")):
+            rej = None
+        rows.append({"card": c, "score": sc, "reject": rej, "developed": bool(st), "match": c.get("_match", 0)})
     considered = rows
     keep = [r for r in considered if not r["reject"]]
     keep.sort(key=lambda r: (r["match"], r["score"]["total"]), reverse=True)
@@ -321,7 +327,7 @@ def ideate(stories: list[dict], used: list[dict], idea: str | None = None, trend
         pf = preflight(rs["scores"], best["critique"])
         finalists.append({"row": r, "draft": best, "drafts": drafts, "rescore": rs, "combined": combined,
                           "preflight": pf, "passed": best["critique"]["passed"] and pf["passed"]})
-    finalists.sort(key=lambda f: (f["passed"], f["combined"]), reverse=True)
+    finalists.sort(key=lambda f: (f["row"]["match"], f["passed"], f["combined"]), reverse=True)
     report = {
         "ideas_considered": len(considered),
         "trends": trends,
