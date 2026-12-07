@@ -548,3 +548,33 @@ def pillar(x, y, h=14, color="#f8f4ec"):
     p.box((2.6, 2.6, 0.6), (0, 0, 0.3), color, "marble")
     p.box((2.6, 2.6, 0.6), (0, 0, h - 0.3), color, "marble", solid=False)
     return p.parts
+
+
+def vault_door(x, y, yaw=0, r=5.5):
+    """Round bank vault door standing open against the wall (steel ring, bolts, wheel)."""
+    p = Prop(x, y, yaw, tag="vault_door")
+    p.cyl(r + 0.8, 0.8, (0, 0, r + 1.2), "#7f8c8d", "metal", rot=(90, 0, 0))
+    p.cyl(r, 1.0, (0, -0.5, r + 1.2), "#aab7b8", "metal", rot=(90, 0, 0), solid=False)
+    for k in range(8):
+        a = k * math.pi / 4
+        p.cyl(0.35, 0.6, (math.cos(a) * (r - 0.8), -1.1, r + 1.2 + math.sin(a) * (r - 0.8)), "#566573", "metal",
+              rot=(90, 0, 0), solid=False)
+    p.cyl(1.6, 0.3, (0, -1.25, r + 1.2), "#d4af37", "gold", rot=(90, 0, 0), solid=False)
+    for k in range(3):
+        p.box((4.4, 0.3, 0.35), (0, -1.4, r + 1.2), "#d4af37", "gold", rot=(0, k * 60, 0), solid=False)
+    return p.parts
+
+
+def cash_shelf(x, y, yaw=0, w=8, seed=0):
+    """Metal shelf full of banded cash stacks."""
+    r = random.Random(seed)
+    p = Prop(x, y, yaw, tag="cash")
+    for z in (0.2, 3.0, 5.8):
+        p.box((w, 2.2, 0.25), (0, 0, z), "#5d6d7e", "metal")
+        for i in range(int(w / 1.3)):
+            hgt = r.choice((0.6, 0.9, 1.2))
+            p.box((1.0, 1.6, hgt), (-w / 2 + 0.75 + i * 1.3, 0, z + 0.15 + hgt / 2), "#58b368", "plastic", solid=False)
+            p.box((1.05, 0.3, hgt + 0.02), (-w / 2 + 0.75 + i * 1.3, 0, z + 0.15 + hgt / 2), "#f4f1de", solid=False)
+    for sx in (-w / 2, w / 2):
+        p.box((0.3, 2.2, 8.2), (sx, 0, 4.1), "#566573", "metal")
+    return p.parts

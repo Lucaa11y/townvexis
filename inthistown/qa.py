@@ -253,6 +253,11 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
         checks.append(C("visual rhythm: notable change every <= 3 s", "pass" if dyn["max_gap_notable_s"] <= 3.0
                         else "warn", dyn["max_gap_notable_s"],
                         f"{dyn['shots']} shots, avg {dyn['avg_shot_s']} s, longest {dyn['longest_shot_s']} s"))
+        if "max_gap_highlight_s" in dyn:
+            checks.append(C("visual rhythm: big highlight every <= 6 s", "pass" if dyn["max_gap_highlight_s"] <= 6.0
+                            else "warn", dyn["max_gap_highlight_s"]))
+            checks.append(C("first second: something moves / changes", "pass" if dyn["first_second_events"] >= 1
+                            else "warn", dyn["first_second_events"]))
     checks.append(C("story logic & entertainment value", "human", None,
                     "Heuristic scores only; a person should watch the video before publishing"))
     checks.append(C("animation appeal / acting", "human", None, "Review the contact sheet and the video"))

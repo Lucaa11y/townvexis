@@ -118,3 +118,25 @@ def test_scene_switch_is_frame_exact():
             for i in range(ch.shape[0]):
                 if ch[i, later, 2] > -100:
                     assert ch[i, f, 2] > -100 and abs(ch[i, f, 0] - ch[i, later, 0]) < 3.0, (st["id"], f, i)
+
+
+def test_v3_stories_no_empty_shot_and_highlight_rhythm():
+    """V3: no shot without a visible subject (regression: teleport(away) emptied the shot), a big
+    highlight at least every 6 s and something happening in the first second."""
+    from inthistown.story.stories import STORIES
+    from inthistown.story.generator import build_from_story
+    cfg = load_config()
+    fdir = path("cache/faces")
+    bad = []
+    for st in STORIES:
+        if "pitch" not in st:
+            continue
+        d = build_from_story(st, 0, True, 7)
+        _normalize_cast(d)
+        words, dur = _fake_words(d)
+        res = Planner(d, words, dur, cfg, fdir, seed=7).plan()
+        empty = [i for i, s in enumerate(res["shots"]) if not s.get("subject")]
+        dyn = res["dynamics"]
+        if empty or dyn["max_gap_highlight_s"] > 6.0 or dyn["first_second_events"] < 1:
+            bad.append((st["id"], empty, dyn["max_gap_highlight_s"], dyn["first_second_events"]))
+    assert not bad, bad

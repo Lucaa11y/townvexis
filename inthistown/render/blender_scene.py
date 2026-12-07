@@ -1132,6 +1132,23 @@ def apply_frame(ctx, anim, f, t, spec):
         fx.update(t, cam_loc, anim_ctx)
 
 
+def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        import ctypes
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+        ctypes.windll.kernel32.CloseHandle(h)
+        return code.value == 259                                     # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return os.getppid() == pid
+
+
 def main():
     args = sys.argv[1:]
     if "--" in args:
@@ -1159,7 +1176,13 @@ def main():
     fps = spec["render"]["fps"]
     sc = bpy.context.scene
     t0 = time.time()
+    parent = int(os.environ.get("ITT_PARENT_PID", "0") or 0)
     for k, f in enumerate(todo):
+        if parent and not _alive(parent):
+            # the pipeline that started this worker is gone (cancelled / killed): stop, so an orphan never
+            # writes frames of an outdated scene into a production that is being re-planned
+            print(f"[render] parent {parent} gone, stopping", flush=True)
+            return
         apply_frame(ctx, anim, f, f / fps, spec)
         target = out_dir / f"{f:05d}.{ext}"
         tmp = out_dir / f"_tmp_{f:05d}.{ext}"

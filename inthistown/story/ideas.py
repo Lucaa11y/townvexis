@@ -179,9 +179,15 @@ def _tokens(t: str) -> set[str]:
                                                        "time", "is", "of", "to", "and", "it", "s", "get", "when"}
 
 
+def _stem(ts: set[str]) -> set[str]:
+    return {t[:-1] if len(t) > 3 and t.endswith("s") else t for t in ts}
+
+
 def _overlap(a: str, b: str) -> float:
-    ta, tb = _tokens(a), _tokens(b)
-    return len(ta & tb) / max(1, min(len(ta), len(tb)))
+    """Shared content words / words of the longer text (one shared word like 'money' in two short rules
+    must not count as the same idea)."""
+    ta, tb = _stem(_tokens(a)), _stem(_tokens(b))
+    return len(ta & tb) / max(1, len(ta), len(tb))
 
 
 def load_trends(root: Path | None = None) -> dict:
@@ -204,8 +210,7 @@ def score_idea(card: dict, used: list[dict], trends: dict, story: dict | None = 
             s[k] = float(pitch.get(k, 5))          # editorial; unrated = average
     # originality (measured): overlap with published rules and with used stories
     pub = max((_overlap(card["rule"], p) for p in PUBLISHED), default=0)
-    used_ov = max((_overlap(card["rule"] + " " + card.get("premise", ""), u.get("text", "")[:300]) for u in used),
-                  default=0)
+    used_ov = max((_overlap(card["rule"], re.split(r"[.!?]", u.get("text", ""))[0]) for u in used), default=0)
     s["originality"] = round(max(0.0, 10 - 8 * pub - 6 * used_ov), 1)
     # trend (measured): tags vs. the trend keywords of the last research
     kw = {k.lower() for k in trends.get("keywords", [])}

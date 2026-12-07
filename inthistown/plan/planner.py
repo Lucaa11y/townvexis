@@ -528,6 +528,11 @@ class Planner:
                         others = [tuple(s2["pos"]) for c2, s2 in state.items() if c2 != cid]
                         dest = list(nav.nearest_free(m[0], m[1], others))
                         t_out = cur + 0.15
+                        if away:
+                            # leaving the scene: a visible wind-up (the sneeze) first, so the shot is not
+                            # empty for the rest of the beat
+                            t_out = max(cur + 0.15, t1 - 0.35)
+                            tr.segs.append(A.Seg(cur, t_out, "startle"))
                         for pr in tr.presence:
                             if pr[1] is None:
                                 pr[1] = t_out
@@ -716,6 +721,7 @@ class Planner:
         sfx = self._auto_sfx(sfx, overlays, shots)
         punches = self._punches(sfx)
         punches = self._fill_rhythm(shots, overlays, fx, punches)
+        punches = self._fill_highlights(shots, overlays, fx, punches, sfx)
         dynamics = self._dynamics(shots, overlays, fx, punches)
         scene = self._scene_spec(fx)
         return {
@@ -848,6 +854,42 @@ class Planner:
                 break
         return sorted(out, key=lambda e: e["t"])
 
+    def _highlights(self, shots, overlays, fx, punches):
+        """Times of big highlights: a new location, an effect burst (teleport puff, morph, money rain),
+        a big widget, a shake or a strong punch-in (bass hit / emphasis)."""
+        fps = self.fps
+        hl = [s["f0"] / fps for p_, s in zip([None] + shots, shots) if p_ is not None and s.get("scene") != p_.get("scene")]
+        hl += [e["t0"] for e in fx]
+        hl += [o["t0"] for o in overlays if o["type"] in ("money", "stamp", "rarity", "screen_fx", "meter", "warning",
+                                                          "countdown", "status")]
+        hl += [p["t"] for p in punches if p["kind"] == "shake" or p.get("amount", 0) >= 0.09]
+        return sorted(hl)
+
+    def _fill_highlights(self, shots, overlays, fx, punches, sfx, max_gap=5.5):
+        """V3 rhythm: a big highlight every 4-6 s. Where the story leaves a longer gap, the most
+        emphasised word inside it gets a strong punch-in with a whoosh (synced to the camera move)."""
+        hl_words = []
+        for b, bt in zip(self.story["beats"], self.timing):
+            keys = {h.lower().strip(".,!?") for h in b.get("hl", [])}
+            for w in self.words:
+                if bt["t0"] <= w["start"] < bt["t1"] and w["text"].lower().strip(".,!?'\"") in keys:
+                    hl_words.append(w["start"])
+        words = [w["start"] for w in self.words]
+        out = list(punches)
+        for _ in range(10):
+            ts = [0.0] + [t for t in self._highlights(shots, overlays, fx, out) if 0 <= t <= self.duration] + [self.duration]
+            gap = max(zip(ts, ts[1:]), key=lambda ab: ab[1] - ab[0])
+            if gap[1] - gap[0] <= max_gap:
+                break
+            a, b = gap
+            mid = (a + b) / 2
+            cand = [w for w in hl_words if a + 1.5 < w < b - 1.5] or [w for w in words if a + 1.5 < w < b - 1.5]
+            t = min(cand, key=lambda w: abs(w - mid)) if cand else mid
+            out = [p for p in out if abs(p["t"] - t) > 0.3]
+            out.append({"t": t, "kind": "punch", "amount": 0.1, "highlight": True})
+            sfx.append({"t": max(0.0, t - 0.12), "name": "whoosh_short", "auto": True, "event": True})
+        return sorted(out, key=lambda e: e["t"])
+
     def _dynamics(self, shots, overlays, fx, punches):
         """Measure the visual rhythm: a small change every <= 1.5 s, a notable one every <= 3 s."""
         fps = self.fps
@@ -858,7 +900,12 @@ class Planner:
             gaps = [b - a for a, b in zip([0.0] + ts, ts)]
             return round(max(gaps), 2) if gaps else 0.0
         lens = [(s["f1"] - s["f0"]) / fps for s in shots]
+        # big highlights (V3: one every 4-6 s): a new location, an effect burst (teleport puff, morph,
+        # money rain...), a big on-screen widget or a shake
+        hl = self._highlights(shots, overlays, fx, punches)
+        first = [t for t in small if t < 1.0]
         return {"max_gap_small_s": max_gap(small), "max_gap_notable_s": max_gap(notable),
+                "max_gap_highlight_s": max_gap(hl), "first_second_events": len(first),
                 "shots": len(shots), "avg_shot_s": round(sum(lens) / max(1, len(lens)), 2),
                 "longest_shot_s": round(max(lens), 2) if lens else 0}
 

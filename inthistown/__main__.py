@@ -40,6 +40,13 @@ def main(argv=None):
     g.add_argument("pid")
     g.add_argument("shots", nargs="+", type=int)
     sub.add_parser("list")
+    i = sub.add_parser("ideas", help="run the idea pipeline (score, reject, top 3) without producing")
+    i.add_argument("--idea")
+    i.add_argument("--json", action="store_true")
+    e = sub.add_parser("export-story", help="print a developed story as JSON (template for data/stories)")
+    e.add_argument("sid")
+    c = sub.add_parser("check-story", help="critic + 11-question preflight for a data/stories/*.json file")
+    c.add_argument("path")
     w = sub.add_parser("web")
     w.add_argument("--port", type=int, default=8765)
     w.add_argument("--no-browser", action="store_true")
@@ -62,7 +69,7 @@ def main(argv=None):
     elif a.cmd == "story":
         from .story.generator import generate_story
         st = generate_story(idea=a.idea, theme=a.theme)
-        print(json.dumps({"title": st["title"], "score": st["score"],
+        print(json.dumps({"title": st["title"], "score": st["score"], "ideation": st.get("ideation"),
                           "text": [b["text"] for b in st["beats"]]}, indent=1, ensure_ascii=False))
     elif a.cmd == "resume":
         from .pipeline import Production
@@ -74,6 +81,60 @@ def main(argv=None):
         P.regenerate_shots(a.shots, reason="user")
         res = P.run()
         print(res["video"])
+    elif a.cmd == "ideas":
+        import random
+        from . import db
+        from .story import critic, ideas, generator as G
+        from .story.stories import STORIES
+        used = db.used_stories()
+        rng = random.Random(0)
+        res = ideas.ideate(STORIES, used, idea=a.idea, develop=lambda st: G._develop(st, rng),
+                           critic_fn=lambda d: (G._normalize_cast(d), critic.critique(d, used))[1])
+        rep = res["report"]
+        if a.json:
+            print(json.dumps(rep, indent=1, ensure_ascii=False))
+        else:
+            print(f"{rep['ideas_considered']} ideas (used: {sorted({u.get('kit') for u in used})})")
+            for it in rep["ideas"]:
+                print(f"  {it['total']:5.2f} {'dev ' if it['developed'] else 'idea'} {it['id']:<20} "
+                      f"{it['rule'][:60]:<60} {it['rejected'] or ''}")
+            print("top 3:", json.dumps(rep["top3"], ensure_ascii=False))
+            print("chosen:", rep.get("chosen"), "| best pitches to develop:", rep["best_pitches_to_develop"])
+            if rep.get("preflight"):
+                for q in rep["preflight"]["answers"]:
+                    print(f"  [{'x' if q['yes'] else ' '}] {q['q']} ({q['kind']})")
+    elif a.cmd == "export-story":
+        from .story.stories import STORIES
+        st = next(s for s in STORIES if s["id"] == a.sid)
+        print(json.dumps({k: v for k, v in st.items() if k not in ("alts", "source_file")}, indent=1,
+                         ensure_ascii=False))
+    elif a.cmd == "check-story":
+        import random
+        from . import db
+        from .story import critic, ideas, generator as G
+        st = json.loads(open(a.path, encoding="utf-8").read())
+        st.setdefault("alts", {})
+        used = db.used_stories()
+        card = dict(id=st["id"], story=st["id"], rule=st.get("rule", ""), categories=st.get("categories", []),
+                    mechanics=st.get("mechanics", []), premise=st.get("logline", ""), tags=st.get("tags", []))
+        ok = True
+        for d in G._develop(st, random.Random(0)):
+            G._normalize_cast(d)
+            cr = critic.critique(d, used)
+            sc = ideas.score_idea(card, used, ideas.load_trends(), st, cr)
+            pf = ideas.preflight(sc["scores"], cr)
+            ok &= cr["passed"] and pf["passed"]
+            print(f"{d['variant']}: critic {cr['total']} passed={cr['passed']} est {cr['est_seconds']} s, "
+                  f"idea score {sc['total']}, preflight {'passed' if pf['passed'] else 'FAILED'}")
+            for x in cr["failed_criteria"] + cr["issues"]:
+                print("   -", x)
+            for r in cr["beats"]:
+                if not r["ok"]:
+                    print(f"   - beat {r['i'] + 1} \"{r['text']}\": {r['issues']}")
+            for q in pf["answers"]:
+                if not q["yes"]:
+                    print("   - preflight no:", q["q"])
+        raise SystemExit(0 if ok else 1)
     elif a.cmd == "list":
         from . import db
         for r in db.list_productions():

@@ -19,7 +19,7 @@ LOC_WORDS = [
     (r"\b(park|bench|fountain)\b", "park"),
     (r"\b(office|boss|work|job|mayor's)\b", "office"),
     (r"\b(lab|laboratory|scientist|experiment|potion)\b", "lab"),
-    (r"\b(mansion|villa|rich|millionaire|vault|bank)\b", "mansion"),
+    (r"\b(vault|bank)\b", "vault"), (r"\b(mansion|villa|rich|millionaire)\b", "mansion"),
     (r"\b(poor|slum|broke|homeless)\b", "poor_district"),
     (r"\b(hideout|secret room|hidden room|screens)\b", "hideout"),
     (r"\b(bunker|shelter|underground|siren)\b", "bunker"),

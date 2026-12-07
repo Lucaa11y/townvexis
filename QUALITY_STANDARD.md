@@ -1,0 +1,59 @@
+# Qualitätsstandard (V3)
+
+Jede Zahl unten wird automatisch gemessen, außer sie ist als **redaktionell** oder **manuell**
+markiert. Ergebnisse stehen pro Video in `output/<ID>/qa.json`.
+
+## 1. Idee (`story/ideas.py`)
+| Kriterium | Quelle |
+|---|---|
+| Kreativität, Skurrilität, Humor, Spannung, Action, Überraschung, Ende | redaktionell (Bewertung der Ideenkarte, 0–10) |
+| Originalität | gemessen: Wortüberschneidung mit 31 veröffentlichten Regeln (RESEARCH.md) und mit bereits produzierten Geschichten |
+| Trendbezug | gemessen: Tags gegen `data/trends.json` (ohne Datei: redaktionell) |
+| Hook, Logik, Umsetzbarkeit | gemessen: Story-QA (`critic.py`) und Engine-Unterstützung jeder Mechanik |
+
+Verworfen wird eine Idee bei: Kreativität, Skurrilität, Hook oder Überraschung < 6 · Originalität < 5 ·
+Gesamt < 6,5 · bereits produziert · nicht darstellbare Mechanik. Eine **eigene Idee des Nutzers**
+überstimmt nur die redaktionellen Schwellen.
+
+## 2. Geschichte (`story/critic.py`)
+12 Kriterien mit Mindestwerten (Hook, Verständlichkeit, Logik, Figur, Motivation, Spannung, Action,
+Emotion, Twist, Umsetzbarkeit, Ende, Originalität), pro Satz 6 Fragen (Warum? Anschluss?
+Bedeutung? Fortschritt? Verständlich? Animierbar?). Satz ≤ 16 Wörter, kein Wort > 11 Buchstaben,
+≤ 2 Kommas. Twist zwischen 20 und 34 s, geschätzte Länge 30–37,5 s, hart ≤ 39 s.
+
+## 3. Die 11 Fragen vor dem Rendern (`ideas.QA_QUESTIONS`)
+| Frage | Ja, wenn |
+|---|---|
+| Ist die Grundidee wirklich außergewöhnlich? | Kreativität und Skurrilität ≥ 7, Originalität ≥ 6 (teils redaktionell) |
+| Würde der erste Satz sofort neugierig machen? | Hook-Score ≥ 70 |
+| Ist die Weltregel verständlich? | Verständlichkeit ≥ 80 |
+| Hat der Hauptcharakter ein nachvollziehbares Ziel? | Motivation ≥ 80 |
+| Hängen die Ereignisse logisch zusammen? | Logik ≥ 85 |
+| Ist die Geschichte unterhaltsam? | Humor ≥ 7 oder Action ≥ 8 (redaktionell) |
+| Gibt es kreative oder überraschende Konsequenzen? | Twist ≥ 80 und Überraschung ≥ 7 |
+| Gibt es genügend sichtbare Handlung? | Action ≥ 80 |
+| Wird die Geschichte kontinuierlich interessanter? | Spannung ≥ 70 |
+| Ist das Ende logisch und überraschend? | Ende ≥ 80 und redaktionell ≥ 7 |
+| In 40 Sekunden verständlich? | geschätzte Länge ≤ 39 s und Verständlichkeit ≥ 80 |
+
+Ein Nein bedeutet: Der nächste Finalist wird gewählt (ersetzen). Bei `/town` wird die Geschichte
+überarbeitet und mit `check-story` erneut geprüft.
+
+## 4. Vorschau vor dem vollen Render
+`shots_preview.jpg`: ein Bild pro Einstellung. Prüfen: richtiger Ort, keine leere Einstellung,
+Figur nicht abgeschnitten, Handlung des Satzes sichtbar.
+
+## 5. Video (`qa.py`)
+* Dauer ≤ 40 s, 1080×1920, 60 FPS, H.264/AAC
+* keine schwarzen oder eingefrorenen Bilder; Kamera nicht in Objekten
+* Hauptfigur sichtbar und unverdeckt (gemessen über die ganze Einstellung); Vordergrund-Requisiten
+* keine schwebenden oder kollidierenden Figuren (außer gewolltem `float`)
+* Bildrhythmus: kleine Änderung ≤ 1,5 s, deutliche ≤ 3 s, **großes Highlight ≤ 6 s**,
+  **Ereignis in der ersten Sekunde**; keine Einstellung > 4,5 s
+* Lautheit −14 LUFS (±1), True Peak ≤ −1 dBTP, Musik 15–22 dB unter der Stimme (auf den Spuren
+  gemessen), SFX nie lauter als die Stimme
+* Spracherkennung (WER) direkt und über simulierten Handylautsprecher, Untertitel-Versatz
+* Musikloop: nur aus dem instrumentalen Fenster, Nahttest mit 4 Wiederholungen bestanden
+* Gesichter: `tools/face_check.py` (5 Winkel × 3 Ausdrücke): keine Linien, Brillen auf den Augen
+  (**manuell** ansehen)
+* Unterhaltungswert, Schauspiel, Musikrechte: **manuell**

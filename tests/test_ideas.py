@@ -34,3 +34,20 @@ def test_used_story_is_not_repeated_and_preflight_answers_eleven_questions():
 def test_published_rule_is_not_original():
     card = dict(id="x", rule="you shrink every time you lie", categories=[], mechanics=["shrink"], tags=[])
     assert ideas.score_idea(card, [], {"keywords": []})["scores"]["originality"] < 5
+
+
+def test_vault_location_and_bank_mapping():
+    from inthistown.story import director
+    from inthistown.world.locations import LOCATIONS, get_location
+    assert "vault" in LOCATIONS
+    loc = get_location("bank")
+    assert loc["name"] == "vault" and "gold" in loc["marks"]
+    assert any(p.get("tag") == "vault_door" for p in loc["parts"])
+    assert director.guess_location("he teleported into the bank vault") == "vault"
+
+
+def test_sneeze_story_uses_vault_not_mansion():
+    st = next(s for s in __import__("inthistown.story.stories", fromlist=["STORIES"]).STORIES
+              if s["id"] == "sneeze_teleport")
+    locs = {b.get("loc") for b in st["beats"] if b.get("loc")}
+    assert "vault" in locs and "mansion" not in locs

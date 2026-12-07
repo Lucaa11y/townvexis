@@ -48,6 +48,25 @@ def _h(*parts) -> str:
     return hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def _kill_stale_workers(pid_file: Path):
+    """Workers of an earlier, killed run of the same production (their pids are in render.pids)."""
+    if not pid_file.exists():
+        return
+    for tok in pid_file.read_text().split():
+        try:
+            pid = int(tok)
+            if os.name == "nt":
+                continue        # pid may be reused; Windows workers stop themselves (parent check)
+            else:
+                cmdline = Path(f"/proc/{pid}/cmdline").read_bytes() if Path(f"/proc/{pid}").exists() else b""
+                if b"blender_scene" in cmdline:
+                    os.kill(pid, 9)
+                    log.warning("killed stale render worker %d", pid)
+        except Exception:
+            pass
+    pid_file.unlink(missing_ok=True)
+
+
 class Production:
     def __init__(self, pid: str):
         self.pid = pid
@@ -194,6 +213,8 @@ class Production:
         if not todo:
             return
         workers = max(1, int(cfg["render"].get("workers", 1)))
+        _kill_stale_workers(self.dir / "render.pids")
+        env = dict(os.environ, ITT_PARENT_PID=str(os.getpid()))
         logf = open(self.dir / "render.log", "a", encoding="utf-8")
         t0 = time.time()
         n_total = len(todo)
@@ -212,7 +233,8 @@ class Production:
                        str(self.dir / "anim.npz"), str(frames), str(ch[0]), str(ch[-1])]
                 if ch[-1] - ch[0] + 1 != len(ch):          # only list frames when there are gaps
                     cmd.append(",".join(map(str, ch)))     # (keeps Windows' 32k command line short)
-                procs.append(subprocess.Popen(cmd, cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT))
+                procs.append(subprocess.Popen(cmd, cwd=str(ROOT), stdout=logf, stderr=subprocess.STDOUT, env=env))
+            (self.dir / "render.pids").write_text(" ".join(str(p.pid) for p in procs))
             try:
                 while any(p.poll() is None for p in procs):
                     time.sleep(2.0)

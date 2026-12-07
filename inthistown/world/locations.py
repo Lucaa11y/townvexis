@@ -347,6 +347,29 @@ def mansion(seed=0):
                 [-w / 2 + 1.5, -d / 2 + 1.5, w / 2 - 1.5, d / 2 - 1.5, 3, h - 2], marks, "Luxury mansion")
 
 
+def vault(seed=0):
+    """Bank vault: steel room, open round vault door, gold piles in the middle, cash shelves."""
+    w, d, h = 44, 36, 14
+    parts = _room(w, d, h, floor="#7b8a8b", floor_m="metal", wall="#a9b4b6", wall_m="metal", trim="#d4af37")
+    parts += P.vault_door(-12, d / 2 - 0.6, 0)
+    parts += P.cash_shelf(8, d / 2 - 1.6, 0, w=10, seed=seed) + P.cash_shelf(-w / 2 + 1.6, 2, 90, w=10, seed=seed + 1)
+    parts += P.cash_shelf(w / 2 - 1.6, 2, 270, w=10, seed=seed + 2)
+    for gx, gy in ((6, 6), (10, 3), (-4, 8)):
+        parts += P.gold_pile(gx, gy, seed + gx)
+    parts += P.safe(18, 12, 200) + P.safe(-18, 12, 160)
+    parts.append({"t": "text", "body": "VAULT", "size": 2.2, "p": [8, d / 2 - 0.45, 11], "c": "#d4af37",
+                  "m": "emit", "glow": 0.8, "rot": [90, 0, 0], "solid": False})
+    for x in (-10, 10):
+        parts += P.ceiling_light(x, 0, h, "#fff2d6", w=4)
+    lights = [_area(-10, 0, h - 0.8, 10, 800, "#fff2d6"), _area(10, 0, h - 0.8, 10, 800, "#fff2d6"),
+              _point(6, 5, 4, 220, "#ffd36b", 2.0)]
+    marks = STD_MARKS(w, d)
+    marks.update({"gold": [8, 0.5, 200], "center": [0, -2, 0], "left": [-8, -1, 20], "right": [8, -3, -20],
+                  "door": [-12, d / 2 - 6, 180]})
+    return _loc("vault", True, parts, lights, _indoor_world("#e8ecef", 0.5), [-w / 2 + 2, -d / 2 + 2, w / 2 - 2, d / 2 - 2],
+                [-w / 2 + 1.5, -d / 2 + 1.5, w / 2 - 1.5, d / 2 - 1.5, 3, h - 1.5], marks, "Bank vault")
+
+
 def hideout(seed=0):
     """Secret hideout: cosy hidden room with screens, maps and crates."""
     w, d, h = 36, 30, 12
@@ -497,14 +520,14 @@ LOCATIONS = {
     "city": city, "suburb": suburb, "school": school, "classroom": classroom, "bedroom": bedroom,
     "living_room": living_room, "hospital": hospital, "supermarket": supermarket, "prison": prison,
     "police": police, "park": park, "playground": playground, "office": office, "lab": lab,
-    "mansion": mansion, "poor_district": poor_district, "hideout": hideout, "bunker": bunker,
+    "mansion": mansion, "vault": vault, "poor_district": poor_district, "hideout": hideout, "bunker": bunker,
 }
 
 LOCATION_ALIASES = {
     "street": "city", "downtown": "city", "neighborhood": "suburb", "house": "suburb", "home": "living_room",
     "hallway": "school", "class": "classroom", "room": "bedroom", "kitchen": "living_room",
     "store": "supermarket", "shop": "supermarket", "jail": "prison", "police_station": "police",
-    "work": "office", "laboratory": "lab", "villa": "mansion", "slum": "poor_district",
+    "work": "office", "laboratory": "lab", "villa": "mansion", "bank": "vault", "bank_vault": "vault", "slum": "poor_district",
     "ghetto": "poor_district", "base": "hideout", "shelter": "bunker", "garden": "park",
 }
 
