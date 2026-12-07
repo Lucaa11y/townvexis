@@ -1,5 +1,13 @@
 # Bekannte Einschränkungen (ehrlich, Stand V3)
 
+## V4 / door_loading (Stand 2026-12-07)
+* Keine Aktion „durch ein Fenster steigen/springen“: „jumped through windows“ zeigt nur Sprünge.
+* Die Sichtbarkeitsprüfung des Planners erkennt Verdeckung durch Bäume/Büsche im Vordergrund nicht
+  zuverlässig (0,91 sichtbar galt als ok, obwohl die halbe Einstellung grün war). Die Marke
+  `far_right` in der Vorstadt liegt hinter einem Baum.
+* Gesten wie `think`/`point` können in Nahaufnahmen/Untersicht das Gesicht verdecken; die QA
+  prüft das nicht. Kontaktbogen und Einzelbilder deshalb immer ansehen.
+
 ## Musik / Rechte
 * Die Hintergrundmusik ist die vom Nutzer bereitgestellte Datei `assets/music/background.mp3`
   (laut Datei/Nutzer „TEMPOREX – Numbers“). **Die Nutzungsrechte kann das Programm nicht prüfen.**

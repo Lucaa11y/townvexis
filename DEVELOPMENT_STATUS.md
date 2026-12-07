@@ -24,6 +24,42 @@
 | 2026-12-07 | sneeze_teleport (V3) | Niesen teleportiert | – (Standardplot) | Held allein im Tresor | Supermarkt/Tresor | Junge |
 | 2026-12-07 | door_loading (V4) | Jede Tür hat einen Ladebildschirm | D Smart Loophole (+C) | Wortspiel/Umkehr („Windows-Update“) | Vorstadt/Haus | Junge, Familie |
 
+### Testvideo V4: „Every Door Has A Loading Screen“ (`output/20261207-185802-1d37`)
+Referenz: `docs/reference/in_this_town_door_loading_v1.mp4` (39,9 MB), Kontaktbogen, `qa.json` und
+Gesichtsprüfung unter `docs/reference/door_loading/`.
+
+| Messung (qa.json, tatsächlich gerendert) | Wert |
+|---|---|
+| Dauer | 37,87 s (25 Einstellungen, Ø 1,51 s, längste 2,45 s) |
+| Format | 1080×1920, 60 FPS, H.264/AAC |
+| Lautheit / True Peak | −14,0 LUFS / −1,4 dBTP |
+| Musik unter Stimme (Spuren) / SFX unter Stimme | 17,7 dB / −7,5 dB |
+| Spracherkennung WER direkt / Handy | 0,029 / 0,029 |
+| Untertitel-Versatz (Median) | 0,133 s, 106/106 Wörter |
+| Rhythmus klein / deutlich / Highlight | 1,39 / 2,4 / 3,79 s |
+| Ereignisse in der ersten Sekunde | 3 |
+| Story-Score / Story-QA | 78,6 / 93,3 |
+| Automatische Prüfungen | 38 Prüfungen: 35 bestanden, 0 Fehler, 3 „Mensch muss prüfen“ |
+
+**Manuelle Durchsicht (Kontaktbogen, Einzelbilder, Gesichter aus 5 Winkeln):** Die automatische
+QA war in allen Durchläufen grün, trotzdem fanden sich Bildfehler. Alle wurden zentral in
+`data/stories/door_loading.json` behoben (Commits 93349fa, cf7de2a, a1c6034), danach neu gerendert:
+* Ich zu klein/abgeschnitten, Laterne teilt das Bild (wide/door) → `me@center`, medium/track.
+* „Our bathroom door…“: Dad an der Tür stand an der Wand, Kamera zu nah, Augen über dem Bildrand
+  → `dad@center`.
+* „Then I noticed something. Windows don't load.“: Erst verdeckte die Denkgeste (Hand am Kinn),
+  dann die Zeigegeste (Fenster liegt hinter der Kamera) das Gesicht → `surprised` + `look_up`.
+* „jumped through windows“: Ein Baum an der Marke `far_right` (Vorstadt) verdeckte Richs
+  Nahaufnahme; die Sichtbarkeitsprüfung gab 0,91 und ließ es durch → `rich@right`
+  (Mom vorher auf `far_left` verlegt).
+* Gesichter ohne Linie, Brillen sitzen auf den Augen (face_check).
+
+**Bekannte Schwächen dieses Videos:** „jumped through windows“ zeigt nur Springen, kein Durchqueren
+eines Fensters (Engine hat keine Fenster-Aktion). Grandpa hat keine Funktion (Story-QA-Hinweis).
+`check-story` meldet für die Geschichte jetzt „originality“, weil sie nach der Produktion in der
+DB als benutzt gilt – erwartet. Nicht geprüft: Klang, Unterhaltungswert, Musikrechte.
+Tests: 47 bestanden (`.venv/bin/python -m pytest -q tests`).
+
 # Stand V3 (vorher)
 
 ## Fertig und getestet

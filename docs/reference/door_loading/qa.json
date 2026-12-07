@@ -1,0 +1,251 @@
+{
+ "checks": [
+  {
+   "name": "duration <= 40 s",
+   "status": "pass",
+   "value": 37.87,
+   "detail": ""
+  },
+  {
+   "name": "duration >= 28 s",
+   "status": "pass",
+   "value": 37.87,
+   "detail": "Short stories are allowed but the target is 30-40 s"
+  },
+  {
+   "name": "resolution 1080x1920",
+   "status": "pass",
+   "value": "1080x1920",
+   "detail": ""
+  },
+  {
+   "name": "framerate 60 fps",
+   "status": "pass",
+   "value": 60.0,
+   "detail": ""
+  },
+  {
+   "name": "H.264 + AAC in MP4",
+   "status": "pass",
+   "value": "h264/aac",
+   "detail": ""
+  },
+  {
+   "name": "no black frames",
+   "status": "pass",
+   "value": 0,
+   "detail": "[]"
+  },
+  {
+   "name": "no unintended freeze > 2.5 s",
+   "status": "pass",
+   "value": 0,
+   "detail": "[]"
+  },
+  {
+   "name": "no camera-in-geometry frames",
+   "status": "pass",
+   "value": 0,
+   "detail": "frames [] shots []"
+  },
+  {
+   "name": "no missing textures (magenta)",
+   "status": "pass",
+   "value": 0,
+   "detail": ""
+  },
+  {
+   "name": "all frames rendered",
+   "status": "pass",
+   "value": 0,
+   "detail": ""
+  },
+  {
+   "name": "main character visible in every shot",
+   "status": "pass",
+   "value": 0.99,
+   "detail": "weak shots []"
+  },
+  {
+   "name": "camera solved without occlusion",
+   "status": "pass",
+   "value": 0,
+   "detail": "shots []"
+  },
+  {
+   "name": "no overly long static shot (> 4.5 s)",
+   "status": "pass",
+   "value": 0,
+   "detail": ""
+  },
+  {
+   "name": "no character collisions",
+   "status": "pass",
+   "value": 0,
+   "detail": ""
+  },
+  {
+   "name": "no floating characters",
+   "status": "pass",
+   "value": 0,
+   "detail": "standing characters outside jumps/sits must touch the floor"
+  },
+  {
+   "name": "character consistency",
+   "status": "pass",
+   "value": 6,
+   "detail": "one immutable look per character id for the whole video (by construction)"
+  },
+  {
+   "name": "loudness ~ -14 LUFS",
+   "status": "pass",
+   "value": -14.0,
+   "detail": ""
+  },
+  {
+   "name": "no clipping (true peak <= -1 dBFS)",
+   "status": "pass",
+   "value": -1.4,
+   "detail": ""
+  },
+  {
+   "name": "background music present",
+   "status": "pass",
+   "value": -57.9,
+   "detail": "/home/user/inthistown/assets/music/background.mp3"
+  },
+  {
+   "name": "music 15-22 dB under the voice (measured on stems)",
+   "status": "pass",
+   "value": 17.7,
+   "detail": "median short-term loudness difference voice - music while the narrator speaks"
+  },
+  {
+   "name": "sound effects never louder than the voice",
+   "status": "pass",
+   "value": -7.5,
+   "detail": ""
+  },
+  {
+   "name": "music usage rights confirmed by the user",
+   "status": "human",
+   "value": false,
+   "detail": "Confirm in 'Stimme & Musik' that you may use this track on YouTube (Content ID!)"
+  },
+  {
+   "name": "speech intelligible (ASR word error rate)",
+   "status": "pass",
+   "value": 0.029,
+   "detail": "In this town, every door has a loading screen. Rich people have fast doors. One click and they're in. Our bathroom door takes 40 minutes. Dad plans ahead. Mom's fridge loads so slowly, the milk expires inside. In my front door, 1% per minute, the loading tip just says, you are late. Mr. Grimm gave m"
+  },
+  {
+   "name": "subtitles in sync with speech (median offset)",
+   "status": "pass",
+   "value": 0.133,
+   "detail": "101 words matched"
+  },
+  {
+   "name": "speech clear on a phone speaker (simulated, ASR)",
+   "status": "pass",
+   "value": 0.029,
+   "detail": "full mix band-limited to 300-6000 Hz, mono"
+  },
+  {
+   "name": "subtitles contain the exact script",
+   "status": "pass",
+   "value": "106/106 words",
+   "detail": ""
+  },
+  {
+   "name": "no overlapping subtitles",
+   "status": "pass",
+   "value": 0,
+   "detail": ""
+  },
+  {
+   "name": "subtitles inside safe area",
+   "status": "pass",
+   "value": 0,
+   "detail": ""
+  },
+  {
+   "name": "subtitle position clear of YouTube UI",
+   "status": "pass",
+   "value": 0.62,
+   "detail": ""
+  },
+  {
+   "name": "not a repeat of an earlier story",
+   "status": "pass",
+   "value": 0.022,
+   "detail": ""
+  },
+  {
+   "name": "story score",
+   "status": "pass",
+   "value": 78.6,
+   "detail": ""
+  },
+  {
+   "name": "story QA: 12 criteria + per-beat questions",
+   "status": "pass",
+   "value": 93.3,
+   "detail": "character 'grandpa' has no purpose (never mentioned, barely acts)"
+  },
+  {
+   "name": "visual rhythm: small change every <= 1.5 s",
+   "status": "pass",
+   "value": 1.39,
+   "detail": ""
+  },
+  {
+   "name": "visual rhythm: notable change every <= 3 s",
+   "status": "pass",
+   "value": 2.4,
+   "detail": "25 shots, avg 1.51 s, longest 2.45 s"
+  },
+  {
+   "name": "visual rhythm: big highlight every <= 6 s",
+   "status": "pass",
+   "value": 3.79,
+   "detail": ""
+  },
+  {
+   "name": "first second: something moves / changes",
+   "status": "pass",
+   "value": 3,
+   "detail": ""
+  },
+  {
+   "name": "story logic & entertainment value",
+   "status": "human",
+   "value": null,
+   "detail": "Heuristic scores only; a person should watch the video before publishing"
+  },
+  {
+   "name": "animation appeal / acting",
+   "status": "human",
+   "value": null,
+   "detail": "Review the contact sheet and the video"
+  }
+ ],
+ "passed": true,
+ "fails": [],
+ "probe": {
+  "duration": 37.87,
+  "vcodec": "h264",
+  "width": 1080,
+  "height": 1920,
+  "fps": 60.0,
+  "audio": true,
+  "acodec": "aac"
+ },
+ "frame_analysis": {
+  "uniform": [],
+  "magenta": [],
+  "black": [],
+  "bad_shots": [],
+  "checked": 379
+ },
+ "contact_sheet": "/home/user/inthistown/output/20261207-185802-1d37/contact_sheet.jpg"
+}
