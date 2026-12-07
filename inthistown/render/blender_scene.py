@@ -275,6 +275,7 @@ def build_sun(world, coll):
 
 HEAD_R, HEAD_H = 0.64, 1.25
 FACE_SPAN = math.radians(150)
+CELL_INSET = 0.02     # fraction of a 0.25 atlas cell kept free on each side
 
 
 def head_bm(seg=40, rings=10):
@@ -297,26 +298,23 @@ def head_bm(seg=40, rings=10):
     bot = bm.verts.new((0, 0, 0))
     bm.verts.ensure_lookup_table()
 
-    def uvof(i, k):
+    def ang(i):
+        """angle of column i around the head, 0 = face centre, wrapped to (-pi, pi]"""
         a = 2 * math.pi * i / seg
-        if a > math.pi:
-            a -= 2 * math.pi
-        u = a / FACE_SPAN + 0.5
-        v = (zs[k] - 0.0) / HEAD_H
-        return (u, v)
+        return a - 2 * math.pi if a > math.pi else a
 
     for k in range(rings):
         for i in range(seg):
             j = (i + 1) % seg
             f = bm.faces.new((verts[k][i], verts[k][j], verts[k + 1][j], verts[k + 1][i]))
-            for loop, (ii, kk) in zip(f.loops, ((i, k), (j, k), (j, k + 1), (i, k + 1))):
-                u, v = uvof(ii, kk)
-                if ii == 0 and j == 0:
-                    pass
-                # fix seam at the back (i=seg-1 -> 0)
-                if i == seg - 1 and ii == 0:
-                    u = (2 * math.pi) / FACE_SPAN + 0.5
-                loop[uv].uv = (u, v)
+            # u is computed per face from ONE continuous angle: the wrap (u jump) is at the back of
+            # the head (a = pi), far outside the face decal. Before, the "seam fix" was applied to the
+            # column next to the face centre and squeezed the whole face texture into one thin polygon:
+            # the vertical line through every face.
+            a0 = ang(i)
+            a1 = a0 + 2 * math.pi / seg
+            for loop, (aa, kk) in zip(f.loops, ((a0, k), (a1, k), (a1, k + 1), (a0, k + 1))):
+                loop[uv].uv = (aa / FACE_SPAN + 0.5, zs[kk] / HEAD_H)
     for i in range(seg):
         j = (i + 1) % seg
         f = bm.faces.new((verts[-1][i], verts[-1][j], top))
@@ -359,7 +357,9 @@ def face_material(name, skin, eyes_png, mouth_png):
     for i, (lbl, png) in enumerate((("Eyes", eyes_png), ("Mouth", mouth_png))):
         mp = _node(nt, "ShaderNodeMapping", (-1000, -300 * i))
         mp.name = "Map" + lbl
-        mp.inputs["Scale"].default_value = (0.25, 0.25, 1)
+        # sample the cell with a small inset: linear filtering / mip maps must never pull in the
+        # neighbouring expression of the 4x4 atlas (would show as stray lines at the face edge)
+        mp.inputs["Scale"].default_value = (0.25 * (1 - 2 * CELL_INSET), 0.25 * (1 - 2 * CELL_INSET), 1)
         nt.links.new(uvn.outputs["UV"], mp.inputs["Vector"])
         tex = _node(nt, "ShaderNodeTexImage", (-800, -300 * i))
         tex.image = bpy.data.images.load(str(png), check_existing=True)
@@ -613,18 +613,25 @@ class Rig:
         black = material("#141418")
         for a in L.get("acc", []):
             if a in ("glasses", "sunglasses"):
-                z = 0.06 + HEAD_H * 0.6
-                y = -HEAD_R - 0.04
-                if a == "sunglasses":
-                    for x in (-0.24, 0.24):
-                        self._m(bm_box(0.4, 0.05, 0.26, 0.04), material("#111111", "glass" if False else "plastic"), N, (x, y, z))
-                    self._m(bm_box(0.12, 0.05, 0.05, 0.0), black, N, (0, y, z + 0.06))
-                else:
-                    for x in (-0.24, 0.24):
-                        for (sx, sz, ox, oz) in ((0.4, 0.05, 0, 0.15), (0.4, 0.05, 0, -0.15),
-                                                 (0.05, 0.3, -0.18, 0), (0.05, 0.3, 0.18, 0)):
-                            self._m(bm_box(sx, 0.05, sz, 0.0), black, N, (x + ox, y, z + oz))
-                    self._m(bm_box(0.1, 0.05, 0.05, 0.0), black, N, (0, y, z + 0.08))
+                # fitted to the painted eyes of the face atlas (faces.py: eye centres at u = 0.34 / 0.66,
+                # v = 0.53, normal eye +-0.195 high): each lens sits ON the curved head at the eye's
+                # angle, so the painted eyes never peek out under or beside it (overlapping features)
+                ang = (0.66 - 0.5) * math.degrees(FACE_SPAN)          # ~24 deg either side
+                zc = 0.06 + HEAD_H * (1 - 0.47)
+                R = HEAD_R + 0.045
+                lens_w, lens_h = 0.46, 0.44
+                for sgn in (-1, 1):
+                    t = math.radians(ang * sgn)
+                    pos = (math.sin(t) * R, -math.cos(t) * R, zc)
+                    if a == "sunglasses":
+                        self._m(bm_box(lens_w, 0.05, lens_h, 0.06), material("#101014", "plastic"), N, pos,
+                                rot=(0, 0, ang * sgn))
+                    else:
+                        for (sx, sz, ox, oz) in ((lens_w, 0.05, 0, lens_h / 2), (lens_w, 0.05, 0, -lens_h / 2),
+                                                 (0.05, lens_h, -lens_w / 2, 0), (0.05, lens_h, lens_w / 2, 0)):
+                            ob = self._m(bm_box(sx, 0.05, sz, 0.0), black, N, pos, rot=(0, 0, ang * sgn))
+                            ob.location = (pos[0] + ox * math.cos(t), pos[1] + ox * math.sin(t), zc + oz)
+                self._m(bm_box(0.12, 0.05, 0.05, 0.0), black, N, (0, -R - 0.005, zc + 0.08))
             elif a == "backpack":
                 self._m(bm_box(1.6, 0.6, 1.6, 0.15), material(L.get("hat_color", "#c0392b")), H, (0, 0.78, 1.0))
             elif a == "chain":
@@ -1084,8 +1091,9 @@ def apply_frame(ctx, anim, f, t, spec):
         from inthistown.world.faces import cell_offset
         ex, ey = cell_offset(int(a[15]))
         mx, my = cell_offset(int(a[16]))
-        rig.map_eyes.inputs["Location"].default_value = (ex, ey, 0)
-        rig.map_mouth.inputs["Location"].default_value = (mx, my, 0)
+        ins = 0.25 * CELL_INSET
+        rig.map_eyes.inputs["Location"].default_value = (ex + ins, ey + ins, 0)
+        rig.map_mouth.inputs["Location"].default_value = (mx + ins, my + ins, 0)
         held = int(a[17])
         items = spec["characters"][ci].get("held_items", [])
         for k, (name, ob) in enumerate(rig.held.items()):
