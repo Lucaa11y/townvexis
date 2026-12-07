@@ -60,6 +60,43 @@ eines Fensters (Engine hat keine Fenster-Aktion). Grandpa hat keine Funktion (St
 DB als benutzt gilt – erwartet. Nicht geprüft: Klang, Unterhaltungswert, Musikrechte.
 Tests: 47 bestanden (`.venv/bin/python -m pytest -q tests`).
 
+### Testvideo V4 v2: flüssige Stimme (`docs/reference/in_this_town_door_loading_v2.mp4`, 34,9 MB)
+Lucas Rückmeldung zu v1: Stimme abgehackt, ca. 1 s Pause nach „Mr.“, fast überall Pausen.
+Ursache und Fix in der Sprachsynthese: Commit daf3c5b (Satztrennung nicht nach Mr./Dr., mehrere Sätze
+pro Kokoro-Aufruf, Satzzeichen-Pausen gedeckelt: `stop_pause_max` 0,16 s, `comma_pause_max` 0,07 s).
+Gleiche Story, ab TTS neu produziert. QA-Dateien: `docs/reference/door_loading_v2/`.
+
+**Stille in der Sprachspur** (gemessen mit ffmpeg silencedetect, −40 dB, Pausen ≥ 0,15 s; die
+Lücken in `words.json` sind dafür ungeeignet, weil die Wortzeiten die Stille einschließen):
+
+| Sprachspur | v1 | v2 |
+|---|---|---|
+| Länge `voice.wav` | 36,97 s | 32,65 s |
+| Pausen ≥ 0,15 s / Summe | 22 / 11,5 s | 14 / 4,9 s |
+| Pausen ≥ 0,4 s | 19 | 3 |
+| längste Pause im Text | 0,67 s | 0,80 s (nach „You are late.“, Grenze zwischen zwei Synthese-Blöcken) |
+| „Mr.“ Dauer / Lücke bis „Grimm“ | 0,55 s / 0,19 s | 0,26 s / 0,04 s |
+
+`stop_pause_max`/`comma_pause_max` unverändert gelassen: Die einzige längere Restpause sitzt
+dramaturgisch passend vor dem Lehrer. Klicks an Schnittstellen und „zu gehetzt“ kann Claude nicht
+hören – bitte anhören.
+
+| Messung (qa.json v2) | Wert |
+|---|---|
+| Dauer | 33,55 s (22 Einstellungen, Ø 1,52 s, längste 2,72 s) |
+| Lautheit / True Peak | −14,0 LUFS / −1,3 dBTP |
+| Musik unter Stimme / SFX unter Stimme | 17,5 dB / −8,4 dB |
+| WER direkt / Handy | 0,029 / 0,029 |
+| Untertitel-Versatz (Median) | **0,182 s – Warnung** (Grenze 0,15 s), 106/106 Wörter |
+| Rhythmus klein / deutlich / Highlight | 1,21 / 2,66 / 3,79→3,3 s |
+| Automatische Prüfungen | 38: 34 bestanden, 1 Warnung, 0 Fehler, 3 „Mensch muss prüfen“ |
+
+Zur Warnung: Gegen Whisper gemessen liegen unsere Wortanfänge im Median 0,19 s später (v1:
+0,13 s). Whisper setzt Wortanfänge grundsätzlich früh, der Unterschied zu v1 sind also ca. 60 ms,
+gleichmäßig über das Video (kein aufsummierter Fehler aus den Pausenschnitten). Nicht nachgebessert.
+Kontaktbogen und Einzelbilder durchgesehen: keine Verdeckungen; der „SSD DOOR“-Stempel blendet in den
+ersten ca. 0,2 s der Dad-Einstellung halbtransparent aus. Tests: 50 bestanden.
+
 # Stand V3 (vorher)
 
 ## Fertig und getestet
