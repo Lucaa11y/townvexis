@@ -320,7 +320,7 @@
    "cast": [
     "me@window"
    ],
-   "act": "me:surprised; me:point",
+   "act": "me:surprised; me:look_up",
    "shot": "push",
    "hl": [
     "windows"
@@ -384,7 +384,7 @@
     "dad@left",
     "mom@far_left",
     "grandpa@center",
-    "rich@far_right"
+    "rich@right"
    ],
    "act": "dad:jump; mom:jump; grandpa:jump; teacher:jump; rich:jump",
    "shot": "medium",
