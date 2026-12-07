@@ -163,6 +163,9 @@ class Planner:
             nav = self.navs[loc]
             new_scene = loc != prev_loc
             if new_scene:
+                # align the switch with the frame grid: the shot cut and loc_index switch at
+                # round(t0*fps); characters must already stand in the new location on that frame
+                t0 = min(t0, (round(t0 * self.fps) - 0.5) / self.fps)
                 scene_id += 1
                 scene_start = t0
                 for cid, st in list(state.items()):
@@ -871,7 +874,13 @@ class Planner:
                         yaw = 0.0
                     else:
                         sc = self.cast[si]["look"]["scale"]
-                        seg = arr[si, a0:a1]
+                        seg = arr[si, a0:a1].copy()
+                        # frames where the subject is off stage (not entered yet / already left) would
+                        # aim the camera at the parking position: hold the nearest on-stage frame instead
+                        valid = np.nonzero(seg[:, 2] > -100)[0]
+                        if 0 < len(valid) < n:
+                            idx = np.searchsorted(valid, np.arange(n)).clip(0, len(valid) - 1)
+                            seg = seg[valid[idx]]
                         track = np.stack([seg[:, 0], seg[:, 1], seg[:, 2] + 4.75 * sc], 1)
                         moved = float(np.linalg.norm(track[-1, :2] - track[0, :2]))
                         if moved > 3.0 and kind not in ("wide", "reveal"):
@@ -954,6 +963,8 @@ class Planner:
                                     half = math.degrees(hfov(lens)) / 2
                                     if ang - math.degrees(math.atan2(1.4, dc)) < half:
                                         inside = True
+                            if solver.foreground_clutter(cpos[i], ctgt[i], lens):
+                                inside = True
                             face = track[i]
                             chest = (face[0], face[1], face[2] - 1.6)
                             if (not inside and solver.in_frame(cpos[i], ctgt[i], face, lens, 0.95)

@@ -94,6 +94,22 @@ class CameraSolver:
                 return True
         return False
 
+    def foreground_clutter(self, cam, target, lens, near=3.5):
+        """A prop right in front of the lens (a car roof, a counter) that fills part of the frame.
+        The ray tests only look at the subject, so this is checked separately: a 4x4x3 grid of points
+        on each nearby box, any point closer than 1.6*near and inside the frame counts."""
+        for b in self.boxes:
+            c = [min(max(cam[k], b[k]), b[k + 3]) for k in range(3)]
+            if math.dist(c, cam) >= near or (b[5] - b[2]) <= 0.4:
+                continue
+            for fx in (0.0, 0.33, 0.67, 1.0):
+                for fy in (0.0, 0.33, 0.67, 1.0):
+                    for fz in (0.0, 0.5, 1.0):
+                        q = (b[0] + (b[3] - b[0]) * fx, b[1] + (b[4] - b[1]) * fy, b[2] + (b[5] - b[2]) * fz)
+                        if math.dist(q, cam) < near * 1.6 and self.in_frame(cam, target, q, lens, 1.0):
+                            return True
+        return False
+
     def clamp(self, p):
         c = self.cb
         return [min(max(p[0], c[0]), c[2]), min(max(p[1], c[1]), c[3]), min(max(p[2], c[4]), c[5])]
@@ -152,6 +168,8 @@ class CameraSolver:
                     bad += 0.4
                 if not self.in_frame(p, target, subject, lens):
                     bad += 1.0
+                if self.foreground_clutter(p, target, lens):
+                    bad += 0.6
                 if kind == "wide":
                     for h in heads:
                         if not self.in_frame(p, target, h, lens, 0.92):

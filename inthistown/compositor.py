@@ -143,7 +143,12 @@ def pop_scale(age, dur=0.22):
     return 1.15 - 0.15 * (k - 0.6) / 0.4
 
 
-def draw_widget(canvas: Image.Image, ov: dict, t: float):
+# a stamp / warning / rarity card under an active countdown moves down by this fraction of H
+WIDGET_STACK_DY = 0.075
+
+
+def draw_widget(canvas: Image.Image, ov: dict, t: float, dy: float = 0.0):
+    """dy: extra downward shift (px) so a second widget never covers the top bar (countdown/status)."""
     W, H = canvas.size
     age = t - ov["t0"]
     left = ov["t1"] - t
@@ -174,7 +179,7 @@ def draw_widget(canvas: Image.Image, ov: dict, t: float):
                      (255, 255, 255, 255), 6)
     elif typ == "warning":
         blink = 0.75 + 0.25 * math.sin(age * 2 * math.pi * 2)
-        y = H * 0.2
+        y = H * 0.2 + dy
         d.rectangle((0, y, W, y + 140), fill=(200, 20, 20, int(220 * blink)))
         for k in range(-2, int(W / 60) + 2):   # hazard stripes
             x0 = k * 60 + (age * 120) % 60
@@ -206,7 +211,7 @@ def draw_widget(canvas: Image.Image, ov: dict, t: float):
         col = _hex(ov.get("color", "#c8c8c8"))
         sc = pop_scale(age, 0.3)
         cw, ch = 620 * sc, 210 * sc
-        cx, cy = W / 2, H * 0.2
+        cx, cy = W / 2, H * 0.2 + dy
         glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         _rounded(gd, (cx - cw / 2 - 30, cy - ch / 2 - 30, cx + cw / 2 + 30, cy + ch / 2 + 30), 60,
@@ -227,7 +232,7 @@ def draw_widget(canvas: Image.Image, ov: dict, t: float):
         sd.rounded_rectangle((8, 8, st.width - 8, st.height - 8), 24, outline=col, width=int(12 * sc))
         _text_center(sd, st.width / 2, st.height / 2, txt, f, col, 4)
         st = st.rotate(-12, expand=True, resample=Image.BICUBIC)
-        layer.alpha_composite(st, (int(W / 2 - st.width / 2), int(H * 0.22 - st.height / 2)))
+        layer.alpha_composite(st, (int(W / 2 - st.width / 2), int(H * 0.22 + dy - st.height / 2)))
     if alpha < 1:
         a = np.array(layer)
         a[..., 3] = (a[..., 3] * alpha).astype(np.uint8)
@@ -387,9 +392,11 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
             if amp > 0.5:
                 arr = np.roll(arr, (int(rng.uniform(-amp, amp)), int(rng.uniform(-amp, amp))), (0, 1))
             canvas = Image.fromarray(arr).convert("RGBA")
-            for ov in widgets:
-                if ov["t0"] <= t < ov["t1"]:
-                    draw_widget(canvas, ov, t)
+            active = [ov for ov in widgets if ov["t0"] <= t < ov["t1"]]
+            top_bar = any(ov["type"] in ("countdown", "status") for ov in active)
+            for ov in active:
+                lower = top_bar and ov["type"] in ("stamp", "warning", "rarity")
+                draw_widget(canvas, ov, t, WIDGET_STACK_DY * canvas.size[1] if lower else 0.0)
             # subtitles
             for ci, c in enumerate(chunks):
                 if c["t0"] <= t < c["t1"]:

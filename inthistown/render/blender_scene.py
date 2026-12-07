@@ -688,6 +688,33 @@ def _shade(hexc, k):
 # ============================================================== effects
 
 
+def keep_label_in_frame(ob, cam_loc, anim, half_w, margin=0.9):
+    """Slide a name label sideways so it is never cut by the frame edge (a half label like 'OR'
+    reads as an error). Same field of view as the planner: vertical 36 mm sensor, 9:16."""
+    tgt, lens = anim.get("cam_tgt"), anim.get("lens")
+    if tgt is None or not lens:
+        return
+    fwd = tgt - cam_loc
+    if fwd.length < 1e-6:
+        return
+    fwd.normalize()
+    right = fwd.cross(Vector((0, 0, 1)))
+    if right.length < 1e-6:
+        return
+    right.normalize()
+    v = ob.location - cam_loc
+    z = v.dot(fwd)
+    if z <= 0.5:
+        return
+    x = v.dot(right)
+    tan_h = math.tan(math.atan(18.0 / lens)) * 9 / 16
+    limit = tan_h * z * margin - half_w
+    if limit <= 0:
+        ob.location = ob.location - right * x          # wider than the view: centre it
+    elif abs(x) > limit:
+        ob.location = ob.location + right * (math.copysign(limit, x) - x)
+
+
 class FX:
     """3D effects. Positions are driven per frame from character data."""
 
@@ -827,9 +854,10 @@ class FX:
             m = self.main
             m.location = anchor + Vector(s.get("offset", (0, 0, 0)))
             m.location.z += 0.08 * math.sin(t * 4)
+            k = s.get("scale", 1.0) * pop * max(0.01, fade)
+            keep_label_in_frame(m, cam_loc, anim, len(s["text"]) * 0.36 * s.get("size", 1.1) * k)
             d = cam_loc - m.location
             m.rotation_euler = (math.radians(90), 0, math.atan2(d.y, d.x) + math.pi / 2)
-            k = s.get("scale", 1.0) * pop * max(0.01, fade)
             m.scale = (k, k, k)
         elif self.kind == "aura":
             a = anchor.copy()
@@ -1082,7 +1110,8 @@ def apply_frame(ctx, anim, f, t, spec):
     acc.data.color = (float(env[0]), float(env[1]), float(env[2]))
     acc.location = Vector(cam[3:6]) + Vector((0, 0, 6))
     cam_loc = Vector(cam[0:3])
-    anim_ctx = {"chars": chars, "frame": f, "scales": [c["look"]["scale"] for c in spec["characters"]]}
+    anim_ctx = {"chars": chars, "frame": f, "scales": [c["look"]["scale"] for c in spec["characters"]],
+                "cam_tgt": Vector(cam[3:6]), "lens": float(cam[6])}
     for fx in ctx["fxs"]:
         fx.update(t, cam_loc, anim_ctx)
 

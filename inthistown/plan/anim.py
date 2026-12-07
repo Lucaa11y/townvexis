@@ -295,7 +295,10 @@ def evaluate(tracks: list[CharTrack], fps: int, n_frames: int, head_pos_fn=None,
                 cur_pres = pres
             base_yaw = yaw_s
             # ---- locomotion
-            loco = next((s for s in tr.segs if s.kind in LOCOMOTION and s.t0 <= t < s.t1 and s.path), None)
+            # only movements of the current stay on stage: a run that the previous scene cut off must not
+            # drag the character back to the old location
+            loco = next((s for s in tr.segs if s.kind in LOCOMOTION and s.t0 <= t < s.t1 and s.path
+                         and s.t0 >= pres[0] - 1e-6), None)
             moving = False
             gait = None
             if loco:

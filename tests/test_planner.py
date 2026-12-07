@@ -97,3 +97,23 @@ def test_all_authored_stories_plan_clean():
         assert any(n.startswith("step_run") for n in names), st["id"]
         assert any(n.startswith("amb_") for n in names), st["id"]
         assert "riser" in names, st["id"]
+
+
+def test_scene_switch_is_frame_exact():
+    """On the first frame of a new location every character of that scene already stands there
+    (regression: characters appeared one frame late and the camera aimed at the old position)."""
+    from inthistown.story.stories import STORIES
+    from inthistown.story.generator import build_from_story
+    cfg = load_config()
+    fdir = path("cache/faces")
+    for st in STORIES:
+        d = build_from_story(st, 0, True, 7)
+        _normalize_cast(d)
+        words, dur = _fake_words(d)
+        res = Planner(d, words, dur, cfg, fdir, seed=7).plan()
+        li, ch = res["anim"]["loc_index"], res["anim"]["chars"]
+        for f in np.nonzero(np.diff(li))[0] + 1:
+            later = min(len(li) - 1, f + 4)
+            for i in range(ch.shape[0]):
+                if ch[i, later, 2] > -100:
+                    assert ch[i, f, 2] > -100 and abs(ch[i, f, 0] - ch[i, later, 0]) < 3.0, (st["id"], f, i)

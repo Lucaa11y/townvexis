@@ -261,9 +261,19 @@ class Production:
         self.mark("preview", h)
 
     def step_render(self, plan):
-        h = _h(self.state["steps"].get("plan"), "render-v1")
+        rc = _code_hash("render/blender_scene.py")
+        h = _h(self.state["steps"].get("plan"), "render-v1", rc)
         if self.done("render", h):
             return
+        fdir = self.dir / "frames"
+        if self.state.get("render_code") not in (None, rc) and fdir.exists():
+            # the scene builder changed: frames rendered with the old code are stale
+            old = list(fdir.glob("*.jpg"))
+            for fp in old:
+                fp.unlink()
+            log.info("render code changed: %d cached frames invalidated", len(old))
+        self.state["render_code"] = rc
+        self.save_state()
         self.step_preview(plan)
         self.report("render", 0.0, "starting 3D render")
         self.render_frames(plan)
