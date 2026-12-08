@@ -332,6 +332,8 @@ def mix(voice_wav: Path, duration: float, sfx_events: list[dict], out_wav: Path)
     stats = loudnorm(tmp, Path(out_wav), ac["target_lufs"], ac["true_peak_db"])
     tmp.unlink(missing_ok=True)
     quiet = speech < 0.05
+    if not quiet.any():   # fluent narration with short breaths: no fully speech-free stretch
+        quiet = speech <= np.quantile(speech, 0.1)
     music_rms_db = 20 * np.log10(np.sqrt(np.mean(music[quiet] ** 2)) + 1e-9) if quiet.any() else -99
     # SFX must never be louder than the voice where both play
     both = (speech > 0.9)

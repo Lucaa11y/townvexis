@@ -338,7 +338,7 @@
    "cast": [
     "me@center"
    ],
-   "act": "me:jump; me:run_to(far_right)",
+   "act": "me:jump; me:run_to(right)",
    "shot": "track",
    "hl": [
     "jumped"
@@ -381,9 +381,9 @@
   {
    "loc": "suburb",
    "cast": [
-    "dad@left",
+    "dad@center",
     "mom@far_left",
-    "grandpa@center",
+    "grandpa@left",
     "rich@right"
    ],
    "act": "dad:jump; mom:jump; grandpa:jump; teacher:jump; rich:jump",
@@ -427,10 +427,9 @@
   {
    "cast": [
     "me@center",
-    "dad@left",
-    "mom@right"
+    "dad@left"
    ],
-   "act": "me:freeze; dad:freeze; mom:freeze",
+   "act": "me:freeze; dad:freeze",
    "shot": "push",
    "hl": [
     "update"
