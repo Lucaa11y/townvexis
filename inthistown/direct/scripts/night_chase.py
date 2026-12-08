@@ -223,7 +223,7 @@ def direct(D):
         a = D.show(cid, S2, t_cut2, x_, -cm["size"][1] / 2 + 3.0, deck, 180)
         a.move(S2, [(x_, -cm["size"][1] / 2 + 3.0), (x_ - 10, -cm["size"][1] / 2 + 3.0)], t1=t_cut2, z=deck)
     D.sfx(t_wheels - 0.1, "tread_clank", -2)
-    D.shot(t_cut2, S3, "dolly", "crane_to_darkness", None, pos=(70.0, -70.0, 92.0), pos1=(-30.0, -38.0, 78.0),
+    D.shot(t_cut2, S3, "dolly", "crane_to_darkness", None, pos=(70.0, -112.0, 118.0), pos1=(-30.0, -100.0, 104.0),
            tgt=(-210.0, 8.0, 70.0), tgt1=(-330.0, 0.0, 95.0), lens=20, lens1=22, ease="inout")
     D.sfx(t_darkness - 0.15, "whoosh", -6)
 
@@ -281,6 +281,8 @@ def direct(D):
     t_wall = S5 + 1.05                                              # reaches the darkness during S5
     pts_a = [(gar[0] + 6.0, 0.0, deck + 0.1), (gar[0] - 10.0, 0.0, deck + 0.1), ramp_top]
     rv.set(t_rv0, "step", vis=1.0)
+    D.objects["rover_beams"].set(0.0, "step", vis=0.0)
+    D.objects["rover_beams"].set(S6 - 0.02, "step", vis=1.0)
     drive_path(D, "rover", t_rv0, t_ramp, pts_a, e="in")
     drive_path(D, "rover", t_ramp, t_ground, [ramp_top, ramp_bot], e="linear")
     far = [ramp_bot, (ramp_bot[0] - 40.0, -4.0, 0.0), (wall_front + 6.0, -10.0, 0.0), (wall_front - 30.0, -12.0, 0.0)]
@@ -338,6 +340,9 @@ def direct(D):
     nm = nc["marks"]
     n_front = nm["front"][0]
     t_c6 = t_disc - 0.12
+    inside = t_c6 - S6 >= 1.0          # a drive-through-the-dark shot only when the narration leaves time
+    if not inside:                     # (rapid voice: "Instead, he" is ~0.5 s -> cut straight to the reveal)
+        t_c6 = S6
     # in the night set the rover comes from +x (the darkness behind him) and meets NOX head-on
     p_in = [(NX + 640.0, 8.0, 0.0), (NX + 470.0, 2.0, 0.0), (NX + 300.0, -18.0, 0.0), (n_front + 90.0, -70.0, 0.0),
             (n_front + 20.0, -98.0, 0.0)]
@@ -353,8 +358,9 @@ def direct(D):
     me.look_at_point(t_thousands, (NX + 40.0, 0.0, 60.0))
     D.emit(S6, t_c6 + 0.4, "mote", track=lambda t: D.obj_point("rover", t, (0, -6.0, 4.0)), rate=40, life=1.0,
            speed=6, spread=2.0, dir=(0, 0, 0.3), colors=["#9d4edd", "#7b2cff", "#c77dff"], glow=3.0, max=50)
-    D.shot(S6, t_c6, "track", "inside_darkness", "rover", fn=lambda t: D.obj_point("rover", t),
-           offset=(12.0, -12.0, 4.5), offset1=(13.0, -9.0, 4.0), look=(-6.0, 0.0, 3.0), lens=22)
+    if inside:
+        D.shot(S6, t_c6, "track", "inside_darkness", "rover", fn=lambda t: D.obj_point("rover", t),
+               offset=(12.0, -12.0, 4.5), offset1=(13.0, -9.0, 4.0), look=(-6.0, 0.0, 3.0), lens=22)
     D.sfx(S6, "amb_darkness", dur=t_c6 - S6 + 0.3, gain_db=-2)
     D.sfx(S6, "loop_rover", dur=t_arrive - S6, gain_db=-2)
     D.sfx(t_c6 - 0.05, "reveal_swell", 1)
