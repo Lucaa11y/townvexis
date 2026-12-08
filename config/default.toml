@@ -28,20 +28,24 @@ jpeg_quality = 92
 blender_python = ""          # leave empty: the venv python with bpy is used
 
 [tts]
+# Classic Viral AI - Voice Profile 1 (binding for In This Town AND In This World, see VOICE_PROFILE.md).
+# The voice is chosen from the measured comparison tools/voice_compare.py (>= 5 takes, same text);
+# the user confirms by listening - Claude cannot hear.
 engine = "kokoro"
 model_dir = "models/kokoro"
-voice = "am_michael:0.5+am_puck:0.5"   # chosen by tools/voice_test.py (see docs/REVISION.md)
-speed = 1.15
+voice = "am_michael:0.5+am_puck:0.5"   # young male US voice, slightly synthetic timbre (model blend, no pitch shift)
+speed = 1.15                 # model speed only - the audio is never sped up afterwards
 sample_rate = 24000
-sentence_pause = 0.28        # breath between two sentences of one beat (measured = this value,
-                             # chunk edges are trimmed at -40 dB; target corridor 0.25-0.4 s)
-beat_pause = 0.38            # slightly longer breath between beats (narrator paragraph break)
-max_chunk_sentences = 1      # one sentence per model call: with 2, the model ran sentences
-                             # together (< 0.15 s, "aneinandergereiht", user feedback on v2)
+continuous = true            # whole script in as few model calls as possible (one intonation, section 20)
+max_chunk_chars = 380        # ~ the Kokoro limit (510 phoneme tokens); beats are not chunk borders
+max_chunk_sentences = 12
+stop_pause_min = 0.16        # sentence end inside a call: at least this (v2 ran sentences together < 0.15 s)
+stop_pause_max = 0.26        # ... and at most this (unintended pauses <= 0.3 s, masterplan section 19)
+ellipsis_pause = 0.36        # deliberate dramatic pause on "..." (e.g. "Not from the night...")
 comma_pause = 0.04
-max_chunk_chars = 110        # sentences read together in one model call (natural phrasing)
-stop_pause_max = 0.32        # only pauses longer than this after . ! ? are shortened (v1 had up to 0.67 s)
-comma_pause_max = 0.15       # only pauses longer than this after , ; : are shortened
+comma_pause_max = 0.12
+sentence_pause = 0.2         # between two model calls (sentence border)
+beat_pause = 0.2             # continuous mode: no extra paragraph break between beats
 
 [audio]
 # Fixed background track used for EVERY video (no substitute music exists).

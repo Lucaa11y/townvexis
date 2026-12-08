@@ -42,7 +42,8 @@ def db(x):
 
 
 def music_file(cfg=None) -> tuple[Path, bool]:
-    """(file, exists).  There is deliberately no alternative/fallback music."""
+    """(file, exists).  There is deliberately no alternative/fallback music (only the loop files already
+    cut from this very file, see music_loop.cached_loop_meta)."""
     cfg = cfg or load_config()
     p = path(cfg["audio"]["music_path"])
     return p, p.exists()
@@ -282,9 +283,11 @@ def mix(voice_wav: Path, duration: float, sfx_events: list[dict], out_wav: Path)
     ac = cfg["audio"]
     ensure_assets(path("."))
     mpath, ok = music_file(cfg)
-    if not ok:
+    from . import music_loop
+    if not ok and music_loop.cached_loop_meta(mpath, float(ac.get("music_loop_window_s", 10.0))) is None:
         raise MusicMissing(f"Background music file not found: {mpath}. Put the track there (or upload it in "
-                           f"'Stimme & Musik'); no substitute music is used.")
+                           f"'Stimme & Musik'); no substitute music is used (the checked-in loop files cut from it are used "
+                           f"when present).")
     v, vsr = sf.read(str(voice_wav), dtype="float32")
     if v.ndim > 1:
         v = v.mean(1)
@@ -298,7 +301,6 @@ def mix(voice_wav: Path, duration: float, sfx_events: list[dict], out_wav: Path)
     speech = speech_activity(voice)
 
     # V3: only the instrumental beginning of the track, as a seamless loop (the song sings later)
-    from . import music_loop
     win = float(ac.get("music_loop_window_s", 10.0))
     intro_p, loop_p, loop_meta = music_loop.ensure(mpath, win, cfg.get("qa", {}).get("asr_model", "base.en"))
     intro_a = sf.read(str(intro_p), dtype="float32", always_2d=True)[0]
@@ -352,7 +354,8 @@ def mix(voice_wav: Path, duration: float, sfx_events: list[dict], out_wav: Path)
     stats.update(music_loop=dict(start_s=loop_meta['loop_start_s'], end_s=loop_meta['loop_end_s'],
                                  window_s=loop_meta['window_s'], seam_test_passed=loop_meta['seam_test']['passed'],
                                  first_vocal_s=loop_meta['first_vocal_s']))
-    stats.update(music_file=str(mpath), music_present=True, music_lead_trim_s=round(lead_trim, 3),
+    stats.update(music_file=str(mpath), music_present=True, music_from_cached_loop=bool(loop_meta.get("from_cached_loop")),
+                 music_lead_trim_s=round(lead_trim, 3),
                  music_rms_db=round(float(music_rms_db), 1), voice_music_ratio_db=round(ratio, 1) if ratio else None,
                  duck_db=round(float(duck), 1), sfx=placed, sfx_vs_voice_peak_db=round(sfx_over, 1),
                  music_rights_confirmed=bool(ac.get("music_rights_confirmed", False)))

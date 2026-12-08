@@ -193,9 +193,31 @@ def build(src: Path, out_dir: Path, window_end: float = 10.0, asr_model: str = "
     return meta
 
 
+def cached_loop_meta(src: Path, window_end: float = 10.0) -> dict | None:
+    """Metadata of loop files already cut from `src` (checked into git), or None.
+
+    Used when the track itself is absent (it is .gitignored, e.g. in a fresh cloud checkout): the
+    intro/loop WAVs were cut from exactly this file, so they are the user's own music, not a substitute.
+    """
+    out = src.parent
+    meta_p = out / "background_loop.json"
+    if not meta_p.exists():
+        return None
+    meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    if (meta.get("source") != src.name or meta.get("window_s", [0, 0])[1] != window_end
+            or not (out / "background_intro.wav").exists() or not (out / "background_loop.wav").exists()):
+        return None
+    return meta
+
+
 def ensure(src: Path, window_end: float = 10.0, asr_model: str = "base.en") -> tuple[Path, Path, dict]:
     """Loop files for `src`, rebuilt automatically when the music file or the window changes."""
     out = src.parent
+    if not src.exists():
+        meta = cached_loop_meta(src, window_end)
+        if meta is None:
+            raise FileNotFoundError(f"music file {src} missing and no loop files cut from it")
+        return out / "background_intro.wav", out / "background_loop.wav", dict(meta, from_cached_loop=True)
     meta_p = out / "background_loop.json"
     meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else None
     if (not meta or meta.get("source") != src.name or abs(meta.get("source_mtime", 0) - src.stat().st_mtime) > 1

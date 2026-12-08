@@ -686,6 +686,162 @@ def amb_night():
     return _norm(_loop(out + cr, 0.4), 0.4)
 
 
+# ====================================================================== V6: In This World sounds
+# All procedurally synthesised (no third-party samples).  Variants (_0.._2) avoid identical repeats.
+
+def amb_wind():
+    """Loopable open-landscape wind (band-limited noise with slow gusts)."""
+    d = 6.0
+    t = _t(d)
+    gust = 0.55 + 0.45 * np.sin(2 * np.pi * 0.23 * t) * np.sin(2 * np.pi * 0.11 * t + 1)
+    x = _lp_fast(_hp_fast(_noise(d, 201), 180), 1400) * gust
+    x += _lp_fast(_hp_fast(_noise(d, 202), 2500), 5000) * 0.12 * gust ** 2
+    return _norm(_loop(x, 0.6), 0.6)
+
+
+def loop_city_rumble():
+    """Loopable rolling-city machine bed: sub rumble, gear whine and rhythmic wheel clanks."""
+    d = 4.0
+    t = _t(d)
+    x = _lp_fast(_noise(d, 203), 90) * 2.2
+    x += 0.35 * np.sin(2 * np.pi * 31 * t) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.5 * t))
+    x += 0.06 * np.sin(2 * np.pi * (210 + 6 * np.sin(2 * np.pi * 0.25 * t)) * t)          # gear whine
+    clank = np.zeros(len(t))
+    k = _lp_fast(_noise(0.12, 204), 1800) * _env(int(0.12 * SR), 0.002, 0.04)
+    for c in np.arange(0.0, d, 0.5):                                                       # wheel joints
+        i = int(c * SR)
+        clank[i:i + len(k)] += k * (1.0 if int(c * 2) % 2 == 0 else 0.6)
+    return _norm(_loop(np.tanh(x + clank * 0.8), 0.3), 0.85)
+
+
+def amb_darkness():
+    """Threatening drone of the darkness wall: detuned low tones + breathing noise."""
+    d = 6.0
+    t = _t(d)
+    x = sum(np.sin(2 * np.pi * f * t + k) for k, f in enumerate((41.0, 41.7, 61.5, 82.3))) * 0.25
+    x += _lp_fast(_noise(d, 205), 220) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.17 * t)) * 1.5
+    return _norm(_loop(np.tanh(x * 1.2), 0.6), 0.7)
+
+
+def sfx_deep_impact():
+    """Cinematic first-frame hit: sub drop + distant boom tail."""
+    t = _t(2.6)
+    x = np.sin(2 * np.pi * np.cumsum(48 * np.exp(-t * 1.1) + 24) / SR) * _env(len(t), 0.003, 1.2)
+    x += _lp_fast(_noise(2.6, 206), 400) * _env(len(t), 0.002, 0.6) * 0.8
+    x += _lp_fast(_noise(2.6, 207), 3000) * _env(len(t), 0.001, 0.05) * 0.5
+    return _norm(np.tanh(x * 1.6), 0.95)
+
+
+def _rover(seed, d=3.0):
+    t = _t(d)
+    rpm = 95 + 12 * np.sin(2 * np.pi * 0.7 * t + seed)
+    ph = 2 * np.pi * np.cumsum(rpm) / SR
+    x = np.tanh(sum(np.sin(ph * k + k) / k for k in range(1, 6)) * 1.8)
+    x += _lp_fast(_noise(d, 210 + seed), 900) * 0.25
+    return _norm(_loop(_lp_fast(x, 2600), 0.25), 0.8)
+
+
+def loop_rover():
+    """Small buggy engine (loopable)."""
+    return _rover(0)
+
+
+def sfx_wall_cross():
+    """Driving through the darkness wall: rising rush that collapses into a muffled hush."""
+    d = 1.8
+    t = _t(d)
+    k = np.minimum(1, t / 0.9)
+    rush = _hp_fast(_noise(d, 211), 400) * k ** 2 * (t < 0.95)
+    hush = _lp_fast(_noise(d, 212), 300) * np.exp(-np.maximum(0, t - 0.95) * 2.5) * (t >= 0.95) * 1.4
+    thump = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-np.maximum(0, t - 0.95) * 6) + 30) / SR) * \
+        _env(len(t), 0.002, 0.4) * 0
+    th = np.zeros(len(t))
+    i = int(0.95 * SR)
+    s2 = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-_t(0.8) * 6) + 30) / SR) * _env(int(0.8 * SR), 0.002, 0.3)
+    th[i:i + len(s2)] = s2[:len(th) - i]
+    return _norm(rush * 0.7 + hush + th * 0.9 + thump, 0.85)
+
+
+def sfx_reveal_swell():
+    """Big reveal: soft riser into a wide minor-major chord swell."""
+    d = 2.4
+    t = _t(d)
+    rise = _hp_fast(_noise(d, 213), 2000) * np.minimum(1, t / 0.6) * np.exp(-np.maximum(0, t - 0.6) * 3) * 0.3
+    chord = sum(np.sin(2 * np.pi * f * t + k) for k, f in enumerate((110.0, 164.8, 220.0, 277.2, 329.6)))
+    chord *= np.minimum(1, np.maximum(0, t - 0.3) / 0.5) * np.exp(-np.maximum(0, t - 1.2) * 1.4) * 0.22
+    return _norm(rise + _lp_fast(chord, 3000), 0.8)
+
+
+def sfx_sun_flare():
+    """Blinding light reveal: bright shimmer + impact."""
+    d = 2.2
+    t = _t(d)
+    x = _shimmer(d, 214, 5000) * np.exp(-t * 1.2) * 0.6
+    x += sum(np.sin(2 * np.pi * f * t) for f in (523.3, 659.3, 784.0, 1046.5)) * np.exp(-t * 1.6) * 0.18
+    x += np.sin(2 * np.pi * np.cumsum(70 * np.exp(-t * 4) + 32) / SR) * _env(len(t), 0.002, 0.6)
+    return _norm(np.tanh(x * 1.3), 0.9)
+
+
+def sfx_bump_rattle():
+    """The rolling school hits a bump: thud + pencils / books rattling."""
+    d = 0.9
+    t = _t(d)
+    x = np.sin(2 * np.pi * np.cumsum(90 * np.exp(-t * 10) + 40) / SR) * _env(len(t), 0.002, 0.15)
+    rng = np.random.default_rng(215)
+    for k in range(14):
+        i = int(rng.uniform(0.05, 0.6) * SR)
+        c = _hp_fast(_noise(0.03, 216 + k), 2500) * _env(int(0.03 * SR), 0.001, 0.008)
+        x[i:i + len(c)] += c * rng.uniform(0.2, 0.5)
+    return _norm(x, 0.85)
+
+
+def sfx_planet_whoosh():
+    """Long zoom-out to space: airy whoosh that opens into a high sparkle."""
+    d = 2.6
+    t = _t(d)
+    env = np.sin(np.pi * np.minimum(1, t / d)) ** 1.5
+    x = _lp_fast(_noise(d, 217), 1800) * env
+    x += _shimmer(d, 218, 6000) * np.minimum(1, t / 1.5) * np.exp(-np.maximum(0, t - 1.6) * 2) * 0.25
+    return _norm(x, 0.75)
+
+
+def amb_night_city():
+    """Hum of the night civilisation: electric hum, distant machinery, faint crowd."""
+    d = 6.0
+    t = _t(d)
+    hum = (np.sin(2 * np.pi * 60 * t) * 0.3 + np.sin(2 * np.pi * 120 * t) * 0.15) * (0.8 + 0.2 * np.sin(2 * np.pi * 0.3 * t))
+    x = hum + _lp_fast(_noise(d, 219), 160) * 1.2 + _lp_fast(_hp_fast(_noise(d, 220), 300), 1200) * 0.15
+    return _norm(_loop(x, 0.6), 0.6)
+
+
+def sfx_tread_clank():
+    """Caterpillar tread of the night city: heavy metal clanks."""
+    d = 1.2
+    out = np.zeros(int(d * SR))
+    for k, c in enumerate(np.arange(0, d - 0.15, 0.3)):
+        s = _lp_fast(_noise(0.15, 221 + k), 1200) * _env(int(0.15 * SR), 0.001, 0.05)
+        s += np.sin(2 * np.pi * 180 * _t(0.15)) * _env(int(0.15 * SR), 0.001, 0.04) * 0.4
+        i = int(c * SR)
+        out[i:i + len(s)] += s
+    return _norm(out, 0.8)
+
+
+def sfx_gasp_crowd():
+    """A crowd watching in shock (several voices' worth of filtered breath)."""
+    d = 1.0
+    t = _t(d)
+    x = sum(_lp_fast(_hp_fast(_noise(d, 222 + k), 500), 2500) * np.sin(np.pi * np.minimum(1, (t - k * 0.04) / 0.5).clip(0)) ** 2
+            for k in range(5))
+    return _norm(x * np.exp(-np.maximum(0, t - 0.5) * 4), 0.6)
+
+
+SFX_WORLD = {"amb_wind": amb_wind, "loop_city_rumble": loop_city_rumble, "amb_darkness": amb_darkness,
+             "deep_impact": sfx_deep_impact, "loop_rover": loop_rover, "wall_cross": sfx_wall_cross,
+             "reveal_swell": sfx_reveal_swell, "sun_flare": sfx_sun_flare, "bump_rattle": sfx_bump_rattle,
+             "planet_whoosh": sfx_planet_whoosh, "amb_night_city": amb_night_city, "tread_clank": sfx_tread_clank,
+             "gasp_crowd": sfx_gasp_crowd}
+
+
 SFX_V5 = {"ui_click": sfx_ui_click, "ui_pop": sfx_ui_pop, "ui_whoosh": sfx_ui_whoosh, "ui_open": sfx_ui_open,
           "access_denied": sfx_access_denied, "error_buzz": sfx_error_buzz, "comedy_boing": sfx_comedy_boing,
           "comedy_slide": sfx_comedy_slide, "sad_trombone": sfx_sad_trombone, "quest_complete": sfx_quest_complete,
@@ -709,9 +865,9 @@ SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "
        **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
        **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
        "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd,
-       **SFX_V5}
+       **SFX_V5, **SFX_WORLD}
 
-SFX_VERSION = "5"
+SFX_VERSION = "6"
 
 
 def ensure_assets(root: Path):

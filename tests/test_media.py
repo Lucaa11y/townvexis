@@ -151,3 +151,26 @@ def test_music_loop_instrumental_and_seamless():
     assert abs(len(b) / sr - meta["loop_len_s"]) < 0.01
     tr = music_loop.loop_track(sf.read(str(intro), always_2d=True)[0], b, int(40 * sr))
     assert len(tr) == int(40 * sr) and np.abs(tr).max() < 1.0
+
+
+def test_music_loop_fallback_only_uses_loops_cut_from_the_same_track(tmp_path):
+    """Without the (gitignored) track, only loop files cut from exactly that file are used; never a substitute."""
+    import json
+    import numpy as np
+    import soundfile as sf
+    import pytest
+    from inthistown.audio import music_loop
+    src = tmp_path / "background.mp3"
+    assert music_loop.cached_loop_meta(src) is None
+    with pytest.raises(FileNotFoundError):
+        music_loop.ensure(src, 10.0)
+    for name in ("background_intro.wav", "background_loop.wav"):
+        sf.write(str(tmp_path / name), np.zeros(4800, np.float32), 48000)
+    meta = {"source": "other.mp3", "window_s": [0.0, 10.0]}
+    (tmp_path / "background_loop.json").write_text(json.dumps(meta))
+    assert music_loop.cached_loop_meta(src) is None          # cut from a different track
+    meta["source"] = "background.mp3"
+    (tmp_path / "background_loop.json").write_text(json.dumps(meta))
+    assert music_loop.cached_loop_meta(src, 12.0) is None    # different window
+    intro, body, m = music_loop.ensure(src, 10.0)
+    assert m["from_cached_loop"] and intro.name == "background_intro.wav" and body.name == "background_loop.wav"

@@ -79,12 +79,15 @@ def chunk_sentences(sentences: list[str], max_chars: int = MAX_CHUNK_CHARS,
     return chunks
 
 
-def pause_cuts(ph: str, cum: np.ndarray, stop_max: float, comma_max: float) -> list[tuple[float, float]]:
+def pause_cuts(ph: str, cum: np.ndarray, stop_max: float, comma_max: float, ellipsis: float | None = None
+               ) -> list[tuple[float, float]]:
     """Time intervals (s) to remove so that no punctuation pause inside a chunk is longer than allowed.
     Phoneme j spans cum[j+1]..cum[j+2] (index 0 of the duration vector is the leading pad)."""
     cuts = []
     for j, c in enumerate(ph[:-1]):          # the final punctuation is handled by the end trim
         lim = stop_max if c in STOP_PUNCT else comma_max if c in PAUSE_PUNCT else None
+        if ellipsis and c == "…":
+            lim = ellipsis
         if lim is None or j + 2 >= len(cum):
             continue
         a, b = float(cum[j + 1]), float(cum[j + 2])
@@ -94,15 +97,39 @@ def pause_cuts(ph: str, cum: np.ndarray, stop_max: float, comma_max: float) -> l
     return cuts
 
 
-def _shift(t: float, cuts: list[tuple[float, float]]) -> float:
-    """Map a time in the uncut audio to the time after the cuts were removed."""
+def _shift(t: float, cuts: list[tuple[float, float]], inserts: list[tuple[float, float]] = ()) -> float:
+    """Map a time in the uncut audio to the time after the cuts were removed and the silences in
+    `inserts` ((time in the uncut audio, seconds)) were added."""
     d = 0.0
     for a, b in cuts:
         if t >= b:
             d += b - a
         elif t > a:
             d += t - a
+    for ti, dur in inserts:
+        if t > ti:
+            d -= dur
     return t - d
+
+
+ELLIPSIS = "…"
+
+
+def pause_inserts(ph: str, cum: np.ndarray, stop_min: float, ellipsis_pause: float | None
+                  ) -> list[tuple[float, float]]:
+    """Continuous mode (VOICE_PROFILE.md): inside one model call Kokoro sometimes runs two sentences
+    together (< 0.15 s, user feedback "aneinandergereiht").  Every sentence end inside a chunk gets at
+    least `stop_min` seconds of pause, an ellipsis ("Not from the night...") exactly `ellipsis_pause`.
+    Returns silences to add: (time in the uncut audio, seconds)."""
+    out = []
+    for j, c in enumerate(ph[:-1]):
+        if c not in STOP_PUNCT or j + 2 >= len(cum):
+            continue
+        a, b = float(cum[j + 1]), float(cum[j + 2])
+        want = ellipsis_pause if (c == ELLIPSIS and ellipsis_pause) else stop_min
+        if want and b - a < want:
+            out.append(((a + b) / 2, want - (b - a)))
+    return out
 
 
 @dataclass
@@ -194,7 +221,9 @@ class KokoroTTS:
     def synthesize(self, text: str, sentence_pause: float = 0.1, comma_pause: float = 0.0,
                    stop_pause_max: float = 0.32, comma_pause_max: float = 0.15,
                    max_chunk_chars: int = MAX_CHUNK_CHARS, segments: list[str] | None = None,
-                   beat_pause: float | None = None, max_chunk_sentences: int = MAX_CHUNK_SENTENCES):
+                   beat_pause: float | None = None, max_chunk_sentences: int = MAX_CHUNK_SENTENCES,
+                   continuous: bool = False, stop_pause_min: float = 0.0,
+                   ellipsis_pause: float | None = None, markup: str | None = None):
         """Return (audio float32 @24k, [Word]) for the full text.
 
         Several sentences are read in one model call (fluent prosody); `sentence_pause` is only
@@ -202,8 +231,21 @@ class KokoroTTS:
         `stop_pause_max` (. ! ?) and `comma_pause_max` (, ; :). `segments` (the story beats) are
         never merged across their borders, so a chunk is always one thought of the script.
         Between two beats `beat_pause` (default: `sentence_pause`) is inserted instead, a slightly
-        longer breath like a narrator's paragraph break."""
-        segs = segments if segments else [text]
+        longer breath like a narrator's paragraph break.
+
+        continuous=True (Classic Viral AI profile, VOICE_PROFILE.md): the whole script is read in as
+        few model calls as the model allows (one consistent intonation instead of sentence-by-sentence
+        takes), beats are NOT chunk borders, and sentence ends inside a call are shaped to
+        [stop_pause_min, stop_pause_max]; an ellipsis gets `ellipsis_pause`.
+
+        markup: the same text with misaki stress/pronunciation markup (`[word](-2)`,
+        `[word](/phonemes/)`, see tts/emphasis.py).  It is what the model reads; `text` stays the
+        display text the words are aligned to.  Requires continuous mode or no segments."""
+        if continuous or markup:
+            segments = None
+        segs = segments if segments else [markup or text]
+        if markup:       # chunk limits are meant for spoken characters, markup inflates the length
+            max_chunk_chars = int(max_chunk_chars * len(markup) / max(1, len(text)))
         chunks: list[str] = []
         beat_end: list[bool] = []
         for sg in segs:
@@ -231,14 +273,28 @@ class KokoroTTS:
             if n >= 1 and ph[-1] in STOP_PUNCT and n + 1 < len(cum):
                 cut_end = min(cut_end, cum[n] + 0.12)
             # remove over-long punctuation pauses inside the chunk
-            cuts = [(a, b) for a, b in pause_cuts(ph, cum, stop_pause_max, comma_pause_max)
+            ell = ellipsis_pause if continuous else None
+            cuts = [(a, b) for a, b in pause_cuts(ph, cum, stop_pause_max, comma_pause_max, ell)
                     if a >= cut_start and b <= cut_end]
+            ins = [(ti, d) for ti, d in pause_inserts(ph, cum, stop_pause_min, ell)
+                   if cut_start < ti < cut_end] if (stop_pause_min or ell) else []
             keep = np.ones(len(wav), bool)
             for a, b in cuts:
                 keep[int(a * SR):int(b * SR)] = False
             keep[:int(cut_start * SR)] = False
             keep[int(cut_end * SR):] = False
-            seg = _level(wav[keep].copy())
+            raw = wav.copy()
+            if ins:           # add silence at the sentence ends (positions in the uncut audio)
+                pieces, last = [], 0
+                kparts = []
+                for ti, d in sorted(ins):
+                    k = int(ti * SR)
+                    pieces.append(raw[last:k]); kparts.append(keep[last:k])
+                    pieces.append(np.zeros(int(d * SR), np.float32)); kparts.append(np.ones(int(d * SR), bool))
+                    last = k
+                pieces.append(raw[last:]); kparts.append(keep[last:])
+                raw, keep = np.concatenate(pieces), np.concatenate(kparts)
+            seg = _level(raw[keep].copy())
             # trim the quiet lead-in / tail the model leaves around every chunk (measured: ~0.5 s of
             # sub -40 dB audio per join), so that `sentence_pause` really is the pause between chunks
             head, seg = edge_trim(seg)
@@ -247,12 +303,16 @@ class KokoroTTS:
             if fl > 0:
                 seg[:fl] *= np.linspace(0, 1, fl)
                 seg[-fl:] *= np.linspace(1, 0, fl)
-            base = _shift(cut_start, cuts) + head
+            ins_s = sorted(ins)
+            # inserted silences shift the cut intervals too: map cuts into the padded timeline
+            def sh(t):
+                return _shift(t, cuts, ins_s)
+            base = sh(cut_start) + head
             for a, b, txt in spans:
                 if not re.search(r"[A-Za-z0-9]", txt):
                     continue
-                ws = _shift(cum[a + 1], cuts) - base + t0
-                we = (_shift(cum[b + 1], cuts) - base + t0) if b + 1 < len(cum) else ws + 0.2
+                ws = sh(cum[a + 1]) - base + t0
+                we = (sh(cum[b + 1]) - base + t0) if b + 1 < len(cum) else ws + 0.2
                 ws = max(t0, ws)
                 we = min(t0 + len(seg) / SR, we)
                 words.append(Word(txt, round(float(ws), 4), round(float(max(we, ws + 0.05)), 4),

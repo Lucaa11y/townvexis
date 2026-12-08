@@ -1,0 +1,72 @@
+{
+ "id": "night_chase",
+ "format": "world",
+ "theme": "surreal world",
+ "categories": ["surreal", "civilization", "discovery", "world mechanics"],
+ "title": "Nighttime Is Chasing Humanity",
+ "logline": "In a world where a wall of darkness chases humanity, cities live on giant wheels - until a boy drives into the night and finds a second civilisation that is running from the sun.",
+ "rule": "nighttime is chasing humanity, a moving wall of darkness",
+ "rule_words": ["night", "nighttime", "darkness", "wheels", "driving", "running", "sun", "planet", "civilizations"],
+ "pattern": "W13",
+ "patterns": ["W13", "W1", "W8"],
+ "direction": "night_chase",
+ "user_script": true,
+ "clip_end": 2600,
+ "tail": 0.45,
+ "ending_type": "symmetrical reveal (both sides flee each other's world)",
+ "world_dossier": {
+  "mechanics": "A wall of darkness sweeps around the planet at walking-city speed; behind it lies the night side, in front of it the day side; a wall of sunlight sweeps behind the night side in the same direction.",
+  "people": "The day people live their whole lives on the move: nobody has ever seen the night and nobody ever stops.",
+  "cities": "Whole dense cities stand on giant wheeled platforms with engine towers, smoke stacks, a rear exit ramp and an observation railing that faces the darkness.",
+  "society": "Status depends on how far your home is from the rear of the city; the rear railing is where people say goodbye to anything that falls behind.",
+  "technology": "Giant wheels, rolling engine towers, small rovers for supply runs, headlights that are never needed in the day.",
+  "everyday": "Schools, shops and homes never stop driving; desks rattle on bumps and nobody even looks up.",
+  "dangers": "Breakdowns, falling behind, and the darkness itself, which swallows everything that stops.",
+  "solutions": "Cities never stop; repairs are done while driving; children learn 'stay ahead' as the first rule.",
+  "absurd": "Nobody has ever turned around - so nobody ever checked what actually lives in the dark.",
+  "imbalance": "One boy drives the wrong way, crosses the darkness and finds a lantern-lit civilisation on caterpillar treads that is fleeing a wall of sunlight."
+ },
+ "world": [
+  "entire cities stand on giant wheels",
+  "the darkness wall never stops moving",
+  "schools never stop driving",
+  "desks rattle over every bump and nobody cares",
+  "the rear railing is a place of goodbyes",
+  "supply rovers leave by a rear ramp",
+  "nobody has ever seen the night",
+  "children learn 'stay ahead' as the first rule",
+  "a second civilisation lives in the dark on treads",
+  "the night people wear sunglasses and build sun shields",
+  "both civilisations circle the same planet forever"
+ ],
+ "swap_test": "Without the moving darkness there are no wheeled cities, no driving school, no crossing, no second civilisation fleeing the sun and no circular ending - nothing of the plot is left.",
+ "visual_gags": [
+  "a whole city rolling on giant wheels with a wall of darkness behind it",
+  "pencil cups jump on a bump while the students keep writing",
+  "the globe in the classroom is half day, half night",
+  "the night city carries giant black sun shields",
+  "the night people shield their eyes from the rising light",
+  "planet view: two cities chasing each other's tails forever"
+ ],
+ "cast": [{"id": "me"}, {"id": "mom"}, {"id": "dad"}, {"id": "teacher"}],
+ "seed": 17,
+ "beats": [
+  {"text": "In this world, nighttime is chasing humanity.", "phase": "hook", "hl": ["nighttime", "chasing"]},
+  {"text": "Entire cities were built on giant wheels to escape a moving wall of darkness.", "phase": "demo", "hl": ["giant", "wheels", "darkness"]},
+  {"text": "Even schools never stop driving.", "phase": "consequence", "hl": ["schools", "driving"]},
+  {"text": "But this boy accidentally drove straight into the night.", "phase": "event", "hl": ["accidentally", "night"]},
+  {"text": "Everyone thought he was gone forever.", "phase": "event", "hl": ["forever"]},
+  {"text": "Instead, he discovered thousands of people living in the darkness.", "phase": "twist", "hl": ["thousands", "darkness"]},
+  {"text": "And they were running too.", "phase": "escalation", "hl": ["running", "too"]},
+  {"text": "Not from the night... but from the sun.", "phase": "twist", "hl": ["night", "sun"]},
+  {"text": "Both civilizations had been running around the same planet for centuries, terrified of each other's world.", "phase": "resolution", "hl": ["same", "planet", "terrified"]}
+ ],
+ "retention": [
+  {"kind": "hook", "t": 0.0, "at_word": "In", "what": "giant wall of darkness chasing a whole city on wheels (first frame)"},
+  {"kind": "first_consequence", "t": 3.0, "at_word": "Entire", "what": "giant wheels close-up, then crane over the dense rolling city"},
+  {"kind": "development", "t": 7.6, "at_word": "But", "what": "the boy drives the wrong way off the rear ramp"},
+  {"kind": "big_moment", "t": 13.6, "at_word": "discovered", "what": "reveal of the second, lantern-lit civilisation (before 20 s)"},
+  {"kind": "new_question", "t": 17.0, "at_word": "running", "what": "they are running too - from what?"},
+  {"kind": "resolution", "t": 21.0, "at_word": "Both", "what": "planet view: both cities circle the planet, each fleeing the other's world"}
+ ]
+}

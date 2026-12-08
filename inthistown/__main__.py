@@ -54,6 +54,11 @@ def main(argv=None):
     w.add_argument("--port", type=int, default=8765)
     w.add_argument("--no-browser", action="store_true")
     sub.add_parser("voice-test")
+    cw = sub.add_parser("check-world", help="In This World gates: dossier, pattern, generic, swap test, retention plan")
+    cw.add_argument("path")
+    rt = sub.add_parser("retention", help="retention learning DB (real YouTube statistics only)")
+    rt.add_argument("action", choices=["add", "report"])
+    rt.add_argument("file", nargs="?")
     sub.add_parser("setup")
     a = ap.parse_args(argv)
 
@@ -163,6 +168,26 @@ def main(argv=None):
         import runpy
         from .config import ROOT
         runpy.run_path(str(ROOT / "tools" / "voice_test.py"), run_name="__main__")
+    elif a.cmd == "check-world":
+        from . import db
+        from .story import world_engine as WE
+        st = json.loads(open(a.path, encoding="utf-8").read())
+        res = WE.world_story_gates(st, db.used_stories())
+        m = res["metrics"]
+        print(f"World: pattern {st.get('pattern')} ({m['pattern']}), dossier {m['dossier']}/{len(WE.WORLD_QUESTIONS)}, "
+              f"swap share {m['swap_share']}, generic {m['generic'] or 'none'}, ~{m['est_seconds']} s")
+        for mo in m["retention"]["moments"]:
+            print(f"  [{'x' if mo['ok'] else ' '}] {mo['kind']:<18} {mo['t']} s (limit {mo['limit']}) {mo.get('what', '')}")
+        for p_ in res["problems"]:
+            print("   - FAILED:", p_)
+        print("passed" if res["passed"] else "FAILED")
+        raise SystemExit(0 if res["passed"] else 1)
+    elif a.cmd == "retention":
+        from . import retention as R
+        if a.action == "add":
+            print("gespeichert:", R.add(a.file))
+        else:
+            print(R.report())
     elif a.cmd == "setup":
         from .setup_models import main as setup_main
         setup_main()

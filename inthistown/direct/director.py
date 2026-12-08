@@ -20,13 +20,15 @@ import math
 
 import numpy as np
 
-from ..world import sets_v5
+from ..world import sets_v5, world_sets
 from ..world.characters import resolve_cast
 from .actor import Actor, NCH
 from .camera import CameraTrack, Shot, project, px_per_stud
 from .core import Curve, ease
 
 OBJ_CH = ["x", "y", "z", "rx", "ry", "rz", "sx", "sy", "sz", "vis", "aux"]
+ALL_SETS = {**sets_v5.SETS, **world_sets.WORLD_SETS}          # V6: In This World sets join the library
+ALL_WORLDS = {**sets_v5.WORLDS, **world_sets.WORLD_MOODS}
 
 
 class ObjState:
@@ -121,7 +123,7 @@ class Director:
     # ------------------------------------------------------------ building blocks
     def use_set(self, name, **kw):
         if name not in self.sets:
-            s = sets_v5.SETS[name](**kw)
+            s = ALL_SETS[name](**kw)
             self.sets[name] = s
             for o in s["objects"]:
                 self.add_object(o)
@@ -379,7 +381,7 @@ class Director:
         locations, built = [], set()
         for (name, set_name, wk) in self.locs:
             S = self.sets[set_name]
-            entry = {"name": name, "world": copy.deepcopy(sets_v5.WORLDS[wk]), "origin": S["origin"],
+            entry = {"name": name, "world": copy.deepcopy(ALL_WORLDS[wk]), "origin": S["origin"],
                      "parts": [] if set_name in built else S["parts"],
                      "lights": S["lights"] + (S.get("night_lights", []) if wk == "night" else [])}
             built.add(set_name)
@@ -390,6 +392,7 @@ class Director:
                             "frame_format": r["frame_format"], "jpeg_quality": r["jpeg_quality"],
                             "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0),
                             "exposure": r.get("exposure", 0.15)},
+                 "clip_end": float(self.story.get("clip_end", 900.0)),
                  "face_dir": str(self.face_dir), "locations": locations,
                  "characters": [{"id": c["id"], "look": c["look"], "held_items": c.get("held_items", [])}
                                 for c in self.cast],

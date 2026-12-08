@@ -156,6 +156,20 @@ def bm_sphere(r, u=18, v=12):
     return bm
 
 
+def bm_hemi(r, seg=48):
+    """Half sphere: the x >= 0 half of a UV sphere, closed with a flat cap at x = 0."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=max(12, seg // 2), radius=r)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0),
+                           plane_no=(1, 0, 0), clear_inner=True)
+    edges = [e for e in bm.edges if e.is_boundary]
+    if edges:
+        bmesh.ops.holes_fill(bm, edges=edges)
+    for f in bm.faces:
+        f.smooth = True
+    return bm
+
+
 def bm_wedge(sx, sy, sz):
     """Triangular prism: full height at +y side, sloping down to -y."""
     bm = bmesh.new()
@@ -231,9 +245,10 @@ def _part_bm(part):
     if t == "box":
         bm = bm_box(*part["s"], bevel=part.get("bevel", 0.07))
     elif t == "cyl":
-        bm = bm_cyl(part["r"], part["h"], 28 if part["r"] > 1.5 else 18)
+        bm = bm_cyl(part["r"], part["h"], part.get("seg") or (28 if part["r"] > 1.5 else 18))
     elif t == "sphere":
-        bm = bm_sphere(part["r"])
+        sg = part.get("seg")
+        bm = bm_sphere(part["r"], sg, max(8, sg // 2)) if sg else bm_sphere(part["r"])
         for f in bm.faces:
             f.smooth = True
     elif t == "wedge":
@@ -242,8 +257,12 @@ def _part_bm(part):
         bm = bmesh.new()
         bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
         bmesh.ops.scale(bm, vec=(part["s"][0], part["s"][1], 1), verts=bm.verts)
+    elif t == "hemi":                     # V6: half sphere (x >= 0 half), planets / domes / day-night shells
+        bm = bm_hemi(part["r"], part.get("seg", 48))
     else:
         return None
+    if part.get("sc"):                    # V6: non-uniform scale (ellipsoids, flattened rocks, tapered towers)
+        bmesh.ops.scale(bm, vec=tuple(part["sc"]), verts=bm.verts)
     M = Matrix.Translation(part["p"])
     if part.get("rot"):
         M = M @ Euler([math.radians(a) for a in part["rot"]], "XYZ").to_matrix().to_4x4()
@@ -1457,7 +1476,10 @@ class Emitter:
            dir [x,y,z], seed}.  Deterministic: a particle's state depends only on (seed, index, t)."""
 
     STYLE = {"gem": (0.45, "emit"), "coin": (0.6, "gold"), "sparkle": (0.22, "emit"), "clip": (0.22, "grass"),
-             "pixel": (0.55, "emit"), "confetti": (0.3, "emit"), "spark": (0.16, "emit")}
+             "pixel": (0.55, "emit"), "confetti": (0.3, "emit"), "spark": (0.16, "emit"),
+             # V6: soft puffs that grow while they rise and fade (dust behind giant wheels, darkness smoke,
+             # glowing motes); spec "grow" = size factor at the end of life, "alpha" = puff opacity
+             "dust": (1.0, "plastic"), "smoke": (1.4, "plastic"), "mote": (0.18, "emit")}
 
     def __init__(self, spec, coll):
         self.s = spec
@@ -1486,10 +1508,15 @@ class Emitter:
                 bmesh.ops.rotate(bm, verts=b2["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi, 3, "X"))
             elif st == "sparkle" or st == "spark":
                 bm = bm_box(size, size, size, 0.0)
+            elif st in ("dust", "smoke", "mote"):
+                bm = bm_sphere(size, 10, 7)
+                for f in bm.faces:
+                    f.smooth = True
             else:
                 bm = bm_box(size, size * 0.5, size * 0.15 if st in ("confetti", "clip") else size, 0.0)
             glow = spec.get("glow", 2.5)
-            ob = mesh_obj("emit_p", bm, material(c, kind if kind != "emit" else "emit", glow), coll)
+            alpha = spec.get("alpha", 0.55 if st in ("dust", "smoke") else 1.0)
+            ob = mesh_obj("emit_p", bm, material(c, kind if kind != "emit" else "emit", glow, alpha), coll)
             ob.hide_render = True
             self.objs.append(ob)
 
@@ -1529,6 +1556,9 @@ class Emitter:
             o.rotation_euler = tuple(self.spin[i] * age)
             fade = min(1.0, (life - age) / 0.15, age / 0.05 + 0.2)
             k = max(0.05, fade)
+            if s.get("grow"):                        # puffs expand over their life and shrink out at the end
+                k = (1 + (s["grow"] - 1) * age / life) * min(1.0, (life - age) / (0.35 * life), age / 0.08 + 0.3)
+                k = max(0.05, k)
             o.scale = (k, k, k)
 
 
@@ -1628,7 +1658,7 @@ def build(scene_spec, face_dir):
     cam_data.sensor_fit = "VERTICAL"
     cam_data.sensor_height = 36
     cam_data.clip_start = 0.3
-    cam_data.clip_end = 900
+    cam_data.clip_end = scene_spec.get("clip_end", 900)
     cam = bpy.data.objects.new("Cam", cam_data)
     link(cam)
     bpy.context.scene.camera = cam
