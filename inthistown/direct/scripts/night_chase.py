@@ -278,7 +278,9 @@ def direct(D):
     ramp_bot = (x_rear - 62.0, 0.0, 0.0)
     wall_front = wx0 + 0.6 * (S5 + 1.4)
     t_rv0, t_ramp, t_ground = S4 - 0.3, S4 + 0.9, S4 + 1.55
-    t_wall = S5 + 1.05                                              # reaches the darkness during S5
+    # reaches the darkness during S5; with the rapid voice S5 is only ~1.4 s long, and the hide key must
+    # come BEFORE the reappear key at S6 (else rover and boy stay invisible for the rest of the film)
+    t_wall = max(t_ground + 0.3, min(S5 + 1.05, S6 - 0.55))
     pts_a = [(gar[0] + 6.0, 0.0, deck + 0.1), (gar[0] - 10.0, 0.0, deck + 0.1), ramp_top]
     rv.set(t_rv0, "step", vis=1.0)
     drive_path(D, "rover", t_rv0, t_ramp, pts_a, e="in")
