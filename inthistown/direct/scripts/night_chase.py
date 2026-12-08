@@ -310,7 +310,7 @@ def direct(D):
            offset=(-13.0, -11.0, 5.0), offset1=(-15.0, -10.0, 6.5), look=(0, 0, 3.5), lens=24)
     D.shot(t_c4, S5, "track", "wrong_way_wide", "rover",
            fn=lambda t: D.obj_point("rover", t),
-           offset=(42.0, -34.0, 14.0), offset1=(34.0, -30.0, 12.0), look=(-90.0, 0.0, 22.0), lens=19,
+           offset=(28.0, -24.0, 10.0), offset1=(24.0, -20.0, 9.0), look=(-28.0, 0.0, 6.0), lens=19,
            punches=[(t_night1, 0.05)])
 
     # ================================================================ S5 everyone thought he was gone
@@ -391,8 +391,9 @@ def direct(D):
     me.expr(t_c7, "confused")
     me.set(t_c7, "step", hy=0.0)
     me.to(t_not + 0.35, 0.35, hy=-60.0, hp=-6.0)                     # looks back over his shoulder (-x)
-    D.shot(S7, t_c7, "dolly", "treads_people", None, pos=(NX + 60.0, -128.0, 6.0), pos1=(NX + 40.0, -124.0, 9.0),
-           tgt=(NX + 10.0, -60.0, 24.0), tgt1=(NX - 10.0, -60.0, 34.0), lens=20, lens1=21)
+    D.shot(S7, t_c7, "dolly", "treads_people", None, pos=(NX + 48.0, -108.0, nm["deck"] + 2.0),
+           pos1=(NX + 34.0, -104.0, nm["deck"] + 4.0), tgt=(NX + 8.0, -nm["size"][1] / 2, nm["deck"] + 3.0),
+           tgt1=(NX - 4.0, -nm["size"][1] / 2, nm["deck"] + 3.5), lens=20, lens1=21)   # people at the deck edge
     for k, cid in enumerate(("n6", "n7", "n8", "n9")):                # people at the deck edge look back nervously
         a = D.show(cid, S7, S9, NX + 25.0 - k * 9.0, -nm["size"][1] / 2 + 3.0, nm["deck"], 90.0)
         a.reset(S7)
@@ -400,8 +401,8 @@ def direct(D):
         a.to(S7 + 0.4 + 0.1 * k, 0.3, hy=-55.0)
     D.sfx(S7 + 0.05, "tread_clank", 0)
     D.sfx(t_running, "loop_city_rumble", dur=S9 - t_running, gain_db=-3)
-    D.shot(t_c7, S8, "track", "boy_looks_back", "me", fn=lambda t: me.head(t), offset=(8.0, -7.0, 4.5),
-           offset1=(9.0, -4.0, 5.0), look=(-6.0, 3.0, -0.5), lens=24)
+    D.shot(t_c7, S8, "track", "boy_looks_back", "me", fn=lambda t: me.head(t), offset=(5.0, -5.0, 2.6),
+           offset1=(5.5, -3.0, 2.8), look=(-3.0, 2.0, -0.6), lens=24)
     D.sfx(t_night2 - 0.1, "riser", -5)
 
     # ================================================================ S8 ... but from the sun
