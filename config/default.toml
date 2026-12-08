@@ -28,24 +28,29 @@ jpeg_quality = 92
 blender_python = ""          # leave empty: the venv python with bpy is used
 
 [tts]
-# Classic Viral AI - Voice Profile 1 (binding for In This Town AND In This World, see VOICE_PROFILE.md).
-# The voice is chosen from the measured comparison tools/voice_compare.py (>= 5 takes, same text);
-# the user confirms by listening - Claude cannot hear.
+# Rapid-Fire Viral AI - Voice Profile 2 (Luca 2026-12-08: "Stimme von K1 und Sprachstil von K2",
+# tools/voice_lab variant K4; binding for In This Town AND In This World, see VOICE_PROFILE.md).
+# Claude cannot hear: the choice is Luca's, the numbers are measured.
 engine = "kokoro"
 model_dir = "models/kokoro"
-voice = "am_michael:0.5+am_puck:0.5"   # young male US voice, slightly synthetic timbre (model blend, no pitch shift)
-speed = 1.15                 # model speed only - the audio is never sped up afterwards
+voice = "am_michael:0.5+am_puck:0.5"   # K1 voice: young male US, slightly synthetic (model blend, no pitch shift)
+speed = 1.15                 # start value; the rapid profile calibrates the model speed to target_wpm
 sample_rate = 24000
-continuous = true            # whole script in as few model calls as possible (one intonation, section 20)
+profile = "rapid"            # flow punctuation + stress markup + pause tightening (tts/rapid.py, tts/emphasis.py)
+target_wpm = 225             # K2 style: ~225 words per minute through the model's own speed (no post speed-up)
+emphasis = true              # meaning-based misaki stress markup (function words unstressed)
+flow_punctuation = true      # inner sentence ends read as commas: no falling pitch at every period
+sentence_gap = 0.11          # pauses after tightening: clause/sentence breaks ...
+phrase_gap = 0.07            # ... and shorter phrase gaps (word edges protected, crossfaded)
+continuous = true            # whole script in as few model calls as possible (one intonation)
 max_chunk_chars = 380        # ~ the Kokoro limit (510 phoneme tokens); beats are not chunk borders
 max_chunk_sentences = 12
-stop_pause_min = 0.16        # sentence end inside a call: at least this (v2 ran sentences together < 0.15 s)
-stop_pause_max = 0.26        # ... and at most this (unintended pauses <= 0.3 s, masterplan section 19)
-ellipsis_pause = 0.36        # deliberate dramatic pause on "..." (e.g. "Not from the night...")
-comma_pause = 0.04
-comma_pause_max = 0.12
-sentence_pause = 0.2         # between two model calls (sentence border)
-beat_pause = 0.2             # continuous mode: no extra paragraph break between beats
+stop_pause_min = 0.0
+stop_pause_max = 0.12
+comma_pause = 0.0
+comma_pause_max = 0.06
+sentence_pause = 0.08        # between two model calls
+beat_pause = 0.08
 
 [audio]
 # Fixed background track used for EVERY video (no substitute music exists).

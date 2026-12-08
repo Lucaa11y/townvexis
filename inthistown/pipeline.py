@@ -122,11 +122,15 @@ class Production:
         cfg = load_config()
         t = cfg["tts"]
         text = " ".join(b["text"] for b in story["beats"])
+        rapid = t.get("profile") == "rapid"
         h = _h(text, t["voice"], t["speed"], t["sentence_pause"], t.get("stop_pause_max", 0.32),
                t.get("comma_pause_max", 0.15), t.get("max_chunk_chars", 110), t.get("beat_pause"),
                t.get("max_chunk_sentences", 2), "v4-natural-edgetrim", t.get("continuous", False),
                t.get("stop_pause_min", 0.0), t.get("ellipsis_pause"),
-               [b["text"] for b in story["beats"]])     # beat split changes pauses
+               [b["text"] for b in story["beats"]],     # beat split changes pauses
+               {k: t.get(k) for k in ("profile", "target_wpm", "emphasis", "flow_punctuation", "sentence_gap",
+                                      "phrase_gap")} if rapid else None,
+               _code_hash("tts/rapid.py", "tts/emphasis.py", "tts/kokoro_engine.py") if rapid else None)
         if self.done("tts", h) and (self.dir / "voice.wav").exists():
             return self.jload("words.json")
         self.report("tts", 0.1, "synthesising narration")
@@ -134,31 +138,71 @@ class Production:
         eng = get_engine(cfg)
         speed = t["speed"]
         max_audio = cfg["video"]["max_seconds"] - 1.0
+        markup = None
+        if rapid:
+            # Rapid-Fire Viral AI (Voice Engine V2, VOICE_PROFILE.md): sentence ends inside the script
+            # become commas (continuation tone), meaning-based stress markup, pauses tightened after
+            # synthesis, model speed calibrated to target_wpm (no post speed-up).
+            from .tts import emphasis as E
+            spoken = E.flow_punctuation(text) if t.get("flow_punctuation", True) else text
+            keys = [w for b in story["beats"] for w in (b.get("hl") or [])]
+            markup = E.kokoro_markup(E.analyze(spoken, keys)) if t.get("emphasis", True) else spoken
+
+        def synth(sp):
+            eng.speed = sp
+            a, ws = eng.synthesize(text, t["sentence_pause"],
+                                   stop_pause_max=t.get("stop_pause_max", 0.32),
+                                   comma_pause_max=t.get("comma_pause_max", 0.15),
+                                   max_chunk_chars=t.get("max_chunk_chars", 110),
+                                   segments=[b["text"] for b in story["beats"]],
+                                   beat_pause=t.get("beat_pause"),
+                                   max_chunk_sentences=t.get("max_chunk_sentences", 2),
+                                   continuous=t.get("continuous", False),
+                                   stop_pause_min=t.get("stop_pause_min", 0.0),
+                                   ellipsis_pause=t.get("ellipsis_pause"), markup=markup)
+            if rapid:
+                a, ws = self._rapid_post(a, ws, t, SR)
+            return a, ws
+
+        if rapid and t.get("target_wpm"):
+            from .tts.rapid import wpm
+            audio, words = synth(speed)
+            got = wpm(text, len(audio) / SR)
+            speed = round(float(np.clip(speed * t["target_wpm"] / got, 0.8, 1.8)), 3)
         for attempt in range(4):
-            eng.speed = speed
-            audio, words = eng.synthesize(text, t["sentence_pause"],
-                                          stop_pause_max=t.get("stop_pause_max", 0.32),
-                                          comma_pause_max=t.get("comma_pause_max", 0.15),
-                                          max_chunk_chars=t.get("max_chunk_chars", 110),
-                                          segments=[b["text"] for b in story["beats"]],
-                                          beat_pause=t.get("beat_pause"),
-                                          max_chunk_sentences=t.get("max_chunk_sentences", 2),
-                                          continuous=t.get("continuous", False),
-                                          stop_pause_min=t.get("stop_pause_min", 0.0),
-                                          ellipsis_pause=t.get("ellipsis_pause"))
+            audio, words = synth(speed)
             dur = len(audio) / SR
             if dur <= max_audio:
                 break
             # too long: speak slightly faster (never more than +10 %), else the story must change
             speed = round(speed * min(1.05, max_audio / dur + 0.01), 3)
-            if speed > t["speed"] * 1.1:
+            if speed > t["speed"] * 1.1 and not rapid:
                 raise StoryTooLong(f"narration {dur:.1f}s > {max_audio:.1f}s even at faster speed")
+        else:
+            raise StoryTooLong(f"narration {dur:.1f}s > {max_audio:.1f}s")
         write_wav(self.dir / "voice.wav", audio)
         data = {"words": [w.to_dict() for w in words], "duration": len(audio) / SR, "speed": speed,
                 "voice": t["voice"]}
+        if rapid:
+            from .tts.rapid import measure
+            data["voice_measure"] = measure(audio, SR, text)
+            data["markup"] = markup
         self.jsave("words.json", data)
         self.mark("tts", h)
         return data
+
+    @staticmethod
+    def _rapid_post(audio, words, t, sr):
+        """trim lead-in -> tighten pauses -> trim tail; word times follow every cut."""
+        from .tts import rapid as R
+        a, start = R.trim_edges(audio, sr, tail=0.06, return_start=True)
+        a, rep = R.tighten(a, sr, t.get("sentence_gap", 0.11), t.get("phrase_gap", 0.07))
+        a = R.trim_edges(a, sr, tail=0.06)
+        end = len(a) / sr
+        for w in words:
+            w.start = round(max(0.0, min(end, rep.remap(max(0.0, w.start - start)))), 4)
+            w.end = round(max(w.start + 0.05, min(end, rep.remap(max(0.0, w.end - start)))), 4)
+        return R.level(a), words
 
     def step_plan(self, story, words):
         cfg = load_config()

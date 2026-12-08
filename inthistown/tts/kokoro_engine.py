@@ -69,7 +69,21 @@ def chunk_sentences(sentences: list[str], max_chars: int = MAX_CHUNK_CHARS,
     """Group consecutive sentences (at most `max_sentences`) into chunks the model reads in one go."""
     chunks: list[str] = []
     count = 0
-    for s in sentences:
+    split: list[str] = []
+    for s in sentences:          # a sentence longer than the model limit is split at commas
+        if len(s) <= max_chars:
+            split.append(s)
+            continue
+        cur = ""
+        for part in re.split(r"(?<=,)\s+", s):
+            if cur and len(cur) + 1 + len(part) > max_chars:
+                split.append(cur)
+                cur = part
+            else:
+                cur = f"{cur} {part}".strip()
+        if cur:
+            split.append(cur)
+    for s in split:
         if chunks and count < max_sentences and len(chunks[-1]) + 1 + len(s) <= max_chars:
             chunks[-1] += " " + s
             count += 1

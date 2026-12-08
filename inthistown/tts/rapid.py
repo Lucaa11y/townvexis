@@ -80,6 +80,15 @@ class TightenReport:
     changed: int
     before_max: float
     after_max: float
+    cuts: list = None            # [(time in the input where the cut starts, seconds removed)]
+
+    def remap(self, t: float) -> float:
+        """Input time -> output time (for word timestamps)."""
+        out = t
+        for c, d in self.cuts or []:
+            if t > c:
+                out -= min(d, t - c)
+        return out
 
 
 def tighten(a: np.ndarray, sr: int, sentence_gap: float = 0.11, phrase_gap: float = 0.07,
@@ -101,6 +110,7 @@ def tighten(a: np.ndarray, sr: int, sentence_gap: float = 0.11, phrase_gap: floa
     last = 0
     removed = 0.0
     changed = 0
+    cuts = []
     for s, e in pauses:
         L = e - s
         target = sentence_gap if L >= long_from else phrase_gap
@@ -123,22 +133,23 @@ def tighten(a: np.ndarray, sr: int, sentence_gap: float = 0.11, phrase_gap: floa
         pieces.append(head)
         last = cut_b
         removed += (cut_b - cut_a - xf) / sr
+        cuts.append(((cut_a + xf) / sr, (cut_b - cut_a - xf) / sr))
         changed += 1
     pieces.append(a[last:].astype(np.float32))
     out = np.concatenate(pieces) if pieces else a.astype(np.float32)
     after = max([e - s for s, e in inner_pauses(out, sr, 0.02, thresh_db)] or [0.0])
-    return out, TightenReport(round(removed, 3), changed, round(before, 3), round(after, 3))
+    return out, TightenReport(round(removed, 3), changed, round(before, 3), round(after, 3), cuts)
 
 
 def trim_edges(a: np.ndarray, sr: int, lead: float = 0.0, tail: float = 0.06,
-               thresh_db: float | None = None) -> np.ndarray:
+               thresh_db: float | None = None, return_start: bool = False):
     """Speech starts after `lead` s (0 = immediately) and the take ends `tail` s after the last
     audible frame (enough for the final consonant's decay).  A 3 ms fade-in avoids a click."""
     th = silence_threshold_db(a, sr) if thresh_db is None else thresh_db
     db = _frames_db(a, sr)
     loud = np.nonzero(db >= th)[0]
     if not len(loud):
-        return a
+        return (a, 0.0) if return_start else a
     n = int(FRAME * sr)
     s = max(0, loud[0] * n - int(0.01 * sr))        # 10 ms before the first audible frame
     e = min(len(a), (loud[-1] + 1) * n + int(tail * sr))
@@ -149,7 +160,7 @@ def trim_edges(a: np.ndarray, sr: int, lead: float = 0.0, tail: float = 0.06,
         out[-f:] *= np.linspace(1, 0, f, dtype=np.float32)
     if lead > 0:
         out = np.concatenate([np.zeros(int(lead * sr), np.float32), out])
-    return out
+    return (out, s / sr - lead) if return_start else out
 
 
 def _ffmpeg_has_rubberband() -> bool:
@@ -286,7 +297,7 @@ def rapid_chain(a: np.ndarray, sr: int, text: str, target_wpm: float | None = No
     x = trim_edges(a, sr, tail=0.06)
     if tighten_audio:
         x, rep = tighten(x, sr, sentence_gap, phrase_gap)
-        info["tighten"] = rep.__dict__
+        info["tighten"] = {k: v for k, v in rep.__dict__.items() if k != "cuts"}
     if target_wpm:
         cur = wpm(text, len(x) / sr)
         want = target_wpm / cur

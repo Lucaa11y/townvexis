@@ -12,7 +12,7 @@
  "direction": "night_chase",
  "user_script": true,
  "clip_end": 2600,
- "tail": 0.45,
+ "tail": 0.3,
  "ending_type": "symmetrical reveal (both sides flee each other's world)",
  "world_dossier": {
   "mechanics": "A wall of darkness sweeps around the planet at walking-city speed; behind it lies the night side, in front of it the day side; a wall of sunlight sweeps behind the night side in the same direction.",

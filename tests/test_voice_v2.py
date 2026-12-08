@@ -74,3 +74,21 @@ def test_flow_punctuation_keeps_only_last_period():
     f = E.flow_punctuation(s)
     assert f.count(".") == 1 and f.endswith("sun.")
     assert ", entire cities drive, not from the night" in f
+
+
+def test_rapid_post_remaps_word_times():
+    from inthistown.pipeline import Production as Pipeline
+    from inthistown.tts.kokoro_engine import Word, chunk_sentences
+    a = _take()
+    # burst onsets in the raw take: 0.3, 1.55, 2.24, 2.99
+    ws = [Word("one", 0.30, 1.1, ""), Word("two", 1.55, 2.15, ""), Word("three", 2.24, 2.74, ""),
+          Word("four", 2.99, 3.69, "")]
+    out, ws = Pipeline._rapid_post(a, ws, {}, SR)
+    assert ws[0].start < 0.02
+    for w in ws[1:]:          # every remapped onset sits right after a quiet->loud edge
+        i = int(w.start * SR)
+        assert np.abs(out[i:i + int(0.03 * SR)]).max() > 0.05
+        assert np.abs(out[max(0, i - int(0.03 * SR)):max(1, i - int(0.015 * SR))]).max() < 0.05
+    assert ws[-1].end <= len(out) / SR + 1e-6
+    long = "a" * 50 + ", " + "b" * 50 + ", " + "c" * 50 + "."
+    assert all(len(c) <= 110 for c in chunk_sentences([long], 110, 12))
