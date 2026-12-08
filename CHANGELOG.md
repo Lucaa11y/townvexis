@@ -1,5 +1,15 @@
 # Changelog
 
+
+## 2026-12-08 - Battle Pass V2 "Rapid-Fire" (voice & pacing rework)
+* New standard voice (VOICE_PROFILE.md, `[tts.rapid]`): Kokoro K1 timbre (michael+puck) + K2 delivery
+  (225 WPM by model speed, stress markup from the story's `"stress"` list), one take, pause tightening,
+  forced alignment (`tts/align.py`). Qwen3-TTS (Aiden) path with per-sentence mode and polish filters kept.
+* Subtitles: one word per spoken word (`max_words = 1`, size 108), no overlap even for very short words.
+* Director script `battle_pass.py` re-timed to the V2 script (all scenes/UI/SFX word-synced).
+* Result: `output/in_this_town_battle_pass_v2_rapid_fire.mp4` 28.93 s, QA passed (0 fails), WER 0.00,
+  longest pause 0.16 s (v1: 0.43 s, 15 pauses / 5.4 s), Lamborghini on screen at 16.6 s.
+
 ## V5 – Battle-Pass-Video & visuelles Qualitäts-Update (2026-12-08)
 * **Director V5** (`inthistown/direct/`): handgeführte Regie mit Wortsynchronisation, 25 Figurenkanälen,
   Weltzustand (Objekte erscheinen/verschwinden, Rasen wird gemäht, Räder drehen), Kameratypen

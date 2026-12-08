@@ -41,3 +41,9 @@ Would you buy the Premium Pass? 👇
 
 Note: the narration says "Lamborghini" (user script); the car in the image is our own generic
 supercar model without a brand logo.
+
+## V2 Rapid-Fire (2026-12-08)
+Script = user's V2 script (105 words, `data/stories/battle_pass_v2.json`, with `"stress"` list). Voice K1+K2
+(VOICE_PROFILE.md), one-word subtitles. 28.93 s, QA passed. Timeline: Lamborghini 16.62 s, mansion 18.42 s,
+baby 25.74 s. Voice rounds: Qwen Q4 (reverb, wrong stress) -> Q4 dry/stress list (sounds AI) ->
+per-sentence + filters -> K1 timbre + K2 delivery (chosen).

@@ -71,6 +71,8 @@ Reinstall: README / `install_windows.bat` steps; the music file must come from t
 
 **Reference videos:** `docs/reference/` (sneeze_teleport v1/v2 on main; door_loading v1/v2/v3 +
 `door_loading*/qa.json, contact_sheet.jpg` on v4-story-engine). Last production:
+`output/battle_pass_v2` (Rapid-Fire rework, K1+K2 voice, one-word subtitles, 28.93 s, QA passed, 0 fails;
+`output/in_this_town_battle_pass_v2_rapid_fire.mp4`); before:
 `output/battle_pass_v1` (hand-directed V5 film, 33.58 s, QA passed, 0 fails; `output/in_this_town_battle_pass_v1.mp4`).
 Directed films: `docs/DIRECTOR_V5.md`, preview tool `tools/director_preview.py`; dense city is binding
 (STYLE_GUIDE "Dichte Stadt", `world/citygen.py`).
