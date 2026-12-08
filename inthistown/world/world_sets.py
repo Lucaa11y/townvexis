@@ -425,9 +425,13 @@ def ground_plane(cx, cy, size, color="#d2a86a", m="concrete"):
              "tag": "ground"}]
 
 
-def terrain_scroll(oid, cx, cy, period=600.0, span_y=900.0, reps=3, style="plain", seed=9):
+def terrain_scroll(oid, cx, cy, period=600.0, span_y=900.0, reps=3, style="plain", seed=9, lane=None):
     """Landscape detail that scrolls under a moving city.  The object is moved by the director with
-    x(t) = cx - (v*t mod period); the content repeats every `period` studs so the loop is seamless."""
+    x(t) = cx - (v*t mod period); the content repeats every `period` studs so the loop is seamless.
+    `lane` = (y0, y1) relative band where vehicles/characters stand still while the land scrolls:
+    only flat details there (a scrolling boulder would swallow a parked rover - preview 2026-12-08)."""
+    def tall_ok(y, reach):
+        return lane is None or not (lane[0] - reach <= y <= lane[1] + reach)
     r = random.Random(seed)
     p = Prop(0, 0, 0)
     pal = {"plain": dict(rock=["#a47148", "#8d6e63", "#b08968"], tuft=["#7cb342", "#9ccc65", "#c0ca33"],
@@ -441,6 +445,8 @@ def terrain_scroll(oid, cx, cy, period=600.0, span_y=900.0, reps=3, style="plain
         for _ in range(n_rock):
             x, y = ox + rr.uniform(-period / 2, period / 2), rr.uniform(-span_y / 2, span_y / 2)
             s = rr.uniform(1.5, 6.0)
+            if s > 2.5 and not tall_ok(y, s * 1.4):
+                continue
             p.sphere(s, (x, y, s * 0.25), rr.choice(pal["rock"]), "concrete", sc=[1.4, 1.0, 0.6], seg=10,
                      solid=False)
         for _ in range(n_tuft):
@@ -453,10 +459,14 @@ def terrain_scroll(oid, cx, cy, period=600.0, span_y=900.0, reps=3, style="plain
                   rot=(0, 0, rr.uniform(-40, 40)), solid=False, bevel=0)
         for _ in range(int(period / 60)):        # low dunes
             x, y = ox + rr.uniform(-period / 2, period / 2), rr.uniform(-span_y / 2, span_y / 2)
+            if not tall_ok(y, 40.0):
+                continue
             p.sphere(rr.uniform(12, 26), (x, y, -4), pal["dune"], "concrete", sc=[2.2, 1.4, 0.35], seg=14, solid=False)
         for _ in range(int(period / 40)):        # bigger boulders: readable motion in wide shots
             x, y = ox + rr.uniform(-period / 2, period / 2), rr.uniform(-span_y / 2, span_y / 2)
             s = rr.uniform(6, 12)
+            if not tall_ok(y, s * 1.4):
+                continue
             p.sphere(s, (x, y, s * 0.3), rr.choice(pal["rock"]), "concrete", sc=[1.3, 1.1, 0.75], seg=12, solid=False)
     del r
     return M.obj(oid, (cx, cy, 0.0), p.parts, kind="terrain", period=period)
@@ -730,7 +740,7 @@ def day_plain(ox=0.0, oy=0.0, seed=12):
     for sy in (-81, 81):        # the giant wheels' ruts behind the city (continuous -> no visible scroll)
         parts.append({"t": "box", "s": [2400, 10, 0.12], "p": [ox - 1350, oy + sy, 0.05], "c": "#b48a52",
                       "m": "concrete", "solid": False, "tag": "rut"})
-    objects = [terrain_scroll("day_terrain", ox, oy, 600.0, 1000.0, 3, "plain", seed),
+    objects = [terrain_scroll("day_terrain", ox, oy, 600.0, 1000.0, 3, "plain", seed, lane=(-30.0, 12.0)),
                world_wall("dark_wall", ox - 470, oy, "dark", seed=seed)]
     return {"name": "day_plain", "origin": [ox, oy], "parts": parts, "objects": objects, "lights": [],
             "worlds": ["plain_day"], "marks": {"wall_x": ox - 470}}
@@ -742,7 +752,7 @@ def night_plain(ox=5000.0, oy=0.0, seed=31):
     for sy in (-61, 61):
         parts.append({"t": "box", "s": [2400, 16, 0.12], "p": [ox - 1350, oy + sy, 0.05], "c": "#1b1929",
                       "m": "concrete", "solid": False, "tag": "rut"})
-    objects = [terrain_scroll("night_terrain", ox, oy, 600.0, 1000.0, 3, "night", seed),
+    objects = [terrain_scroll("night_terrain", ox, oy, 600.0, 1000.0, 3, "night", seed, lane=(-135.0, 20.0)),
                world_wall("light_wall", ox - 700, oy, "light", height=420, seed=seed)]
     return {"name": "night_plain", "origin": [ox, oy], "parts": parts, "objects": objects, "lights": [],
             "worlds": ["deep_night"], "marks": {"wall_x": ox - 700}}
