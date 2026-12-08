@@ -103,32 +103,50 @@ def badge(D, a, t0, t1, levels, premium=False, lift=1.1, **kw):
 def direct(D):
     W = D.find
     T_END = D.duration
-    # ---- word marks (narration sync)
+    # ---- word marks (narration sync; V2 rapid-fire script, one continuous take)
+    # "In this town, everything has a Battle Pass, so you need level five just to unlock breakfast and level
+    #  ten to use the bathroom. Even at school, kids complete daily quests instead of homework, but this boy
+    #  bought the Premium Battle Pass and instantly unlocked rich parents. He started grinding XP by mowing
+    #  thousands of lawns until he unlocked a Lamborghini at level fifty and a golden mansion at level one
+    #  hundred. He thought he'd finally completed life, but the next morning, a new season started, his level
+    #  reset to one, and he woke up as a baby with one new quest: complete the tutorial."
     t_battle = W("battle")
+    t_so = W("so")
     t_need, t_five, t_breakfast = W("need"), W("five"), W("breakfast")
+    t_and_ten = W("and", after=t_breakfast)
     t_ten, t_bathroom = W("ten"), W("bathroom")
+    t_even = W("even")
     t_school, t_daily, t_quests, t_homework = W("school"), W("daily"), W("quests"), W("homework")
     t_but1, t_premium, t_unlocked1, t_rich = W("but"), W("premium"), W("unlocked"), W("rich")
+    t_he1 = W("he", after=t_rich)
     t_started, t_xp, t_mowing, t_thousands, t_lawns = W("started"), W("xp"), W("mowing"), W("thousands"), W("lawns")
-    t_fifty_at = W("at", after=t_lawns)
-    t_fifty = W("fifty")
-    t_unlocked2 = W("unlocked", after=t_fifty)
+    t_until = W("until")
+    t_unlocked2 = W("unlocked", after=t_until)          # level-up 50 lands here
     t_lambo, t_lambo_end = W("lamborghini"), W("lamborghini", end=True)
-    t_hundred_at = W("at", after=t_lambo)
+    t_fifty = W("fifty")
+    t_and_m = W("and", after=t_fifty)
+    t_golden, t_mansion = W("golden"), W("mansion")
     t_hundred = W("hundred")
-    t_received, t_golden, t_mansion = W("received"), W("golden"), W("mansion")
+    t_he2 = W("he", after=t_hundred)
     t_thought, t_completed, t_life = W("thought"), W("completed"), W("life")
     t_but2 = W("but", after=t_life)
     t_morning, t_new, t_season, t_started2 = W("morning"), W("new"), W("season"), W("started", after=t_life)
     t_reset_lv, t_reset, t_one = W("level", after=t_started2), W("reset"), W("one", after=t_started2)
+    t_and_woke = W("and", after=t_one)
     t_woke = W("woke")
-    t_baby, t_notif, t_head = W("baby"), W("notification"), W("head")
+    t_baby = W("baby")
+    t_notif = W("one", after=t_baby)                    # "with one new quest:"
+    t_head = W("quest", after=t_baby)
     t_complete, t_tutorial_end = W("complete", after=t_head), W("tutorial", end=True)
+    # v1 names kept for the scene code below
+    t_received = t_golden - 0.12
+    t_fifty_at, t_hundred_at = t_until, t_and_m
 
-    # scene boundaries (cuts land on the first word of each sentence)
-    S1, S2, S3, S4 = 0.0, t_need - 0.27, t_ten - 0.42, t_school - 0.05
-    S5, S6, S7, S8 = t_but1 - 0.04, t_started - 0.62, t_fifty_at - 0.05, t_hundred_at - 0.05
-    S9, S10, S11 = t_thought - 0.48, t_but2 - 0.02, t_woke - 0.02
+    # scene boundaries: the narration has (almost) no pauses, so cuts land right before the first word of
+    # the clause they illustrate
+    S1, S2, S3, S4 = 0.0, t_so - 0.03, t_and_ten - 0.03, t_even - 0.03
+    S5, S6, S7, S8 = t_but1 - 0.03, t_he1 - 0.03, t_until - 0.03, t_and_m - 0.03
+    S9, S10, S11 = t_he2 - 0.03, t_but2 - 0.03, t_and_woke - 0.03
 
     # ---- locations / lighting moods
     D.location("town_day", "town", "day")
@@ -186,11 +204,12 @@ def direct(D):
     D.objects["chandelier"].set(0, "step", vis=0.0)
 
     # =========================================================== persistent HUD: battle pass bar
-    lv_keys = [(0.0, 3, 0.35), (t_quests - 0.2, 3, 0.35), (t_homework + 0.1, 4, 0.25), (S6 + 0.2, 4, 0.25),
-               (t_mowing, 12, 0.4), (t_thousands + 0.25, 23, 0.3), (t_lawns + 0.35, 37, 0.5),
-               (S7 - 0.05, 49, 0.9), (t_fifty + 0.15, 50, 0.05), (t_lambo_end, 50, 0.4), (t_hundred - 0.1, 99, 0.6),
-               (t_hundred + 0.25, 100, 1.0)]
-    levelups = [t_homework + 0.1, t_mowing, t_thousands + 0.25, t_lawns + 0.35, t_fifty + 0.15, t_hundred + 0.25]
+    t_lv100 = t_hundred - 0.3          # "...at level ONE hundred": the bar hits 100 with the number
+    lv_keys = [(0.0, 3, 0.35), (t_quests - 0.2, 3, 0.35), (t_homework + 0.05, 4, 0.25), (S6 + 0.1, 4, 0.25),
+               (t_mowing, 12, 0.4), (t_thousands + 0.1, 23, 0.3), (t_lawns, 37, 0.5),
+               (S7 - 0.02, 49, 0.9), (t_unlocked2, 50, 0.05), (t_lambo_end, 50, 0.4), (t_lv100 - 0.15, 99, 0.6),
+               (t_lv100, 100, 1.0)]
+    levelups = [t_homework + 0.05, t_mowing, t_thousands + 0.1, t_lawns, t_unlocked2, t_lv100]
     D.ui("xp_bar", 0.25, t_reset_lv - 0.1, keys=lv_keys, levelups=levelups, premium_t=t_premium + 0.12,
          title="BATTLE PASS")
     D.sfx(0.25, "ui_whoosh")
@@ -513,18 +532,19 @@ def direct(D):
 
     # =========================================================== S7 level 50: supercar
     me.reset(S7)
-    me.place(S7, 99.0, 12.5, 0, 90.0)
+    me.place(S7, 104.0, 12.5, 0, 90.0)
     me.pose(S7, "stand", e="step")
     me.expr(S7, "happy")
-    me.move(S7, [(99.0, 12.5), (105.5, 12.5)], t1=t_unlocked2 - 0.35)
-    me.pose(t_fifty + 0.35, "cheer", e="back")
-    me.expr(t_fifty + 0.3, "laugh")
-    me.hop(t_fifty + 0.35, 1.0, 0.4)
-    D.ui("level_up", t_fifty + 0.05, t_unlocked2 - 0.1, level=50, color=MINT, y=0.34)
-    D.sfx(t_fifty + 0.05, "level_up")
-    D.emit(t_fifty + 0.1, t_fifty + 0.3, "confetti", track=lambda t: me.head(t) + np.array([0, 0, 2.0]), rate=160,
+    # "until he UNLOCKED a LAMBORGHINI at level fifty": level-up on "unlocked", the car lands on "Lamborghini"
+    me.pose(t_unlocked2 + 0.05, "cheer", e="back")
+    me.expr(t_unlocked2, "laugh")
+    me.hop(t_unlocked2 + 0.05, 1.0, 0.36)
+    D.ui("level_up", t_unlocked2 - 0.05, t_lambo + 0.15, level=50, color=MINT, y=0.34)
+    D.sfx(t_unlocked2 - 0.05, "level_up")
+    D.emit(t_unlocked2, t_unlocked2 + 0.2, "confetti", track=lambda t: me.head(t) + np.array([0, 0, 2.0]), rate=160,
            life=1.1, speed=7, spread=1.5, gravity=14, colors=["#40ffaa", "#3dd5ff", "#ffd23f", "#ff5c8a"], burst=True)
-    t_drop0, t_land = t_unlocked2 - 0.3, t_unlocked2 + 0.02
+    t_land = t_lambo + 0.02
+    t_drop0 = t_land - 0.28
     car_st.set(t_drop0, "step", vis=1.0, z=34.0)
     car_st.set(t_land, "in", z=0.0)
     car_st.set(t_land, "step", sz=0.82, sx=1.06, sy=1.06)
@@ -534,48 +554,47 @@ def direct(D):
     D.sfx(t_land + 0.04, "legendary", -2)
     D.emit(t_land, t_land + 0.1, "sparkle", pos=(116.0, 4.2, 0.6), rate=400, life=0.9, speed=10, spread=1.8,
            gravity=6, colors=["#ffffff", "#ffd23f"], burst=True, dir=(0, 0, 0.4))
-    D.emit(t_land, t_lambo_end + 0.2, "sparkle", pos=(116.0, 4.2, 3.0), rate=40, life=1.0, speed=3, spread=2.2,
+    D.emit(t_land, t_fifty + 0.4, "sparkle", pos=(116.0, 4.2, 3.0), rate=40, life=1.0, speed=3, spread=2.2,
            colors=["#ffd23f", "#fff3b0"])
-    D.glow(t_land, t_lambo_end, (1.0, 0.86, 0.5), 3500)
-    D.ui("reward", t_land + 0.06, t_hundred_at - 0.12, title="LEVEL 50 REWARD", rarity="LEGENDARY",
+    D.glow(t_land, S8, (1.0, 0.86, 0.5), 3500)
+    D.ui("reward", t_land + 0.06, S8 + 0.25, title="LEVEL 50 REWARD", rarity="LEGENDARY",
          name="SUPERCAR", color=GOLD, y=0.27)
-    # walk to the car, doors swing up, jump in, doors close, engine, drive off
+    # walk to the car while it lands, doors swing up, jump in, doors close, drive off on "fifty"
     door_side = (118.6, 9.6)
-    me.move(t_unlocked2 - 0.3, [(105.5, 12.5), (112.0, 11.5), door_side], t1=t_lambo - 0.05)
+    me.move(t_unlocked2 + 0.4, [(104.0, 12.5), (112.0, 11.5), door_side], t1=t_lambo_end + 0.05, run=True)
     me.expr(t_land, "money")
-    t_doors = t_lambo - 0.35
+    t_doors = t_land + 0.05
+    t_jump = t_lambo_end + 0.08
+    t_seat = t_jump + 0.3
     for side in ("L", "R"):
         st = D.objects[f"car_door{side}"]
         st.set(t_doors, "linear", rx=0.0)
-        st.set(t_doors + 0.38, "back", rx=68.0)
-        st.set(t_lambo_end + 0.0, "linear", rx=68.0)
-        st.set(t_lambo_end + 0.3, "out", rx=0.0)
+        st.set(t_doors + 0.3, "back", rx=68.0)
+        st.set(t_seat, "linear", rx=68.0)
+        st.set(t_seat + 0.25, "out", rx=0.0)
     D.sfx(t_doors, "whoosh_short", -3)
-    t_jump = t_lambo + 0.03
-    me.hop(t_jump, 1.6, 0.34)
+    me.hop(t_jump, 1.6, 0.3)
 
     def seat(t):
         R, T = D.obj_matrix("car", t)
         p = R @ np.array([1.3, 0.9, 0.0]) + T
         return (float(p[0]), float(p[1]), float(p[2]) + 2.3 - 2.0 * me.pr["legs"] * me.scale + 0.45,
                 D.objects["car"].at(t)["rz"])
-    t_seat = t_jump + 0.3
     me.follow(t_seat, S9 - 0.02, seat)
     me.pose(t_seat, "drive", llf=80, lrf=80, e="out")
     me.expr(t_seat, "grin")
-    t_go = t_lambo_end + 0.1
-    vehicle_path(D, "car", t_go, S8 + 0.75, [(116.0, 4.2), (147.0, 4.2)], e="inout")
-    D.spin_wheels("car", t_go, S8 + 0.8)
-    D.sfx(t_lambo_end - 0.05, "engine_start", -2)
+    t_go = t_seat + 0.2
+    vehicle_path(D, "car", t_go, S8 + 0.85, [(116.0, 4.2), (147.0, 4.2)], e="inout")
+    D.spin_wheels("car", t_go, S8 + 0.9)
+    D.sfx(t_seat, "engine_start", -2)
     D.sfx(t_go + 0.05, "engine_rev")
     D.sfx(S7, "amb_city", dur=S9 - S7 + 0.2, gain_db=-2)
-    D.shot(S7, t_unlocked2 - 0.32, "track", "lv50_walk", "me", fn=lambda t: me.pos(t), offset=(9.0, -9.5, 3.6),
-           offset1=(8.0, -8.5, 3.6), look=(0, 0, 3.4), lens=28)
-    D.shot(t_unlocked2 - 0.32, t_go, "orbit", "car_orbit", "car", center=(116.0, 4.2, 0.0), r=17.0, r1=15.0,
+    D.shot(S7, t_go + 0.05, "orbit", "car_orbit", "car", center=(116.0, 4.2, 0.0), r=17.0, r1=15.0,
            a0=140.0, a1=68.0, h=8.5, h1=6.5, tz=2.6, lens=26, ease="smooth", shakes=[(t_land, 1.6)],
            punches=[(t_land, 0.08)])
-    D.shot(t_go, S8, "track", "car_drive", "car", fn=lambda t: D.obj_point("car", t), offset=(15.0, -8.5, 2.6),
-           offset1=(17.0, -7.5, 2.2), look=(0, 0, 2.0), lens=27)
+    if S8 - (t_go + 0.05) >= 0.35:
+        D.shot(t_go + 0.05, S8, "track", "car_drive", "car", fn=lambda t: D.obj_point("car", t),
+               offset=(15.0, -8.5, 2.6), offset1=(17.0, -7.5, 2.2), look=(0, 0, 2.0), lens=27)
 
     # =========================================================== S8 level 100: golden mansion
     mansion = D.objects["mansion"]
@@ -603,19 +622,16 @@ def direct(D):
     D.emit(t_rise1, t_rise1 + 0.2, "coin", pos=(S.MANSION[0], S.MANSION[1] - 14.0, 26.0), rate=300, life=1.6,
            speed=9, spread=2.0, gravity=20, floor=0.4, colors=["#ffd23f"], burst=True)
     D.glow(t_rise0 + 0.2, S9, (1.0, 0.8, 0.45), 5000)
-    D.ui("level_up", t_hundred + 0.15, t_received - 0.1, level=100, color=GOLD, y=0.34)
-    D.sfx(t_hundred + 0.15, "level_up")
-    D.ui("reward", t_rise1 + 0.05, S9, title="LEVEL 100 REWARD", rarity="MYTHIC", name="GOLDEN MANSION",
+    # "and a GOLDEN MANSION at level one hundred": the mansion rises on the words, LV 100 on "one hundred"
+    D.ui("reward", t_rise1 + 0.05, t_lv100, title="LEVEL 100 REWARD", rarity="MYTHIC", name="GOLDEN MANSION",
          color=GOLD, y=0.25, name_size=84)
-    me.pose(t_hundred + 0.3, "cheer", llf=80, lrf=80, e="back")
-    me.expr(t_hundred + 0.25, "laugh")
+    D.ui("level_up", t_lv100, S9 + 0.7, level=100, color=GOLD, y=0.34)
+    D.sfx(t_lv100, "level_up")
     me.pose(t_rise0 + 0.1, "shocked", llf=80, lrf=80)
     me.expr(t_rise0 + 0.1, "shocked")
     me.expr(t_rise1 + 0.1, "money")
     me.pose(t_rise1 + 0.2, "cheer", llf=80, lrf=80, e="back")
-    D.shot(S8, t_received - 0.08, "dolly", "arrive_lot", "car", pos=(125.0, -13.0, 7.5), pos1=(128.0, -12.0, 8.0),
-           tgt=(146.0, 12.0, 4.5), tgt1=(149.0, 16.0, 5.5), lens=26)
-    D.shot(t_received - 0.08, S9, "dolly", "mansion_reveal", "mansion", pos=(143.0, -7.5, 5.2),
+    D.shot(S8, S9, "dolly", "mansion_reveal", "mansion", pos=(143.0, -7.5, 5.2),
            pos1=(149.0, -44.0, 30.0), tgt=(150.0, 22.0, 7.0), tgt1=(155.0, 50.0, 12.0), lens=24, lens1=24,
            ease="inout", shakes=[(t_rise1, 1.2)])
     D.overlays.append({"type": "grade", "t0": S7, "t1": S10, "warmth": 0.05, "sat": 1.2, "bloom": 0.28})

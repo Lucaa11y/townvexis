@@ -1,0 +1,100 @@
+{
+ "id": "battle_pass_v2",
+ "theme": "gaming",
+ "categories": [
+  "gaming",
+  "absurd",
+  "comedy",
+  "rich vs poor"
+ ],
+ "title": "Everything Has A Battle Pass (Rapid-Fire V2)",
+ "logline": "In a town where everything has a Battle Pass, a boy buys Premium, grinds his way to level 100 - and a new season resets him to a baby.",
+ "goal": "reach level 100 and complete life",
+ "rule": "everything has a Battle Pass",
+ "pattern": "C",
+ "patterns": [
+  "C",
+  "A"
+ ],
+ "direction": "battle_pass",
+ "user_script": true,
+ "ending_type": "reset reversal (new season -> tutorial)",
+ "world": [
+  "breakfast unlocks at level five",
+  "the bathroom unlocks at level ten",
+  "homework is replaced by daily quests",
+  "parents are a Premium reward",
+  "mowing lawns gives XP",
+  "a supercar unlocks at level fifty",
+  "a golden mansion unlocks at level one hundred",
+  "a new season resets every level to one",
+  "a reset sends you back to the tutorial",
+  "everybody walks around with a visible level"
+ ],
+ "swap_test": "Without the Battle Pass rule nothing is left: no locked breakfast, no XP grind, no season reset.",
+ "visual_gags": [
+  "level lock on the fridge",
+  "level lock on the toilet door",
+  "daily quests on the chalkboard",
+  "parents transform into rich parents",
+  "XP flying out of a lawn mower",
+  "supercar reward reveal",
+  "golden mansion reveal",
+  "season reset glitch removes the rewards",
+  "baby with a tutorial quest"
+ ],
+ "cast": [
+  {
+   "id": "me"
+  },
+  {
+   "id": "mom"
+  },
+  {
+   "id": "dad"
+  },
+  {
+   "id": "teacher"
+  }
+ ],
+ "seed": 7,
+ "beats": [
+  {
+   "text": "In this town, everything has a Battle Pass, so you need level five just to unlock breakfast and level ten to use the bathroom.",
+   "phase": "hook",
+   "hl": [
+    "battle",
+    "pass"
+   ]
+  },
+  {
+   "text": "Even at school, kids complete daily quests instead of homework, but this boy bought the Premium Battle Pass and instantly unlocked rich parents.",
+   "phase": "setup",
+   "hl": [
+    "level",
+    "five",
+    "breakfast"
+   ]
+  },
+  {
+   "text": "He started grinding XP by mowing thousands of lawns until he unlocked a Lamborghini at level fifty and a golden mansion at level one hundred.",
+   "phase": "setup",
+   "hl": [
+    "level",
+    "ten",
+    "bathroom"
+   ]
+  },
+  {
+   "text": "He thought he'd finally completed life, but the next morning, a new season started, his level reset to one, and he woke up as a baby with one new quest: complete the tutorial.",
+   "phase": "setup",
+   "hl": [
+    "daily",
+    "quests"
+   ]
+  }
+ ],
+ "voice": "rapid",
+ "rework_of": "battle_pass",
+ "tail": 0.9
+}

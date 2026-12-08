@@ -122,6 +122,9 @@ class Production:
         cfg = load_config()
         t = cfg["tts"]
         text = " ".join(b["text"] for b in story["beats"])
+        rc = t.get("rapid") or {}
+        if story.get("voice") == "rapid" or rc.get("default"):
+            return self._tts_rapid(cfg, story, text)
         h = _h(text, t["voice"], t["speed"], t["sentence_pause"], t.get("stop_pause_max", 0.32),
                t.get("comma_pause_max", 0.15), t.get("max_chunk_chars", 110), t.get("beat_pause"),
                t.get("max_chunk_sentences", 2), "v4-natural-edgetrim", t.get("continuous", False),
@@ -156,6 +159,29 @@ class Production:
         write_wav(self.dir / "voice.wav", audio)
         data = {"words": [w.to_dict() for w in words], "duration": len(audio) / SR, "speed": speed,
                 "voice": t["voice"]}
+        self.jsave("words.json", data)
+        self.mark("tts", h)
+        return data
+
+    def _tts_rapid(self, cfg, story, text):
+        """Voice Engine V2: one rapid-fire take of the whole script + forced alignment (tts/rapid_take.py)."""
+        rc = cfg["tts"]["rapid"]
+        h = _h(text, json.dumps(rc, sort_keys=True), "rapid-v2", _code_hash("tts/rapid.py", "tts/rapid_take.py",
+                                                                          "tts/emphasis.py", "tts/align.py"))
+        if self.done("tts", h) and (self.dir / "voice.wav").exists():
+            return self.jload("words.json")
+        self.report("tts", 0.1, f"rapid-fire narration ({rc['engine']})")
+        from .tts.rapid_take import generate, SR
+        from .tts.kokoro_engine import write_wav
+        from .tts.align import align
+        audio, info = generate(cfg, text)
+        if len(audio) / SR > cfg["video"]["max_seconds"] - 1.0:
+            raise StoryTooLong(f"narration {len(audio) / SR:.1f}s too long - shorten the script")
+        write_wav(self.dir / "voice.wav", audio)
+        self.report("tts", 0.7, "forced alignment of the script")
+        words, ainfo = align(text, self.dir / "voice.wav")
+        data = {"words": [w.to_dict() for w in words], "duration": len(audio) / SR, "voice": rc,
+                "rapid": info, "alignment": ainfo}
         self.jsave("words.json", data)
         self.mark("tts", h)
         return data

@@ -1,0 +1,17 @@
+{
+  "note": "Battle Pass V2 Rapid-Fire voice test (Luca, 2026-12-08): user script, one coherent take per variant.",
+  "script_prefix": "battle",
+  "keywords": ["battle pass", "level five", "breakfast", "bathroom", "daily quests", "premium", "rich parents", "grinding", "xp", "lamborghini", "golden mansion", "new season", "reset", "baby", "tutorial"],
+  "qwen_instruct": "Young American male narrator of a viral Roblox short. Speak fast, upbeat and fluent, as one continuous stream of information with an even quick pace. No dramatic pauses, and keep the pitch up at the end of sentences instead of dropping it.",
+  "variants": [
+    {"id": "K1", "engine": "kokoro", "voice": "am_michael:0.5+am_puck:0.5", "script": "flow", "emphasis": true, "target_wpm": 215},
+    {"id": "K2", "engine": "kokoro", "voice": "am_puck", "script": "flow", "emphasis": true, "target_wpm": 225},
+    {"id": "Q1", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "base", "target_wpm": 215},
+    {"id": "Q2", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "speaker": "Ryan", "script": "flow", "instruct": "base", "target_wpm": 215},
+    {"id": "Q3", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "emphasis", "target_wpm": 225},
+    {"id": "Q4", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "emphasis", "target_wpm": 215},
+    {"id": "C1", "engine": "chatterbox", "variant": "standard", "ref_from": "Q1", "script": "flow", "exaggeration": 0.5, "cfg_weight": 0.3, "target_wpm": 215},
+    {"id": "C2", "engine": "chatterbox", "variant": "standard", "ref_from": "Q2", "script": "flow", "exaggeration": 0.7, "cfg_weight": 0.3, "target_wpm": 225}
+  ],
+  "ladder": {"wpm": [180, 195, 210, 225, 240], "variants": ["K1", "Q1"]}
+}

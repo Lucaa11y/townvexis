@@ -38,10 +38,13 @@ KOKORO_RAPID = dict(continuous=True, sentence_pause=0.08, stop_pause_min=0.0, st
                     comma_pause_max=0.06, ellipsis_pause=None, max_chunk_chars=380, max_chunk_sentences=12)
 
 
+SCRIPT_PREFIX = "night"      # variants.json "script_prefix": data/voice_lab/scripts/<prefix>_<name>.txt
+
+
 def script_text(name: str) -> str:
     if name == "original_commas":
-        return E.flow_punctuation((SCRIPTS / "night_original.txt").read_text(encoding="utf-8").strip())
-    return (SCRIPTS / f"night_{name}.txt").read_text(encoding="utf-8").strip()
+        return E.flow_punctuation((SCRIPTS / f"{SCRIPT_PREFIX}_original.txt").read_text(encoding="utf-8").strip())
+    return (SCRIPTS / f"{SCRIPT_PREFIX}_{name}.txt").read_text(encoding="utf-8").strip()
 
 
 def venv_python(arg: str | None, name: str) -> Path | None:
@@ -194,6 +197,8 @@ def main():
     ap.add_argument("--variants", default=str(HERE / "variants.json"))
     args = ap.parse_args()
     cfg = json.loads(Path(args.variants).read_text(encoding="utf-8"))
+    global SCRIPT_PREFIX
+    SCRIPT_PREFIX = cfg.get("script_prefix", "night")
     out = ROOT / "output" / "voice_lab_v2" / time.strftime("%Y%m%d-%H%M%S")
     (out / "raw").mkdir(parents=True, exist_ok=True)
     only = set(args.only.split(",")) if args.only else None
@@ -266,13 +271,13 @@ def main():
                 print(json.dumps(ladder_rows[-1]), flush=True)
 
     report = {"created": time.strftime("%Y-%m-%d %H:%M"), "variants": rows, "ladder": ladder_rows,
-              "scripts": {k: script_text(k) for k in ("original", "flow", "original_commas")},
+              "scripts": {k: script_text(k) for k in sorted({r["script"] for r in rows})},
               "emphasis": {k: {"focus": p.focus_words, "groups": p.groups(), "kokoro_markup": E.kokoro_markup(p)}
                            for k, p in plans.items()},
               "note": "Measured only. Listening and the final choice are Luca's."}
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     md = ["# Stimmtest V2 (Rapid-Fire) - gemessen, nicht angehört", "",
-          "Alle Varianten lesen dieselbe Geschichte (Nacht jagt die Menschheit). Claude kann nicht hören: "
+          f"Alle Varianten lesen dasselbe Skript ({SCRIPT_PREFIX}). Claude kann nicht hören: "
           "die Zahlen zeigen nur Tempo und Pausen, ob es gut klingt entscheidet Luca.", "",
           "| Variante | Modell | Stimme | Skript | Betonungssteuerung | WPM | Dauer | Pausen >0,2 s | längste Pause | "
           "Sprachanteil | Absenkung Satzende (Halbtöne) | WER | Nachbearbeitung |",

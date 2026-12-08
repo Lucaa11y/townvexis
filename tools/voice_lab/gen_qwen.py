@@ -14,6 +14,15 @@ import soundfile as sf
 import torch
 
 
+def _local(repo):
+    """Use the downloaded snapshot (no Hub API call: shared IPs get rate-limited, offline mode works)."""
+    try:
+        from huggingface_hub import snapshot_download
+        return snapshot_download(repo, local_files_only=True)
+    except Exception:
+        return repo
+
+
 def main():
     job = json.load(open(sys.argv[1], encoding="utf-8"))
     from qwen_tts import Qwen3TTSModel
@@ -30,7 +39,7 @@ def main():
     for dt in order:
         try:
             t = time.time()
-            m = Qwen3TTSModel.from_pretrained(job["model"], device_map=dev, dtype=getattr(torch, dt),
+            m = Qwen3TTSModel.from_pretrained(_local(job["model"]), device_map=dev, dtype=getattr(torch, dt),
                                               attn_implementation="sdpa")
             kw = dict(text=job["text"], language=job.get("language", "English"), speaker=job["speaker"])
             used_instruct = None
