@@ -47,7 +47,51 @@ def _venv_python(name: str) -> Path | None:
     return None
 
 
-def _external(name: str, script: str, job: dict) -> tuple[np.ndarray, int, dict]:
+def split_sentences(text: str) -> list[str]:
+    """Sentences at . ! ? followed by a space (Mr./Dr. kept)."""
+    import re
+    parts = re.split(r"(?<!Mr\.)(?<!Dr\.)(?<=[.!?])\s+", text.strip())
+    return [p for p in parts if p.strip()]
+
+
+def join_sentences(segs: list[np.ndarray], sr: int, sents: list[str], pause: float) -> np.ndarray:
+    """Each sentence trimmed + tightened on its own, then joined with exactly `pause` seconds."""
+    tail = 0.03                     # decay kept after the last audible frame counts toward the pause
+    gap = np.zeros(int(round(max(pause - tail, 0.0) * sr)), np.float32)
+    out = []
+    for i, (seg, t) in enumerate(zip(segs, sents)):
+        x = R.trim_edges(seg, sr, tail=tail)
+        x, _ = R.tighten(x, sr, 0.11, 0.07)
+        x = R.trim_edges(x, sr, tail=tail)
+        out += [x] + ([gap] if i < len(segs) - 1 else [])
+    return np.concatenate(out)
+
+
+def polish(a: np.ndarray, sr: int, af: str | None) -> np.ndarray:
+    """Optional ffmpeg filter chain on the finished take (EQ / de-esser / gentle compression)."""
+    if not af:
+        return a
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", "pipe:0",
+                        "-af", af, "-f", "f32le", "-ar", str(sr), "-ac", "1", "pipe:1"],
+                       input=a.astype(np.float32).tobytes(), capture_output=True, check=True)
+    return np.frombuffer(r.stdout, dtype=np.float32).copy()
+
+
+POLISH = {   # named filter chains for config [tts.rapid] polish = "<name>" (or a raw ffmpeg -af string)
+    # dry close-mic: rumble cut, a little chest warmth, tame the metallic codec band and the sizzle,
+    # gentle 2.5:1 compression for an even "creator mic" level. No reverb.
+    "natural": "highpass=f=75,equalizer=f=200:t=q:w=1.0:g=2.5,equalizer=f=3300:t=q:w=1.4:g=-2,"
+               "equalizer=f=7500:t=q:w=1.5:g=-3.5,deesser=i=0.35,"
+               "acompressor=threshold=-20dB:ratio=2.5:attack=6:release=120:makeup=1.5,lowpass=f=12500",
+    # stronger: more body, darker top, a touch of harmonic exciter on the presence band
+    "warm": "highpass=f=70,equalizer=f=160:t=q:w=0.9:g=3.5,equalizer=f=450:t=q:w=1.2:g=-1.5,"
+            "equalizer=f=3000:t=q:w=1.2:g=-3,equalizer=f=6500:t=q:w=1.4:g=-4,deesser=i=0.45,"
+            "aexciter=amount=0.6:drive=4:freq=2500:blend=0,"
+            "acompressor=threshold=-22dB:ratio=3:attack=5:release=150:makeup=2,lowpass=f=11500",
+}
+
+
+def _external(name: str, script: str, job: dict, segments: int = 0):
     py = _venv_python(name)
     if py is None:
         raise RuntimeError(f"{name} venv missing (tools/voice_lab/setup_engines.bat)")
@@ -59,8 +103,14 @@ def _external(name: str, script: str, job: dict) -> tuple[np.ndarray, int, dict]
                            env=dict(os.environ, PYTHONIOENCODING="utf-8"), timeout=3600)
         if r.returncode != 0 or not Path(job["out"]).exists():
             raise RuntimeError(f"{name} failed: {(r.stderr or r.stdout)[-600:]}")
+        if segments:
+            segs = [np.asarray(sf.read(f'{job["out"]}.{i}.wav', dtype="float32")[0], np.float32).reshape(-1)
+                    for i in range(segments)]
+            sr = sf.info(job["out"]).samplerate
         a, sr = sf.read(job["out"], dtype="float32")
         meta = json.loads(Path(job["out"] + ".json").read_text()) if Path(job["out"] + ".json").exists() else {}
+    if segments:
+        return segs, sr, meta
     return np.asarray(a, np.float32).reshape(-1), sr, meta
 
 
@@ -104,10 +154,18 @@ def generate(cfg: dict, text: str, stress: list[str] | None = None) -> tuple[np.
         instr = E.instruct_hint(plan, QWEN_STYLE) if ins == "emphasis" else QWEN_STYLE if ins == "base" else ins
         if ins != "emphasis":
             instr = instr + " " + stress_instruction(stress)
-        a, sr, meta = _external("qwen", "gen_qwen.py", {
-            "model": rc.get("model", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"), "speaker": rc.get("speaker", "Aiden"),
-            "language": "English", "text": text, "instruct": instr, "dtype": rc.get("dtype", "auto"),
-            "seed": rc.get("seed", 7)})
+        job = {"model": rc.get("model", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"), "speaker": rc.get("speaker", "Aiden"),
+               "language": "English", "text": text, "instruct": instr, "dtype": rc.get("dtype", "auto"),
+               "seed": rc.get("seed", 7)}
+        if rc.get("per_sentence"):
+            # one call per sentence: sentence ends exactly at the full stops (the user heard full-stop
+            # melodies in the middle of sentences and none at real ends in the one-take version)
+            sents = split_sentences(text)
+            segs, sr, meta = _external("qwen", "gen_qwen.py", dict(job, texts=sents), segments=len(sents))
+            a = join_sentences(segs, sr, sents, float(rc.get("sentence_pause", 0.1)))
+            info["sentences"] = len(sents)
+        else:
+            a, sr, meta = _external("qwen", "gen_qwen.py", job)
         info.update(model=meta.get("model"), speaker=meta.get("speaker"), instruct=meta.get("instruct_used"))
     elif eng == "chatterbox":
         job = {"variant": rc.get("variant", "standard"), "text": text, "seed": rc.get("seed", 7),
@@ -121,7 +179,11 @@ def generate(cfg: dict, text: str, stress: list[str] | None = None) -> tuple[np.
         raise ValueError(f"unknown rapid engine {eng}")
     a = R.resample(a, sr, SR)
     out, post = R.rapid_chain(a, SR, text, target if eng != "kokoro" else None,
-                              max_tempo=float(rc.get("max_tempo", 1.12)), min_tempo=0.9)
+                              max_tempo=float(rc.get("max_tempo", 1.12)), min_tempo=0.9,
+                              tighten_audio=not rc.get("per_sentence"))
+    if rc.get("polish"):
+        out = R.level(polish(out, SR, POLISH.get(rc["polish"], rc["polish"])))
+        post["polish"] = rc["polish"]
     info["post"] = post
     info["measure"] = R.measure(out, SR, text)
     return out, info

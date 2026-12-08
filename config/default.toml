@@ -50,9 +50,10 @@ beat_pause = 0.2             # continuous mode: no extra paragraph break between
 [tts.rapid]
 # Rapid-Fire narration (Voice Engine V2). STANDARD VOICE for /town and /world since 2026-12-08:
 # the user chose Q4 = Qwen3-TTS 1.7B CustomVoice, speaker Aiden (voice lab Battle Pass V2) and said
-# "verwende in zukunft immer diese stimme". Fixes from the user's feedback (slight reverb, wrong stress):
-# dry-studio instruction + explicit stress list; post tempo limited to x1.12 (rubberband stretch x1.13+
-# smeared the word tails). One coherent take of the whole script, then only over-long pauses are cut.
+# "verwende in zukunft immer diese stimme". Round 2 (slight reverb, wrong stress): explicit per-story stress
+# list, post tempo <= x1.12. Round 3 ("klingt nach KI, Übergänge: Punkt klingt wie kein Punkt und umgekehrt,
+# Sätze länger, 0,1 s Pause nach jedem Satz, Filter"): Q4 style text again (the dry-studio text changed the
+# timbre), long sentences without inner commas in the script, one call per sentence + 0.1 s pause, polish.
 default = true
 engine = "qwen"
 model = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
@@ -60,7 +61,10 @@ speaker = "Aiden"
 seed = 7
 target_wpm = 200
 max_tempo = 1.12
-instruct = "Young American male narrator of a viral Roblox short, recorded close to the microphone in a dry studio with no reverb and no echo. Speak fast, upbeat and fluent, as one continuous stream of information with an even quick pace. No dramatic pauses, and keep the pitch up at the end of sentences instead of dropping it."
+per_sentence = true          # one Qwen call per sentence (sentence melody only at real full stops)
+sentence_pause = 0.1         # exact pause between sentences (user: "0,1 pause nach jedem satz")
+polish = "natural"           # ffmpeg chain from POLISH in tts/rapid_take.py (EQ, de-esser, gentle compression)
+instruct = "base"           # Q4 style text (QWEN_STYLE in tts/rapid_take.py) + the story's stress list
 # Per-story stress list: story JSON "stress": [...] -> appended as "Give a light natural stress to these
 # phrases only, and keep all other words quick and even: ..." (without a list: key nouns + punchline).
 

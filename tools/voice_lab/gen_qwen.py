@@ -41,20 +41,29 @@ def main():
             t = time.time()
             m = Qwen3TTSModel.from_pretrained(_local(job["model"]), device_map=dev, dtype=getattr(torch, dt),
                                               attn_implementation="sdpa")
-            kw = dict(text=job["text"], language=job.get("language", "English"), speaker=job["speaker"])
+            texts = job.get("texts") or [job["text"]]      # "texts": one model call per sentence
             used_instruct = None
-            if job.get("instruct"):
-                try:
-                    wavs, sr = m.generate_custom_voice(instruct=job["instruct"], **kw)
-                    used_instruct = job["instruct"]
-                except Exception as e:      # some sizes do not take instructions
-                    info["instruct_refused"] = repr(e)[:300]
+            segs = []
+            for i, txt in enumerate(texts):
+                torch.manual_seed(job.get("seed", 7) + i)
+                kw = dict(text=txt, language=job.get("language", "English"), speaker=job["speaker"])
+                if job.get("instruct") and "instruct_refused" not in info:
+                    try:
+                        wavs, sr = m.generate_custom_voice(instruct=job["instruct"], **kw)
+                        used_instruct = job["instruct"]
+                    except Exception as e:      # some sizes do not take instructions
+                        info["instruct_refused"] = repr(e)[:300]
+                        wavs, sr = m.generate_custom_voice(**kw)
+                else:
                     wavs, sr = m.generate_custom_voice(**kw)
-            else:
-                wavs, sr = m.generate_custom_voice(**kw)
-            a = np.asarray(wavs[0], dtype=np.float32).reshape(-1)
-            if not np.isfinite(a).all() or np.abs(a).max() < 1e-4:
-                raise RuntimeError("silent or NaN output")
+                seg = np.asarray(wavs[0], dtype=np.float32).reshape(-1)
+                if not np.isfinite(seg).all() or np.abs(seg).max() < 1e-4:
+                    raise RuntimeError("silent or NaN output")
+                if job.get("texts"):
+                    sf.write(f'{job["out"]}.{i}.wav', seg, sr, subtype="PCM_16")
+                segs.append(seg)
+            a = np.concatenate(segs)
+            info["segments"] = len(segs)
             sf.write(job["out"], a, sr, subtype="PCM_16")
             info.update(dtype=dt, sr=sr, instruct_used=used_instruct, synth_s=round(time.time() - t, 1),
                         seconds=round(len(a) / sr, 2))
