@@ -87,12 +87,12 @@ Directed films: `docs/DIRECTOR_V5.md`, preview tool `tools/director_preview.py`;
    `resume <ID>`: only changed frames re-render. Every TTS timing change moves characters ->
    re-check all shots. Open central fix: prop occlusion check in the planner (KNOWN_ISSUES.md).
 
-**Voice (TTS, `config/default.toml [tts]`):** speed 1.15, one sentence per Kokoro call
-(`max_chunk_sentences = 1`), chunk edges trimmed at -40 dB (`edge_trim`), `sentence_pause` 0.28 s,
-`beat_pause` 0.38 s, Mr./Dr. not split. History: v1 choppy (pauses 0.57 s), v2 'not human / run
-together' (no breaths), v3 = current. Measure with `tools/voice_pauses.py`; target: sentence pause
-0.25-0.4 s, none > 0.6 s. Claude cannot hear: always ask the user to listen. For voice-only changes,
-send the user the audio first (~1 min) before a full render.
+**Voice (binding, `VOICE_PROFILE.md`, `config/default.toml [tts.rapid]`, since 2026-12-08):** rapid-fire
+Kokoro take of the whole script: timbre of K1 (`am_michael:0.5+am_puck:0.5`) + delivery of K2 (225 WPM by
+model speed, stress markup from the story's `"stress"` list, comma-joined clauses), only over-long pauses
+cut, forced alignment (`tts/align.py`). Subtitles: ONE word per spoken word (`max_words = 1`). Old
+sentence-wise mode ([tts] speed 1.15 etc.) only runs with `[tts.rapid] default = false`. Measure with
+`tools/voice_pauses.py`. Claude cannot hear: always send the take as MP3 to the user before/while rendering.
 
 **Render time:** CPU only (4 cores, no GPU), ~30 frames/min (V4 planner scenes) and ~13 frames/min for the
 dense V5 town at scale 0.67 (static batching in `build_static`) -> ~2.5 h for 2015 frames; partial

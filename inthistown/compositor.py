@@ -70,6 +70,8 @@ def build_chunks(timing: list[dict], words_by_beat: list[list[dict]], cfg) -> li
         else:
             c["t1"] = last_end + 0.4
         c["t1"] = max(c["t1"], c["t0"] + 0.12)
+        if i + 1 < len(chunks):            # single-word mode: very short words must not overlap the next one
+            c["t1"] = min(c["t1"], chunks[i + 1]["words"][0]["start"])
     return chunks
 
 

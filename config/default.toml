@@ -91,9 +91,9 @@ sfx_gain_db = -8.0
 
 [subtitles]
 font = "assets/fonts/Inter-Black.otf"
-size = 92
-outline = 9
-max_words = 3
+size = 108                   # one big word at a time
+outline = 10
+max_words = 1                # user 2026-12-08: one subtitle word per spoken word, fast one after another (was 3)
 max_chars = 18
 y_center = 0.62              # fraction of height; YouTube UI covers bottom ~20%
 safe_margin_x = 110          # keeps text away from the right-side buttons

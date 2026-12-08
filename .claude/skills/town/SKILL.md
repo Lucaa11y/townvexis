@@ -114,6 +114,11 @@ studs), trees, parked cars, fences, pedestrians and traffic. Use `inthistown/wor
 `keep_clear`, and use `low_zone` under high camera flights. The first frame of the hook must be busy
 (many buildings, people, UI), never a quickly read empty picture.
 
+### Voice + subtitles (binding, VOICE_PROFILE.md)
+Every production uses the standard rapid-fire voice (`[tts.rapid] default = true`: Kokoro K1 timbre +
+K2 delivery, 225 WPM). Put the stress words into the story JSON as `"stress": [...]`; write the script
+as comma-joined clauses. Subtitles show one word per spoken word. Send the voice MP3 to the user early.
+
 ## 5. Review the real video (never skip, never invent results)
 1. `output/<ID>/qa.json`: every check; length <= 40 s; LUFS ~ -14; true peak <= -1 dBTP; music
    15-22 dB under the voice; WER; visual rhythm (small change <= 1.5 s, notable <= 3 s, highlight

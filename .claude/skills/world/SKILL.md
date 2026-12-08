@@ -78,8 +78,8 @@ the scene (never added randomly afterwards), UI anchored to objects (not over he
 
 ## 6. Voice + timing
 TTS runs where the Kokoro model is (the user's PC or a session with the model; cloud project threads
-cannot download it). Voice = Classic Viral AI profile from `config/default.toml [tts]` (continuous
-mode). Never speed up the audio to fit - shorten the script instead. Before the TTS take exists,
+cannot download it). Voice = standard rapid-fire voice from `VOICE_PROFILE.md` / `config/default.toml [tts.rapid]`
+(K1 timbre + K2 delivery, 225 WPM, story `"stress"` list, one word per subtitle). Never speed up the audio to fit - shorten the script instead. Before the TTS take exists,
 `tools/estimate_words.py` gives planning-only timings for test frames.
 
 ## 7. Test frames, animation tests, render
