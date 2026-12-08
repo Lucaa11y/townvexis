@@ -1,4 +1,11 @@
-# Entwicklungsstand (2026-12-07, V4)
+# Entwicklungsstand (2026-12-08, V5)
+
+## V5 – Battle-Pass-Video & visuelles Qualitäts-Update (2026-12-08)
+* Director V5, Game-UI, dichte Stadt (verbindlich), statisches Batching, 34 neue SFX – Details in
+  CHANGELOG.md und `docs/DIRECTOR_V5.md`.
+* Produktion `output/battle_pass_v1` (Nutzer-Skript, Muster C + A). Testbilder aller 22 Shots und
+  Animationstests (Verwandlung, Mähen/XP, Auto-Unlock, Season-Reset) angesehen und korrigiert.
+  Plan, Shots, UI, SFX: `docs/story_dev/battle_pass.md`.
 
 ## V4 – Story-Engine „Absurd World & Viral Comedy“ (2026-12-07)
 * Neuer Story-Prozess für jeden `/town`-Aufruf (`docs/STORY_ENGINE_V4.md`, Skill aktualisiert):
@@ -23,6 +30,7 @@
 |---|---|---|---|---|---|---|
 | 2026-12-07 | sneeze_teleport (V3) | Niesen teleportiert | – (Standardplot) | Held allein im Tresor | Supermarkt/Tresor | Junge |
 | 2026-12-07 | door_loading (V4) | Jede Tür hat einen Ladebildschirm | D Smart Loophole (+C) | Wortspiel/Umkehr („Windows-Update“) | Vorstadt/Haus | Junge, Familie |
+| 2026-12-08 | battle_pass (V5, Nutzer-Skript) | Alles hat einen Battle Pass | C Infinite Escalation (+A) | Reset-Umkehr (Season 2 → Tutorial als Baby) | Stadt/Villa/Krankenhaus | Junge |
 
 ### Testvideo V4: „Every Door Has A Loading Screen“ (`output/20261207-185802-1d37`)
 Referenz: `docs/reference/in_this_town_door_loading_v1.mp4` (39,9 MB), Kontaktbogen, `qa.json` und

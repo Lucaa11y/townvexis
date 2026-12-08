@@ -1,5 +1,24 @@
 # Changelog
 
+## V5 – Battle-Pass-Video & visuelles Qualitäts-Update (2026-12-08)
+* **Director V5** (`inthistown/direct/`): handgeführte Regie mit Wortsynchronisation, 25 Figurenkanälen,
+  Weltzustand (Objekte erscheinen/verschwinden, Rasen wird gemäht, Räder drehen), Kameratypen
+  static/dolly/zoom/orbit/track, projizierte UI, Partikel, Lichtstimmungen. Doku: `docs/DIRECTOR_V5.md`.
+* **Game-UI** (`inthistown/ui_game.py`): 15 Widgets (Level-Badges, Lock-Tags, XP-Leiste, Level-Up,
+  Battle-Pass-Panel, Kauf, Quests, Toast, Belohnung, Countdown, Season, Reset, Benachrichtigung);
+  Untertitel weichen der UI aus.
+* **Dichte Stadt** (`inthistown/world/citygen.py`, verbindlich, STYLE_GUIDE „Dichte Stadt“): beidseitige
+  Straßenbebauung, Füllblöcke, Skyline, `keep_clear`/`low_zone`; auch alle älteren Außenorte nutzen sie.
+  Tests `tests/test_city.py`.
+* **Renderer:** statisches Batching pro Material und 120-Stud-Kachel (dichte Stadt ~5–7 s statt 1–4 min
+  pro Vorschaubild).
+* **Modelle/Sets V5:** Haus, Schule, Villa, Krankenhaus, Supercar, Rasenmäher, Krippe (Front abgesenkt),
+  Werbetafeln, Hochhäuser mit LOD.
+* **SFX:** 34 neue, selbst synthetisierte Klänge (UI, XP, Level-Up, Motor, Countdown, Glitch, Ambiente).
+* `tools/director_preview.py` für Testbilder, Kontaktbögen und Animationsclips.
+* Gerichtete Geschichten (`"direction"`) laufen nur über `produce --story` und stehen nicht in der
+  Planner-Bibliothek.
+
 ## V4 – Story-Engine „Absurd World & Viral Comedy“ (2026-12-07)
 ### Story-Logik (einziger Schwerpunkt)
 * Neues Paradigma: Weltregel → absurder Alltag → überraschende Konsequenzen → kreative Handlung →

@@ -1,5 +1,17 @@
 # Bekannte Einschränkungen (ehrlich, Stand V3)
 
+## V5 / Battle Pass (Stand 2026-12-08)
+* Die Original-Referenzvideos des Nutzers liegen nicht im Container; verglichen wurde nur mit unseren
+  eigenen Videos in `docs/reference/`.
+* Gerichtete Filme brauchen ein eigenes Regie-Skript; der automatische Planner nutzt den Director
+  noch nicht.
+* Level-Badges, die sich überdecken würden, stapeln sich nach oben; der Wechsel ist ein Sprung, keine
+  weiche Bewegung.
+* Die Prop-Verdeckung (Laterne/Baum vor der Figur) wird weiter nicht automatisch geprüft, sondern über
+  `CAMERA_CLEAR`/`low_zone` und Sichtprüfung der Testbilder vermieden.
+* Die Erzählung sagt „Lamborghini“ (Nutzer-Skript); das Modell ist ein eigener Supersportwagen ohne
+  Marke.
+
 ## V4 / door_loading (Stand 2026-12-07)
 * Keine Aktion „durch ein Fenster steigen/springen“: „jumped through windows“ zeigt nur Sprünge.
 * Die Sichtbarkeitsprüfung des Planners erkennt Verdeckung durch Bäume/Büsche im Vordergrund nicht
