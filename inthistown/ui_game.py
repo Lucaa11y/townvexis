@@ -619,7 +619,7 @@ def w_reward(L, ov, t, age, out):
     s = back(age / 0.35, 2.4) if age < 0.35 else 1.0
     fade = clamp01((dur - age) / 0.25)
     col = tuple(ov.get("color", GOLD))
-    rays(L, cx, cy + 40, 700 * s, 20, age * 0.5, col, int(80 * fade))
+    rays(L, cx, cy + 40, 520 * s, 16, age * 0.5, col, int(42 * fade))
     sparkles(L, cx, cy + 40, 520, 20, age, col, seed=int(ov["t0"] * 7))
     glow_text(L, cx, cy - 130 * s, ov.get("title", "REWARD UNLOCKED"), int(70 * s), WHITE, glow=120)
     rar = ov.get("rarity", "LEGENDARY")
