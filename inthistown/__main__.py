@@ -31,6 +31,9 @@ def main(argv=None):
     p.add_argument("--idea", help="custom idea, e.g. 'everyone can see how long friendships last'")
     p.add_argument("--theme")
     p.add_argument("--script", help="text file: one sentence per line, first line starts with 'In this town'")
+    p.add_argument("--story", help="data/stories/<id>.json: produce exactly this developed story "
+                                   "(a 'direction' field uses the V5 director script of that name)")
+    p.add_argument("--pid", help="production folder name under output/ (default: timestamp)")
     s = sub.add_parser("story", help="write and score a story without rendering")
     s.add_argument("--idea")
     s.add_argument("--theme")
@@ -59,9 +62,12 @@ def main(argv=None):
         serve(port=getattr(a, "port", 8765), open_browser=not getattr(a, "no_browser", False))
     elif a.cmd == "produce":
         from .pipeline import produce
+        import json as _json
         script = open(a.script, encoding="utf-8").read() if a.script else None
+        story = _json.load(open(a.story, encoding="utf-8")) if a.story else None
         for i in range(a.count):
-            res = produce(idea=a.idea, script=script, theme=a.theme, progress_cb=_progress)
+            res = produce(idea=a.idea, script=script, theme=a.theme, progress_cb=_progress, story=story,
+                          pid=a.pid if a.count == 1 else None)
             print()
             qa = res["qa"]
             print(f"done: {res['video']}  QA {'PASSED' if qa['passed'] else 'WARNINGS'} "

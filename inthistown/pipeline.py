@@ -124,7 +124,8 @@ class Production:
         text = " ".join(b["text"] for b in story["beats"])
         h = _h(text, t["voice"], t["speed"], t["sentence_pause"], t.get("stop_pause_max", 0.32),
                t.get("comma_pause_max", 0.15), t.get("max_chunk_chars", 110), t.get("beat_pause"),
-               t.get("max_chunk_sentences", 2), "v4-natural-edgetrim")
+               t.get("max_chunk_sentences", 2), "v4-natural-edgetrim",
+               [b["text"] for b in story["beats"]])     # beat split changes pauses
         if self.done("tts", h) and (self.dir / "voice.wav").exists():
             return self.jload("words.json")
         self.report("tts", 0.1, "synthesising narration")
@@ -158,20 +159,29 @@ class Production:
     def step_plan(self, story, words):
         cfg = load_config()
         overrides = self.state.get("camera_overrides", {})
+        directed = story.get("direction")
+        code = ["plan/planner.py", "plan/anim.py", "plan/camera.py", "plan/nav.py", "world/locations.py",
+                "world/characters.py"]
+        if directed:      # V5 director: hand-directed timeline (inthistown/direct/scripts/<direction>.py)
+            code += ["direct/core.py", "direct/actor.py", "direct/camera.py", "direct/director.py",
+                     f"direct/scripts/{directed}.py", "world/sets_v5.py", "world/models_v5.py", "world/props.py"]
         h = _h(story["beats"], story["cast"], words["duration"], cfg["render"], cfg["video"], overrides,
-               self.state["steps"].get("tts"), _code_hash("plan/planner.py", "plan/anim.py", "plan/camera.py",
-                                                          "plan/nav.py", "world/locations.py", "world/characters.py"))
+               self.state["steps"].get("tts"), directed, _code_hash(*code))
         if self.done("plan", h) and (self.dir / "anim.npz").exists():
             return self.jload("plan.json")
         self.report("plan", 0.2, "planning scenes, animation and camera")
-        from .plan.planner import Planner
         from .world.faces import build_atlases, STYLES
         fdir = path(cfg["paths"]["cache_dir"]) / "faces"
         for s in STYLES:
             build_atlases(s, fdir)
-        P = Planner(story, words["words"], words["duration"], cfg, fdir, seed=story.get("seed", 1),
-                    cam_overrides={int(k): v for k, v in overrides.items()})
-        res = P.plan()
+        if directed:
+            from .direct.director import plan_directed
+            res = plan_directed(story, words["words"], words["duration"], cfg, fdir)
+        else:
+            from .plan.planner import Planner
+            P = Planner(story, words["words"], words["duration"], cfg, fdir, seed=story.get("seed", 1),
+                        cam_overrides={int(k): v for k, v in overrides.items()})
+            res = P.plan()
         old_anim = None
         if (self.dir / "anim.npz").exists():
             with np.load(self.dir / "anim.npz") as z:
@@ -181,6 +191,9 @@ class Production:
         np.savez_compressed(self.dir / "anim.npz", **res["anim"])
         plan = {k: res[k] for k in ("overlays", "sfx", "shots", "timing", "duration", "frames", "issues", "cast",
                                       "punches", "dynamics")}
+        for k in ("directed", "interactions"):
+            if k in res:
+                plan[k] = res[k]
         self.jsave("plan.json", plan)
         # a new plan means old frames are invalid
         if (self.dir / "frames").exists() and self.state["steps"].get("plan") not in (None, h):
@@ -197,6 +210,11 @@ class Production:
                 changed |= np.abs(new_anim["camera"] - old_anim["camera"]).max(1) > 1e-4
                 changed |= np.abs(new_anim["env"] - old_anim["env"]).max(1) > 1e-4
                 changed |= new_anim["loc_index"] != old_anim["loc_index"]
+                for k in ("loc_index2", "loc_mix"):          # V5 lighting-mood blends
+                    if k in new_anim:
+                        changed |= np.abs(new_anim[k].astype(float) - old_anim[k].astype(float)) > 1e-4
+                if "objs" in new_anim and new_anim["objs"].size:   # V5 dynamic objects (world state)
+                    changed |= np.abs(new_anim["objs"] - old_anim["objs"]).max(axis=(0, 2)) > 1e-4
                 changed |= (np.abs(new_anim["chars"] - old_anim["chars"]).max(axis=(0, 2)) > 1e-4)
                 for f in np.where(changed)[0]:
                     for ext in ("jpg", "png"):
@@ -326,7 +344,7 @@ class Production:
     def step_composite(self, plan, words):
         cfg = load_config()
         h = _h(self.state["steps"].get("render"), self.state["steps"].get("mix"), cfg["subtitles"],
-               cfg["video"], self.state.get("rerendered", 0), _code_hash("compositor.py"))
+               cfg["video"], self.state.get("rerendered", 0), _code_hash("compositor.py", "ui_game.py"))
         if self.done("composite", h) and (self.dir / "final.mp4").exists():
             return self.jload("composite.json")
         self.report("composite", 0.0, "subtitles, overlays and encoding")
@@ -399,6 +417,10 @@ class Production:
         targets = sorted(set(bad) | set(weak))
         tried = self.state.setdefault("fix_attempts", {})
         targets = [t for t in targets if tried.get(str(t), 0) < 2]
+        if targets and plan.get("directed"):
+            # a directed timeline has no automatic camera solver: report, never move the camera blindly
+            log.warning("auto-fix skipped for directed plan; weak shots %s need a script change", targets)
+            return False
         if targets:
             log.info("auto-fix: re-solving camera for shots %s", targets)
             for t in targets:
@@ -459,11 +481,11 @@ def new_production_id() -> str:
     return time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
 
 
-def produce(idea=None, script=None, theme=None, story=None, progress_cb=None, cancel=None) -> dict:
-    """Generate a story (unless given) and produce one finished short."""
+def produce(idea=None, script=None, theme=None, story=None, progress_cb=None, cancel=None, pid=None) -> dict:
+    """Generate a story (unless given) and produce one finished short (pid: fixed production folder)."""
     from .story.generator import generate_story
     setup_logging()
-    pid = new_production_id()
+    pid = pid or new_production_id()
     P = Production(pid)
     P.progress_cb = progress_cb
     if cancel is not None:
@@ -478,7 +500,7 @@ def produce(idea=None, script=None, theme=None, story=None, progress_cb=None, ca
         try:
             return {"pid": pid, **P.run(story)}
         except StoryTooLong as e:
-            if script:
+            if script or (story and story.get("user_script")):
                 db.upsert_production(pid, status="error", error=f"Your script is too long for 40 s: {e}")
                 raise
             log.warning("story too long (%s), picking another", e)
@@ -486,7 +508,7 @@ def produce(idea=None, script=None, theme=None, story=None, progress_cb=None, ca
             story = None
             P.invalidate_from("tts")
         except Exception:
-            if not script:
+            if not script and not story.get("user_script"):
                 db.release(story["id"])        # failed production: the story may be used again later
             raise
     raise RuntimeError("could not find a story that fits 40 seconds")

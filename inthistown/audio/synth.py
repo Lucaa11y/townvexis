@@ -352,6 +352,354 @@ def amb_crowd():
     return _norm(_loop(x), 0.4)
 
 
+
+
+# ------------------------------------------------------------- V5 game interface + action library
+def _tone(f, d, a=0.003, r=0.1, kind="sine", vib=0.0):
+    t = _t(d)
+    ph = 2 * np.pi * np.cumsum(np.full(len(t), f) * (1 + vib * np.sin(2 * np.pi * 6 * t))) / SR
+    if kind == "square":
+        s = np.sign(np.sin(ph)) * 0.6
+    elif kind == "saw":
+        s = 2 * ((ph / (2 * np.pi)) % 1) - 1
+    elif kind == "tri":
+        s = 2 * np.abs(2 * ((ph / (2 * np.pi)) % 1) - 1) - 1
+    else:
+        s = np.sin(ph)
+    return s * _env(len(t), a, r)
+
+
+def _place(total, parts):
+    out = np.zeros(int(total * SR))
+    for start, s in parts:
+        i = int(start * SR)
+        j = min(len(out), i + len(s))
+        out[i:j] += s[:j - i]
+    return out
+
+
+def _shimmer(d, seed=0, f0=4000):
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(d * SR))
+    for k in range(int(d * 40)):
+        f = rng.uniform(f0, f0 * 2.2)
+        s = _tone(f, 0.08, 0.001, 0.03) * rng.uniform(0.2, 0.5)
+        i = int(rng.uniform(0, d - 0.08) * SR)
+        out[i:i + len(s)] += s
+    return out * np.linspace(1, 0.2, len(out))
+
+
+def sfx_ui_click():
+    return _norm(_tone(2400, 0.05, 0.0005, 0.008) + _hp_fast(_noise(0.05, 81), 3000) * _env(int(0.05 * SR), 0.0005, 0.004)
+                 * 0.5, 0.7)
+
+
+def sfx_ui_pop():
+    t = _t(0.16)
+    f = 500 + 1400 * (t / 0.16) ** 0.5
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.002, 0.05)
+    return _norm(s, 0.75)
+
+
+def sfx_ui_whoosh():
+    d = 0.45
+    t = _t(d)
+    env = np.sin(np.pi * t / d) ** 1.5
+    n = _lp_fast(_hp_fast(_noise(d, 82), 700), 7000) * env
+    sweep = np.sin(2 * np.pi * np.cumsum(300 + 2400 * (t / d) ** 2) / SR) * env * 0.25
+    x = n + sweep
+    x = np.round(x * 24) / 24                      # light bit-crush = "digital"
+    return _norm(x, 0.65)
+
+
+def sfx_ui_open():
+    parts = [(k * 0.045, _tone(f, 0.25, 0.002, 0.09, "tri")) for k, f in enumerate((660, 880, 1175, 1568))]
+    return _norm(_place(0.45, parts), 0.7)
+
+
+def sfx_access_denied():
+    parts = [(0.0, _tone(311, 0.16, 0.002, 0.12, "square")), (0.17, _tone(233, 0.3, 0.002, 0.2, "square"))]
+    x = _lp_fast(_place(0.5, parts), 3500)
+    return _norm(x, 0.75)
+
+
+def sfx_error_buzz():
+    t = _t(0.38)
+    s = np.sign(np.sin(2 * np.pi * 120 * t)) * 0.5 + np.sign(np.sin(2 * np.pi * 127 * t)) * 0.5
+    return _norm(_lp_fast(s, 2500) * _env(len(t), 0.003, 0.25), 0.7)
+
+
+def sfx_comedy_boing():
+    t = _t(0.7)
+    f = 180 + 260 * np.exp(-t * 5) * (1 + 0.35 * np.sin(2 * np.pi * 16 * t))
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.003, 0.3)
+    return _norm(s, 0.8)
+
+
+def sfx_comedy_slide():
+    t = _t(0.65)
+    f = 500 + 900 * np.sin(np.pi * t / 0.65)
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / 0.65) ** 0.4
+    return _norm(s + 0.15 * _lp_fast(_noise(0.65, 83), 3000) * np.sin(np.pi * t / 0.65), 0.7)
+
+
+def sfx_sad_trombone():
+    parts = []
+    for k, (f, d) in enumerate(((392, 0.32), (370, 0.32), (349, 0.32), (330, 0.9))):
+        s = _tone(f, d, 0.02, d * 0.8, "saw", vib=0.012 if k == 3 else 0.004)
+        parts.append((k * 0.33, _lp_fast(s, 1400)))
+    return _norm(_place(2.0, parts), 0.7)
+
+
+def sfx_quest_complete():
+    notes = (784, 988, 1175, 1568)
+    parts = [(k * 0.07, _tone(f, 0.5, 0.002, 0.25, "tri") + 0.3 * _tone(f * 2, 0.5, 0.002, 0.1)) for k, f in
+             enumerate(notes)]
+    x = _place(0.9, parts) + _shimmer(0.9, 84) * 0.5
+    return _norm(x, 0.8)
+
+
+def _xp_pop(k):
+    t = _t(0.14)
+    f0 = (880, 988, 1109, 1319)[k]
+    f = f0 * (1 + 0.6 * (t / 0.14))
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.001, 0.05)
+    s += 0.3 * np.sin(2 * np.pi * np.cumsum(f * 2) / SR) * _env(len(t), 0.001, 0.03)
+    return _norm(s, 0.7)
+
+
+def sfx_level_up():
+    notes = (523, 659, 784, 1047, 1319)
+    parts = [(k * 0.06, _tone(f, 0.55, 0.003, 0.28, "square") * 0.5 + _tone(f, 0.55, 0.003, 0.3)) for k, f in
+             enumerate(notes)]
+    x = _lp_fast(_place(1.0, parts), 6000) + _shimmer(1.0, 85, 3500) * 0.6
+    return _norm(x, 0.85)
+
+
+def sfx_premium_unlock():
+    t = _t(1.8)
+    chord = sum(_tone(f, 1.8, 0.02, 0.9, "saw") for f in (262, 330, 392, 523, 659))
+    chord = _lp_fast(chord, 3200)
+    sub = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-t * 2) + 40) / SR) * _env(len(t), 0.005, 0.5)
+    x = chord * 0.5 + sub + _shimmer(1.8, 86, 3000) * 0.8
+    return _norm(np.tanh(x * 1.2), 0.9)
+
+
+def sfx_coins():
+    rng = np.random.default_rng(87)
+    parts = []
+    for k in range(9):
+        f = rng.uniform(2600, 4200)
+        s = (_tone(f, 0.22, 0.0005, 0.07) + 0.6 * _tone(f * 1.48, 0.22, 0.0005, 0.05)) * rng.uniform(0.5, 1)
+        parts.append((k * 0.07 + rng.uniform(0, 0.03), s))
+    return _norm(_place(1.0, parts), 0.75)
+
+
+def sfx_transform_whoosh():
+    d = 1.1
+    t = _t(d)
+    env = (t / d) ** 1.6 * np.exp(-np.maximum(0, t - 0.9 * d) * 25)
+    n = _lp_fast(_noise(d, 88), 1500 + 0) * env
+    sweep = np.sin(2 * np.pi * np.cumsum(200 + 1800 * (t / d) ** 2) / SR) * env * 0.35
+    return _norm(n + sweep + _shimmer(d, 89, 2500) * env, 0.8)
+
+
+def sfx_reward_impact():
+    t = _t(1.6)
+    sub = np.sin(2 * np.pi * np.cumsum(90 * np.exp(-t * 3.5) + 34) / SR) * _env(len(t), 0.002, 0.6)
+    crash = _hp_fast(_noise(1.6, 90), 2500) * _env(len(t), 0.001, 0.35) * 0.45
+    return _norm(np.tanh((sub + crash) * 1.6), 0.95)
+
+
+def sfx_reward_reveal():
+    d = 1.6
+    t = _t(d)
+    riser = _lp_fast(_noise(d, 91), 5000) * (t / d) ** 3 * 0.5
+    riser += np.sin(2 * np.pi * np.cumsum(300 + 900 * (t / d) ** 2) / SR) * (t / d) ** 3 * 0.25
+    hit = _place(d, [(0.9, sum(_tone(f, 0.7, 0.002, 0.35, "tri") for f in (523, 784, 1047, 1319)))])
+    return _norm(riser + hit + _place(d, [(0.9, _shimmer(0.7, 92))]), 0.85)
+
+
+def sfx_legendary():
+    d = 2.4
+    t = _t(d)
+    chord = np.zeros(len(t))
+    for f in (196, 247, 294, 392, 494, 587):
+        for det in (-0.004, 0.0, 0.004):
+            chord += _tone(f * (1 + det), d, 0.08, 1.4, "saw") * 0.18
+    chord = _lp_fast(chord, 2400) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.7 * t))
+    sub = np.sin(2 * np.pi * np.cumsum(55 * np.exp(-t * 1.5) + 30) / SR) * _env(len(t), 0.005, 0.8)
+    return _norm(np.tanh(chord + sub + _shimmer(d, 93, 3000) * 0.9), 0.9)
+
+
+def sfx_success_short():
+    parts = [(0.0, _tone(1047, 0.2, 0.002, 0.08, "tri")), (0.09, _tone(1568, 0.4, 0.002, 0.2, "tri"))]
+    return _norm(_place(0.6, parts), 0.7)
+
+
+def sfx_loop_mower():
+    """2 s loopable push-mower engine (2-stroke pulses + rattle)."""
+    d = 2.0
+    t = _t(d)
+    f = 38.0
+    pulses = np.zeros(len(t))
+    period = int(SR / f)
+    rng = np.random.default_rng(94)
+    click = np.exp(-np.arange(int(0.012 * SR)) / (0.003 * SR))
+    for i in range(0, len(t) - len(click), period):
+        pulses[i:i + len(click)] += click * rng.uniform(0.7, 1.0)
+    body = _lp_fast(pulses, 900) * 3
+    rattle = _lp_fast(_hp_fast(_noise(d, 95), 1200), 4000) * 0.12 * (0.6 + 0.4 * np.sin(2 * np.pi * f * t))
+    hum = 0.25 * np.sin(2 * np.pi * f * 2 * t) + 0.12 * np.sin(2 * np.pi * f * 3 * t)
+    return _norm(_loop(np.tanh(body + rattle + hum), 0.2), 0.8)
+
+
+def sfx_engine_rev():
+    d = 2.2
+    t = _t(d)
+    rpm = 50 + 170 * np.sin(np.pi * np.minimum(1, t / 1.3) / 2) ** 2
+    rpm = np.where(t > 1.4, rpm * (1 - 0.25 * (t - 1.4) / 0.8), rpm)
+    ph = 2 * np.pi * np.cumsum(rpm) / SR
+    x = sum(np.sin(ph * k + k) / k for k in range(1, 7))
+    x = np.tanh(x * 1.4) + _lp_fast(_noise(d, 96), 1200) * 0.2
+    return _norm(_lp_fast(x, 3500) * _env(len(t), 0.05, 1.5), 0.85)
+
+
+def sfx_engine_start():
+    d = 1.0
+    t = _t(d)
+    crank = np.sign(np.sin(2 * np.pi * 14 * t)) * (t < 0.35) * 0.3
+    rpm = np.where(t < 0.35, 0, 60 + 120 * np.exp(-(t - 0.35) * 4))
+    ph = 2 * np.pi * np.cumsum(rpm) / SR
+    x = np.tanh(sum(np.sin(ph * k) / k for k in range(1, 6)) * 1.5) * (t >= 0.35)
+    return _norm(_lp_fast(crank + x, 3000) * _env(len(t), 0.01, 0.6), 0.85)
+
+
+def sfx_countdown_beep():
+    return _norm(_tone(880, 0.18, 0.002, 0.06, "square") * 0.6 + _tone(880, 0.18, 0.002, 0.08), 0.7)
+
+
+def sfx_countdown_final():
+    return _norm(_tone(1760, 0.6, 0.002, 0.3, "square") * 0.5 + _tone(1760, 0.6, 0.002, 0.35), 0.8)
+
+
+def sfx_warning():
+    parts = [(k * 0.25, _tone(f, 0.24, 0.005, 0.2, "square")) for k, f in enumerate((960, 720, 960, 720))]
+    return _norm(_lp_fast(_place(1.1, parts), 4000), 0.7)
+
+
+def sfx_glitch_digital():
+    rng = np.random.default_rng(97)
+    out = []
+    for _ in range(16):
+        d = rng.uniform(0.015, 0.05)
+        t = _t(d)
+        k = rng.integers(4)
+        if k == 0:
+            s = np.sign(np.sin(2 * np.pi * rng.uniform(80, 2400) * t))
+        elif k == 1:
+            s = np.round(_noise(d, int(rng.integers(999))) * 3) / 3
+        elif k == 2:
+            s = np.sin(2 * np.pi * np.cumsum(np.linspace(rng.uniform(2000, 4000), 100, len(t))) / SR)
+        else:
+            s = np.zeros_like(t)
+        out.append(s * rng.uniform(0.3, 0.8))
+    return _norm(np.concatenate(out), 0.65)
+
+
+def sfx_reset_impact():
+    d = 2.0
+    t = _t(d)
+    down = np.sin(2 * np.pi * np.cumsum(1200 * np.exp(-t * 3) + 40) / SR) * _env(len(t), 0.002, 0.7) * 0.5
+    sub = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-t * 2) + 28) / SR) * _env(len(t), 0.003, 0.9)
+    return _norm(np.tanh((down + sub + _lp_fast(_noise(d, 98), 800) * _env(len(t), 0.001, 0.2)) * 1.5), 0.95)
+
+
+def sfx_door_handle():
+    rng = np.random.default_rng(99)
+    parts = []
+    for k in range(5):
+        s = _hp_fast(_noise(0.04, 100 + k), 1500) * _env(int(0.04 * SR), 0.0005, 0.01)
+        s += _tone(rng.uniform(1800, 2600), 0.04, 0.0005, 0.015) * 0.6
+        parts.append((k * 0.075 + rng.uniform(0, 0.02), s))
+    return _norm(_place(0.5, parts), 0.7)
+
+
+def sfx_lock_rattle():
+    rng = np.random.default_rng(101)
+    parts = []
+    for k in range(7):
+        f = rng.uniform(1100, 1900)
+        s = _tone(f, 0.08, 0.0005, 0.03) + 0.5 * _tone(f * 2.7, 0.08, 0.0005, 0.02)
+        parts.append((k * 0.055, s * rng.uniform(0.6, 1.0)))
+    return _norm(_place(0.55, parts), 0.7)
+
+
+def sfx_notify():
+    parts = [(0.0, _tone(1319, 0.35, 0.002, 0.15, "tri")), (0.12, _tone(1760, 0.5, 0.002, 0.25, "tri"))]
+    return _norm(_place(0.7, parts) + _place(0.7, [(0.12, _shimmer(0.4, 102) * 0.4)]), 0.75)
+
+
+def sfx_purchase():
+    parts = [(0.0, _tone(1047, 0.12, 0.001, 0.05, "square") * 0.5), (0.08, _tone(1568, 0.3, 0.001, 0.12, "tri"))]
+    return _norm(_place(0.5, parts) + _place(0.5, [(0.08, _shimmer(0.4, 103))]) * 0.6, 0.75)
+
+
+def amb_birds():
+    rng = np.random.default_rng(104)
+    d = 6.0
+    out = np.zeros(int(d * SR))
+    for k in range(14):
+        f0 = rng.uniform(2800, 4800)
+        dur = rng.uniform(0.06, 0.16)
+        t = _t(dur)
+        s = np.sin(2 * np.pi * np.cumsum(f0 + 900 * np.sin(2 * np.pi * rng.uniform(15, 30) * t)) / SR)
+        s *= np.sin(np.pi * t / dur) * rng.uniform(0.2, 0.6)
+        for rep in range(rng.integers(1, 4)):
+            i = int((rng.uniform(0, d - 0.6) + rep * dur * 1.4) * SR)
+            out[i:i + len(s)] += s
+    out += _lp_fast(_noise(d, 105), 600) * 0.05
+    return _norm(_loop(out, 0.4), 0.5)
+
+
+def amb_classroom():
+    rng = np.random.default_rng(106)
+    d = 5.0
+    out = _lp_fast(_noise(d, 107), 500) * 0.15
+    for k in range(40):     # distant murmur / chairs / pencils
+        dur = rng.uniform(0.05, 0.25)
+        t = _t(dur)
+        f = rng.uniform(140, 320)
+        s = np.sin(2 * np.pi * f * t) * (0.5 + 0.5 * np.sin(2 * np.pi * rng.uniform(3, 7) * t))
+        s = _lp_fast(s * np.sin(np.pi * t / dur), 900) * rng.uniform(0.05, 0.2)
+        i = int(rng.uniform(0, d - dur) * SR)
+        out[i:i + len(s)] += s
+    return _norm(_loop(out, 0.4), 0.5)
+
+
+def amb_night():
+    rng = np.random.default_rng(108)
+    d = 6.0
+    t = _t(d)
+    out = _lp_fast(_noise(d, 109), 300) * 0.2
+    cr = np.sin(2 * np.pi * 4300 * t) * (np.sin(2 * np.pi * 18 * t) > 0.6) * (np.sin(2 * np.pi * 0.7 * t) > 0) * 0.08
+    return _norm(_loop(out + cr, 0.4), 0.4)
+
+
+SFX_V5 = {"ui_click": sfx_ui_click, "ui_pop": sfx_ui_pop, "ui_whoosh": sfx_ui_whoosh, "ui_open": sfx_ui_open,
+          "access_denied": sfx_access_denied, "error_buzz": sfx_error_buzz, "comedy_boing": sfx_comedy_boing,
+          "comedy_slide": sfx_comedy_slide, "sad_trombone": sfx_sad_trombone, "quest_complete": sfx_quest_complete,
+          **{f"xp_pop_{k}": (lambda k=k: _xp_pop(k)) for k in range(4)},
+          "level_up": sfx_level_up, "premium_unlock": sfx_premium_unlock, "coins": sfx_coins,
+          "transform_whoosh": sfx_transform_whoosh, "reward_impact": sfx_reward_impact,
+          "reward_reveal": sfx_reward_reveal, "legendary": sfx_legendary, "success_short": sfx_success_short,
+          "loop_mower": sfx_loop_mower, "engine_rev": sfx_engine_rev, "engine_start": sfx_engine_start,
+          "countdown_beep": sfx_countdown_beep, "countdown_final": sfx_countdown_final, "warning": sfx_warning,
+          "glitch_digital": sfx_glitch_digital, "reset_impact": sfx_reset_impact, "door_handle": sfx_door_handle,
+          "lock_rattle": sfx_lock_rattle, "notify": sfx_notify, "purchase": sfx_purchase,
+          "amb_birds": amb_birds, "amb_classroom": amb_classroom, "amb_night": amb_night}
+
+
 SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "heartbeat": sfx_heartbeat,
        "whoosh": sfx_whoosh, "ding": sfx_ding, "glitch": sfx_glitch, "magic": sfx_magic, "alarm": sfx_alarm,
        "sad": sfx_sad, "freeze": sfx_freeze, "tick": sfx_tick, "rewind": sfx_rewind, "party": sfx_party,
@@ -360,9 +708,10 @@ SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "
        "gasp_hit": sfx_gasp_hit, "grow": sfx_grow, "shrink": sfx_shrink, "teleport": sfx_teleport,
        **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
        **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
-       "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd}
+       "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd,
+       **SFX_V5}
 
-SFX_VERSION = "3"
+SFX_VERSION = "5"
 
 
 def ensure_assets(root: Path):

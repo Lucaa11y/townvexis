@@ -74,6 +74,6 @@ def test_character_consistency():
 
 def test_face_atlas(tmp_path):
     build_atlases("classic", tmp_path)
-    assert (tmp_path / "face_classic_eyes.png").exists()
+    assert (tmp_path / "face_classic_v5_eyes.png").exists()
     assert len(EYES) <= 16 and len(MOUTHS) <= 16
     assert cell_offset(0) == (0.0, 0.75) and cell_offset(5) == (0.25, 0.5)

@@ -46,19 +46,31 @@ ROLE_PRESETS = {
 
 # Recurring characters. "me" is the narrator avatar used in every video.
 CAST = {
+    # V5: modelled sneakers (red upper, white sole), controller print, jeans with cuffs
     "me": dict(name="Me", age="kid", gender="m", skin="#f1c27d", hair="spiky", hair_color="#3b2414",
-               shirt_style="hoodie", shirt="#2f80ed", pants="#2d3436", hat=None, acc=[], face="classic",
-               shoes="#ffffff"),
+               shirt_style="hoodie", shirt="#2f80ed", pants="#34495e", hat=None, acc=[], face="classic",
+               shoes="#e8433a", print="controller", print_color="#ffd23f"),
+    # the same boy as a baby: same skin, hair colour (tuft), blue and yellow, controller print -> recognisable
+    "me_baby": dict(name="Baby Me", age="baby", gender="m", skin="#f1c27d", hair="tuft", hair_color="#3b2414",
+                    shirt_style="onesie", shirt="#2f80ed", shirt2="#ffd23f", pants="#2f80ed", hat=None,
+                    acc=["pacifier"], face="baby", shoes="#2f80ed", shoe_style="plain", pants_style="plain",
+                    proportions=dict(torso=0.66, legs=0.45, arms=0.62, head=1.55, width=0.92)),
     "max": dict(name="Max", age="kid", gender="m", skin="#8d5524", hair="buzz", hair_color="#1b1b1b",
                 shirt_style="jersey", shirt="#e74c3c", pants="#34495e", hat="cap", acc=[], face="grin",
                 hat_color="#2d3436"),
     "lily": dict(name="Lily", age="kid", gender="f", skin="#ffdbac", hair="pigtails", hair_color="#d9b16a",
                  shirt_style="dress", shirt="#fd79a8", pants="#fd79a8", hat=None, acc=[], face="lashes"),
     "mom": dict(name="Mom", age="adult", gender="f", skin="#f1c27d", hair="long", hair_color="#5a3a1e",
-                shirt_style="plain", shirt="#00b894", pants="#2c3e50", hat=None, acc=[], face="lashes"),
+                shirt_style="sweater", shirt="#00b894", pants="#2c3e50", hat=None, acc=[], face="lashes",
+                shoes="#f5f6fa", print="heart", print_color="#ff8fab",
+                # V5 alternative look (Premium reward "rich parents"): sweep + pop-in accessories
+                alt=dict(shirt="#d4af37", pants="#f5f0e6", shoes="#1e1e1e",
+                         acc=["pearls", "sunglasses_gold", "earrings", "sun_hat", "rings"], hat_color="#f4e3c1")),
     "dad": dict(name="Dad", age="adult", gender="m", skin="#f1c27d", hair="side_part", hair_color="#3b2414",
-                shirt_style="shirt_tie", shirt="#74b9ff", pants="#2d3436", hat=None, acc=["mustache"],
-                face="classic"),
+                shirt_style="polo", shirt="#e17055", pants="#6d4c41", hat=None, acc=["mustache"],
+                face="classic", shoes="#3d3d3d",
+                alt=dict(shirt="#1f1f2e", pants="#1f1f2e", shoes="#111111",
+                         acc=["lapels", "gold_chain", "sunglasses_gold", "watch", "fedora"], hat_color="#1e1e1e")),
     "grandpa": dict(name="Grandpa Joe", age="elder", gender="m", skin="#e0ac69", hair="bald",
                     hair_color="#e8e8e8", shirt_style="vest", shirt="#a0522d", pants="#4b4b4b", hat=None,
                     acc=["glasses", "beard"], face="classic"),
@@ -90,7 +102,51 @@ CAST = {
                   acc=["bowtie"], face="stern"),
 }
 
-AGE_SCALE = {"kid": 0.86, "teen": 0.95, "adult": 1.0, "elder": 0.97}
+# V5 extras: classmates, townsfolk and hospital staff with individual faces, hair and clothes
+CAST.update({
+    "kid_a": dict(name="Zoe", age="kid", gender="f", skin="#8d5524", hair="afro", hair_color="#1b1b1b",
+                  shirt_style="tshirt", shirt="#ffd23f", pants="#1e3799", acc=["hair_bow"], face="freckles",
+                  shoes="#ff6fa8", print="star", print_color="#e84393", bow="#e84393"),
+    "kid_b": dict(name="Leo", age="kid", gender="m", skin="#ffdbac", hair="swoop", hair_color="#d9b16a",
+                  shirt_style="stripes", shirt="#00b894", pants="#636e72", acc=[], face="grin", shoes="#2d3436"),
+    "kid_c": dict(name="Maya", age="kid", gender="f", skin="#eac086", hair="ponytail", hair_color="#b5452b",
+                  shirt_style="jersey", shirt="#6c5ce7", pants="#2d3436", acc=[], face="lashes", number=23,
+                  shoes="#f5f6fa"),
+    "kid_d": dict(name="Sam", age="kid", gender="m", skin="#c68642", hair="fade", hair_color="#1b1b1b",
+                  shirt_style="polo", shirt="#fd79a8", pants="#2c3e50", acc=["glasses"], face="classic",
+                  shoes="#0984e3"),
+    "kid_e": dict(name="Ava", age="kid", gender="f", skin="#f6d6be", hair="bob", hair_color="#3b2414",
+                  shirt_style="sweater", shirt="#e17055", pants="#34495e", acc=[], face="chill", shoes="#2d3436",
+                  print="smile", print_color="#ffeaa7"),
+    "kid_f": dict(name="Noah", age="kid", gender="m", skin="#a0663d", hair="curly", hair_color="#1b1b1b",
+                  shirt_style="hoodie", shirt="#e74c3c", pants="#2d3436", hat="cap", hat_color="#2d3436",
+                  acc=[], face="grin", shoes="#f5f6fa", print="flame", print_color="#ffd23f"),
+    "town_a": dict(name="Jogger", age="adult", gender="f", skin="#d7a27b", hair="ponytail", hair_color="#5a3a1e",
+                   shirt_style="tank", shirt="#ff7675", pants="#2d3436", pants_style="shorts", acc=["headset"],
+                   face="lashes", shoes="#00cec9"),
+    "town_b": dict(name="Neighbour", age="adult", gender="m", skin="#eac086", hair="slick", hair_color="#1b1b1b",
+                   shirt_style="jacket", shirt="#2d3436", pants="#636e72", acc=["glasses"], face="stern",
+                   shoes="#6d4c41"),
+    "town_c": dict(name="Grandma", age="elder", gender="f", skin="#f5d0b0", hair="bun", hair_color="#e8e8e8",
+                   shirt_style="sweater", shirt="#a29bfe", pants="#636e72", acc=["glasses"], face="classic",
+                   shoes="#6d4c41"),
+    "town_d": dict(name="Delivery", age="adult", gender="m", skin="#5c3a21", hair="buzz", hair_color="#1b1b1b",
+                   shirt_style="polo", shirt="#fdcb6e", pants="#6d4c41", hat="cap", hat_color="#d35400",
+                   acc=["backpack"], face="grin", shoes="#2d3436"),
+    "town_e": dict(name="Gamer Teen", age="teen", gender="m", skin="#ffdbac", hair="mohawk", hair_color="#00b894",
+                   shirt_style="hoodie", shirt="#2d3436", pants="#1e3799", acc=["headset"], face="chill",
+                   shoes="#f5f6fa", print="bolt", print_color="#55efc4"),
+    "nurse": dict(name="Nurse Kim", age="adult", gender="f", skin="#eac086", hair="bun", hair_color="#1b1b1b",
+                  shirt_style="scrubs", shirt="#55c2b4", pants="#55c2b4", acc=["lanyard"], face="lashes",
+                  shoes="#f5f6fa"),
+    "doctor_v5": dict(name="Dr. Lane", age="adult", gender="m", skin="#c68642", hair="fade", hair_color="#3b2414",
+                      shirt_style="doctor", shirt="#f5f6fa", pants="#2c3e50", acc=["stethoscope", "glasses"],
+                      face="classic", shoes="#2d3436"),
+})
+CAST["teacher"].update(shirt_style="sweater", shirt="#6c8ebf", trim="#ffffff", acc=["glasses", "mustache"],
+                       pants="#5d5d5d", shoes="#6d4c41", print="stripe", print_color="#f5f6fa")
+
+AGE_SCALE = {"baby": 0.6, "kid": 0.86, "teen": 0.95, "adult": 1.0, "elder": 0.97}
 
 
 def _seed(*parts) -> int:

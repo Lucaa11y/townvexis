@@ -343,6 +343,46 @@ def crop_zoom(arr: np.ndarray, z: float, cy_frac: float = 0.42):
     return np.asarray(im)
 
 
+# ------------------------------------------------------------------ V5 subtitle placement
+_SUB_UI_STATS: dict = {}
+SUB_SLOTS = (0.62, 0.69, 0.55, 0.74, 0.48)    # preferred first; all above the YouTube UI (<= 0.75)
+
+
+def _place_subtitles(chunks, imgs, ui_ovs, v, sc, fps):
+    """Choose a vertical slot per subtitle chunk so it never overlaps a game UI widget.
+    Measured, not assumed: the UI is drawn (off screen) for every 3rd frame of the chunk."""
+    from .ui_game import draw_ui
+    W, H = v["width"], v["height"]
+    blank = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out, worst = {}, 0
+    for ci, (c, img) in enumerate(zip(chunks, imgs)):
+        boxes = []
+        f0, f1 = int(c["t0"] * fps), int(c["t1"] * fps)
+        for f in range(f0, f1 + 1, 3):
+            boxes += draw_ui(blank, ui_ovs, f / fps)
+        best, best_ov = sc["y_center"], None
+        for slot in SUB_SLOTS:
+            yc = H * slot
+            sb = (W / 2 - img.width / 2, yc - img.height / 2, W / 2 + img.width / 2, yc + img.height / 2)
+            ov = 0.0
+            for b in boxes:
+                ix = max(0.0, min(sb[2], b[2]) - max(sb[0], b[0]))
+                iy = max(0.0, min(sb[3], b[3]) - max(sb[1], b[1]))
+                ov = max(ov, ix * iy)
+            if best_ov is None or ov < best_ov - 1:
+                best, best_ov = yc, ov
+            if ov <= 0:
+                break
+        out[ci] = best
+        if best_ov:
+            worst = max(worst, best_ov)
+    _SUB_UI_STATS.clear()
+    _SUB_UI_STATS.update({"chunks": len(chunks), "moved": sum(1 for y in out.values()
+                                                               if abs(y - H * sc["y_center"]) > 1),
+                          "max_overlap_px2": round(worst, 1)})
+    return out
+
+
 # ------------------------------------------------------------------ main
 def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, out_mp4: Path,
               progress=None, preview=False) -> dict:
@@ -364,6 +404,11 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
     sc = cfg["subtitles"]
     chunk_imgs = [render_chunk(c, cfg, v["width"]) for c in chunks]
     overlays = plan["overlays"]
+    # V5 game UI: subtitles are placed per chunk where they do not collide with the UI
+    from .ui_game import draw_ui, grade
+    ui_ovs = [o for o in overlays if o["type"].startswith("ui_")]
+    grades = [o for o in overlays if o["type"] == "grade"]
+    chunk_y = _place_subtitles(chunks, chunk_imgs, ui_ovs, v, sc, fps) if ui_ovs else {}
     widgets = [o for o in overlays if o["type"] in ("money", "countdown", "warning", "status", "rarity", "stamp",
                                                     "meter")]
     screen = [o for o in overlays if o["type"] == "screen_fx"]
@@ -399,6 +444,12 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
             if im.size != (v["width"], v["height"]):
                 im = im.resize((v["width"], v["height"]), Image.LANCZOS)
             arr = np.asarray(im)
+            if plan.get("directed"):
+                g = dict(sat=1.16, contrast=1.06, warmth=0.0, bloom=0.22)
+                for o in grades:
+                    if o["t0"] <= t < o["t1"]:
+                        g.update({k: o[k] for k in ("sat", "contrast", "warmth", "bloom", "lift") if k in o})
+                arr = grade(arr, **g)
             active_fx = [o for o in screen if o["t0"] <= t < o["t1"]]
             arr = apply_screen_fx(arr, active_fx, t, vig, vig_strong, rng)
             for tr in trans:
@@ -421,6 +472,8 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
             for ov in active:
                 lower = top_bar and ov["type"] in ("stamp", "warning", "rarity")
                 draw_widget(canvas, ov, t, WIDGET_STACK_DY * canvas.size[1] if lower else 0.0)
+            if ui_ovs:
+                draw_ui(canvas, ui_ovs, t)
             # subtitles
             for ci, c in enumerate(chunks):
                 if c["t0"] <= t < c["t1"]:
@@ -434,7 +487,7 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
                     if abs(s - 1) > 0.01:
                         img = img.resize((max(1, int(img.width * s)), max(1, int(img.height * s))), Image.BILINEAR)
                     x = int(x_center - img.width / 2)
-                    y = int(y_center - img.height / 2)
+                    y = int(chunk_y.get(ci, y_center) - img.height / 2)
                     canvas.alpha_composite(img, (max(0, x), y))
                     if age < 1 / fps:
                         sub_report.append({"i": ci, "t0": c["t0"], "t1": c["t1"],
@@ -453,4 +506,5 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
         raise RuntimeError("ffmpeg encode failed")
     return {"chunks": [{"t0": c["t0"], "t1": c["t1"], "text": " ".join(w["text"] for w in c["words"])}
                        for c in chunks], "subtitle_layout": sub_report, "missing_frames": missing,
+            "subtitle_ui_overlap": _SUB_UI_STATS.copy(),
             "render_size": list(Image.open(next(frames_dir.glob(f"*.{ext}"))).size) if F else None}

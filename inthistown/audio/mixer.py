@@ -223,7 +223,14 @@ def finish_music(m, fade_out=1.4):
 SFX_GAIN = {"whoosh": -6, "whoosh_short": -8, "tick": -6, "beep": -8, "pop": -6, "alarm": -9, "heartbeat": -2,
             "riser": -7, "bass_hit": 0, "boom": -2, "impact": -3, "grab": -5, "door_slam": -3, "door_creak": -6,
             "gasp_hit": -4, "sting": -6, "cash": -6, "ding": -7, "glitch": -6,
-            "grow": -6, "shrink": -6, "teleport": -7, "magic": -8}
+            "grow": -6, "shrink": -6, "teleport": -7, "magic": -8,
+            # V5 game interface + action library (levels measured against the voice in the mix QA)
+            "ui_click": -9, "ui_pop": -8, "ui_whoosh": -8, "ui_open": -8, "access_denied": -5, "error_buzz": -8,
+            "comedy_boing": -6, "comedy_slide": -7, "sad_trombone": -6, "quest_complete": -6, "xp_pop": -9,
+            "level_up": -5, "premium_unlock": -4, "coins": -7, "transform_whoosh": -6, "reward_impact": -3,
+            "reward_reveal": -5, "legendary": -4, "success_short": -7, "loop_mower": -10, "engine_rev": -5,
+            "engine_start": -6, "countdown_beep": -7, "countdown_final": -5, "warning": -8, "glitch_digital": -7,
+            "reset_impact": -3, "door_handle": -6, "lock_rattle": -7, "notify": -5, "purchase": -6}
 
 
 def place_sfx(n, events, sdir, speech, base_db):
@@ -236,7 +243,7 @@ def place_sfx(n, events, sdir, speech, base_db):
             log.warning("unknown sfx %s", name)
             continue
         fam = re.sub(r"_\d+$", "", name)
-        min_gap = 0.09 if fam.startswith("step") else 0.35
+        min_gap = e.get("min_gap", 0.09 if fam.startswith("step") else 0.35)
         if fam in last_t and e["t"] - last_t[fam] < min_gap:      # avoid machine-gun repeats
             continue
         last_t[fam] = e["t"]
@@ -247,14 +254,14 @@ def place_sfx(n, events, sdir, speech, base_db):
         i = int(max(0.0, e["t"]) * SR)
         if i >= n:
             continue
-        if name.startswith("amb_"):
+        if name.startswith("amb_") or name.startswith("loop_"):
             dur = int(e.get("dur", 3.0) * SR)
             reps = int(np.ceil(dur / len(s)))
             s = np.tile(s, (reps, 1))[:dur].copy()
-            fl = min(len(s) // 3, int(0.5 * SR))
+            fl = min(len(s) // 3, int(e.get("fade", 0.12 if name.startswith("loop_") else 0.5) * SR))
             s[:fl] *= np.linspace(0, 1, fl)[:, None]
             s[-fl:] *= np.linspace(1, 0, fl)[:, None]
-            g = db(base_db - 22 + e.get("gain_db", 0))
+            g = db(base_db + (SFX_GAIN.get(fam, -10) if name.startswith("loop_") else -22) + e.get("gain_db", 0))
         else:
             g = db(base_db + SFX_GAIN.get(fam, -6 if fam.startswith("step") else -4) + e.get("gain_db", 0))
         j = min(n, i + len(s))

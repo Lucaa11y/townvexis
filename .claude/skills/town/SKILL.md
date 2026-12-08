@@ -96,6 +96,24 @@ sentence, no empty shot, nobody cut off, the action of the sentence visible. If 
 process, fix the cause centrally (story JSON, planner, location), delete `shots_preview.jpg`, and
 continue with `.venv/bin/python -m inthistown resume <ID>`.
 
+### 4b. Hand-directed film (V5, when the story needs exact sync, game UI or world state)
+For stories with many exact actions (UI on objects, unlocks, vehicles, transformations, world state that
+must stay consistent) write a director script `inthistown/direct/scripts/<id>.py` with `def direct(D)`
+and set `"direction": "<id>"` in the story JSON (see `docs/DIRECTOR_V5.md`, example `battle_pass.py`).
+Sync every event to word times (`D.find`). Produce with `produce --story data/stories/<id>.json --pid <name>`.
+Before the full render, check test frames and short animation clips with
+`.venv/bin/python tools/director_preview.py output/<ID> --times ...` / `--range a b --every 4 --clip` and
+LOOK at them: face visible, hands on target (`plan_issues.txt`), UI does not cover faces or overlap
+other UI, no pole, tree or rooftop in front of the hero.
+
+### Dense city (binding for every outdoor scene, STYLE_GUIDE.md "Dichte Stadt")
+The town must look densely built from every camera: buildings on both sides of every street, sidewalks
+and streetlights, a built-up background, no large empty grass areas (`citygen.largest_gap` <= 30
+studs), trees, parked cars, fences, pedestrians and traffic. Use `inthistown/world/citygen.py`
+(`CityPlan`) for new or changed outdoor locations. Keep action and camera zones free with
+`keep_clear`, and use `low_zone` under high camera flights. The first frame of the hook must be busy
+(many buildings, people, UI), never a quickly read empty picture.
+
 ## 5. Review the real video (never skip, never invent results)
 1. `output/<ID>/qa.json`: every check; length <= 40 s; LUFS ~ -14; true peak <= -1 dBTP; music
    15-22 dB under the voice; WER; visual rhythm (small change <= 1.5 s, notable <= 3 s, highlight

@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import random
 
+from . import citygen
 from . import props as P
 
 FLOOR_TOP = 0.0
@@ -416,10 +417,10 @@ def bunker(seed=0):
 # ======================================================================= exteriors
 def city(seed=0, night=False):
     r = random.Random(seed)
-    parts = _ground(300, "#6b6f74", "concrete")
-    parts += _road(0, 0, 18, 300, 90)
-    parts += _sidewalk(0, 14, 300, 10)
-    parts += _sidewalk(0, -14, 300, 10)
+    parts = _ground(590, "#6b6f74", "concrete")
+    parts += _road(0, 0, 18, 420, 90)
+    parts += _sidewalk(0, 14, 420, 10)
+    parts += _sidewalk(0, -14, 420, 10)
     for i, x in enumerate((-60, -38, -16, 8, 30, 54)):
         parts += P.building(x, 34, w=20, d=20, h=r.choice([36, 48, 60, 42]), seed=seed + i,
                             color=r.choice(["#7f8c8d", "#95a5a6", "#a68a64", "#5d6d7e", "#b9770e", "#839192"]))
@@ -431,6 +432,11 @@ def city(seed=0, night=False):
     parts += P.car(-14, -4, 90, r.choice(["#e74c3c", "#3498db", "#f1c40f"]))
     parts += P.car(26, 4, 270, r.choice(["#2ecc71", "#ecf0f1", "#9b59b6"]))
     parts += P.bench(2, 17.5, 0) + P.tree(-40, 17, 0.8, seed) + P.tree(36, 17, 0.8, seed + 1)
+    for x in (-150, -126, -102, -78, 66, 90, 114, 138):
+        parts += P.streetlight(x, 17, 0)
+    # dense city (STYLE_GUIDE "Dichte Stadt"): continuous street fronts, second row, skyline
+    parts += citygen.surround(parts, [-70, -30, 70, 22], 24.0, -30.0, (-180, 180), seed + 11,
+                              kinds=["apartment", "shop", "apartment"], skyline_floors=(7, 13))
     lights = [_point(x, 14, 13, 600 if night else 80, "#ffe7b0", 1) for x in (-30, -6, 18, 42)]
     marks = {"center": [0, 12, 0], "left": [-8, 12, 20], "right": [8, 12, -20], "front": [0, 10, 0],
              "back": [0, 16, 0], "far_left": [-16, 13, 30], "far_right": [16, 13, -30], "door": [8, 22, 180],
@@ -441,9 +447,11 @@ def city(seed=0, night=False):
 
 def suburb(seed=0):
     r = random.Random(seed)
-    parts = _ground(300)
-    parts += _road(0, -12, 300, 14, 0) if False else _road(0, -14, 14, 300, 90)
-    parts += _sidewalk(0, -4.5, 300, 5)
+    parts = _ground(590, "#b9bcc0", "concrete")
+    parts += citygen.yard(4, 20, 128, 22)                       # front yards of the house row
+    parts += _road(0, -14, 14, 420, 90)
+    parts += _sidewalk(0, -4.5, 420, 5)
+    parts += _sidewalk(0, -23.5, 420, 5)
     for i, x in enumerate((-48, -22, 4, 30, 56)):
         parts += P.house(x, 22, 0, wall=r.choice(["#f5e6ca", "#d6eaf8", "#fdebd0", "#e8daef", "#d5f5e3"]),
                          roof=r.choice(["#b03a2e", "#5d6d7e", "#784212", "#1f618d"]), seed=seed + i)
@@ -451,6 +459,10 @@ def suburb(seed=0):
     parts += P.tree(-34, 8, 0.9, seed) + P.tree(17, 6, 1.0, seed + 2) + P.tree(44, 7, 0.8, seed + 3)
     parts += P.car(-10, -14, 90, r.choice(["#3498db", "#e74c3c", "#ecf0f1"]))
     parts += P.streetlight(-4, -2, 0) + P.streetlight(36, -2, 0)
+    for x in (-130, -90, -60, 70, 100, 140):
+        parts += P.streetlight(x, -2, 0)
+    parts += citygen.surround(parts, [-60, -35, 60, 9], 10.0, -36.0, (-180, 180), seed + 12,
+                              kinds=["house", "house", "house", "apartment"], skyline_floors=(3, 7))
     lights = []
     marks = {"center": [4, 3, 0], "left": [-4, 3, 20], "right": [12, 3, -20], "front": [4, 0, 0],
              "back": [4, 8, 0], "far_left": [-12, 4, 30], "far_right": [20, 4, -30], "door": [4, 9, 180],
@@ -461,8 +473,8 @@ def suburb(seed=0):
 
 def poor_district(seed=0):
     r = random.Random(seed)
-    parts = _ground(300, "#8d7b5f", "concrete")
-    parts += _road(0, -14, 12, 300, 90)
+    parts = _ground(590, "#8d7b5f", "concrete")
+    parts += _road(0, -14, 12, 420, 90)
     for i, x in enumerate((-40, -16, 8, 32)):
         parts += P.house(x, 20, 0, wall=r.choice(["#9c8f7a", "#7d7461", "#a08b6d"]), roof="#4d4a42",
                          w=16, d=12, h=9, seed=seed + i, broken=True)
@@ -473,6 +485,8 @@ def poor_district(seed=0):
     parts += P.tree(-50, 8, 0.7, seed) + P.streetlight(0, -3, 0)
     parts.append({"t": "box", "s": [10, 0.2, 3], "p": [-16, 13.9, 4], "c": "#b03a2e", "m": "plastic",
                   "solid": False, "rot": [0, 6, 0]})
+    parts += citygen.surround(parts, [-60, -35, 60, 8], 12.0, -36.0, (-180, 180), seed + 13, kinds=["apartment"],
+                              skyline_floors=(3, 7), palette=["#9c8f7a", "#7d7461", "#a08b6d", "#8a8f94", "#a3876a"])
     lights = [_point(0, -4, 13, 150, "#ffc36b")]
     marks = {"center": [-2, 3, 0], "left": [-10, 3, 20], "right": [6, 3, -20], "front": [-2, 0, 0],
              "back": [-2, 7, 0], "far_left": [-18, 4, 30], "far_right": [14, 4, -30], "door": [-16, 12, 180],
@@ -485,9 +499,11 @@ def poor_district(seed=0):
 
 def park(seed=0):
     r = random.Random(seed)
-    parts = _ground(300)
-    parts.append({"t": "box", "s": [8, 120, 0.12], "p": [0, 0, 0.03], "c": "#d9c8a0", "m": "concrete",
+    parts = _ground(590, "#b9bcc0", "concrete")
+    parts += citygen.yard(0, -4, 116, 84, "#4caf50")              # the park itself inside the city
+    parts.append({"t": "box", "s": [8, 84, 0.12], "p": [0, -4, 0.08], "c": "#d9c8a0", "m": "concrete",
                   "solid": False, "tag": "path"})
+    parts += _road(0, 44, 10, 420, 90) + _sidewalk(0, 40.5, 420, 3)
     parts += P.fountain(0, 14)
     for i, (x, y) in enumerate(((-18, 18), (20, 22), (-26, -6), (24, -10), (-12, 30), (34, 8))):
         parts += P.tree(x, y, r.uniform(0.8, 1.15), seed + i)
@@ -498,12 +514,20 @@ def park(seed=0):
     marks = {"center": [0, 2, 0], "left": [-5, 2, 20], "right": [5, 2, -20], "front": [0, -4, 0],
              "back": [0, 7, 0], "far_left": [-14, 0, 30], "far_right": [14, 0, -30], "door": [0, -20, 0],
              "sit_bench": [-8.2, 2, 270, 1.6], "fountain": [0, 7.5, 180]}
+    for i, (x, y) in enumerate(((-44, -34), (44, -30), (-48, 22), (46, 26), (30, -40), (-28, -42), (-46, -4),
+                                (48, -6), (16, 34), (-34, 34))):
+        parts += P.tree(x, y, r.uniform(0.75, 1.05), seed + 40 + i)
+    parts += P.bench(-30, -18, 90) + P.bench(30, -22, 270) + P.lamp(-20, 24, "#fff1c1") + P.lamp(22, 24, "#fff1c1")
+    parts += citygen.surround(parts, [-45, -40, 45, 12], 50.0, -48.0, (-180, 180), seed + 14,
+                              kinds=["apartment", "shop", "house"], skyline_floors=(6, 11))
     return _loc("park", False, parts, [], _day_sky(), [-30, -25, 30, 10], [-45, -40, 45, 12, 3, 24],
                 marks, "Park")
 
 
 def playground(seed=0):
-    parts = _ground(300)
+    parts = _ground(590, "#b9bcc0", "concrete")
+    parts += citygen.yard(0, 0, 100, 76, "#4caf50")
+    parts += _road(0, 44, 10, 420, 90) + _sidewalk(0, 40.5, 420, 3)
     parts.append({"t": "box", "s": [44, 34, 0.15], "p": [0, 6, 0.04], "c": "#e67e22", "m": "fabric",
                   "solid": False, "tag": "softfloor"})
     parts += P.swing(-12, 14, 0) + P.slide(12, 14, 0) + P.sandbox(0, -2)
@@ -512,6 +536,11 @@ def playground(seed=0):
     marks = {"center": [0, 6, 0], "left": [-7, 6, 20], "right": [7, 6, -20], "front": [0, -8, 0],
              "back": [0, 10, 0], "far_left": [-16, 4, 30], "far_right": [16, 4, -30], "door": [0, -18, 0],
              "swing": [-12, 9.5, 0], "slide": [12, 6, 0]}
+    for i, (x, y) in enumerate(((-42, -30), (42, -30), (-44, 30), (44, 30), (0, -34), (-24, -36), (24, -36))):
+        parts += P.tree(x, y, 0.85, seed + 50 + i)
+    parts += P.bench(16, -10, 0) + P.bench(-34, 0, 90) + P.bench(34, 0, 270)
+    parts += citygen.surround(parts, [-40, -40, 40, 12], 50.0, -46.0, (-180, 180), seed + 15,
+                              kinds=["house", "apartment", "shop"], skyline_floors=(5, 9))
     return _loc("playground", False, parts, [], _day_sky(), [-22, -16, 22, 10], [-40, -40, 40, 12, 3, 24],
                 marks, "Playground")
 

@@ -59,7 +59,11 @@ def material(color: str, kind: str = "plastic", glow: float = 1.0, alpha: float 
              "asphalt": 0.95, "emit": 0.5, "neon": 0.4, "skin": 0.5}.get(kind, 0.5)
     bsdf.inputs["Roughness"].default_value = rough
     if kind in ("metal", "gold"):
-        bsdf.inputs["Metallic"].default_value = 0.85 if kind == "metal" else 1.0
+        bsdf.inputs["Metallic"].default_value = 0.85 if kind == "metal" else 0.55
+    if kind == "gold":
+        # V5: readable gold also without a reflective environment (a fully metallic gold went olive)
+        bsdf.inputs["Emission Color"].default_value = col
+        bsdf.inputs["Emission Strength"].default_value = 0.18
     if kind in ("wood", "grass", "concrete", "asphalt", "marble", "fabric", "brick", "tile"):
         # subtle procedural variation so large surfaces don't look flat/sterile
         tc = _node(nt, "ShaderNodeTexCoord", (-900, 0))
@@ -219,6 +223,72 @@ def build_part(part, coll):
         return None
     place_obj(ob, part["p"], part.get("rot"))
     return ob
+
+
+def _part_bm(part):
+    """bmesh of one primitive in WORLD space (None for text / unknown)."""
+    t = part["t"]
+    if t == "box":
+        bm = bm_box(*part["s"], bevel=part.get("bevel", 0.07))
+    elif t == "cyl":
+        bm = bm_cyl(part["r"], part["h"], 28 if part["r"] > 1.5 else 18)
+    elif t == "sphere":
+        bm = bm_sphere(part["r"])
+        for f in bm.faces:
+            f.smooth = True
+    elif t == "wedge":
+        bm = bm_wedge(*part["s"])
+    elif t == "plane":
+        bm = bmesh.new()
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
+        bmesh.ops.scale(bm, vec=(part["s"][0], part["s"][1], 1), verts=bm.verts)
+    else:
+        return None
+    M = Matrix.Translation(part["p"])
+    if part.get("rot"):
+        M = M @ Euler([math.radians(a) for a in part["rot"]], "XYZ").to_matrix().to_4x4()
+    bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
+    return bm
+
+
+STATIC_TILE = 120.0
+
+
+def build_static(parts, coll, tile=True):
+    """V5 static batching: all static primitives of a location are merged into ONE mesh per material
+    and 120-stud tile (dense cities have >10,000 parts; one object each made a frame ~15x slower).
+    Text stays a separate curve object.  Looks identical: same primitives, same materials."""
+    groups = {}
+    objs = []
+    for part in parts:
+        if part["t"] == "text":
+            ob = build_part(part, coll)
+            if ob is not None:
+                objs.append(ob)
+            continue
+        mat = material(part["c"], part.get("m", "plastic"), part.get("glow", 1.0), part.get("alpha", 1.0))
+        key = (mat.name, int(part["p"][0] // STATIC_TILE), int(part["p"][1] // STATIC_TILE)) if tile else \
+            (mat.name, 0, 0)
+        groups.setdefault(key, (mat, []))[1].append(part)
+    for (mname, tx, ty), (mat, plist) in groups.items():
+        me = bpy.data.meshes.new(f"static_{mname}_{tx}_{ty}")
+        acc = bmesh.new()
+        for part in plist:
+            bm = _part_bm(part)
+            if bm is None:
+                continue
+            tmp = bpy.data.meshes.new("tmp")
+            bm.to_mesh(tmp)
+            bm.free()
+            acc.from_mesh(tmp)
+            bpy.data.meshes.remove(tmp)
+        acc.to_mesh(me)
+        acc.free()
+        ob = bpy.data.objects.new(me.name, me)
+        ob.data.materials.append(mat)
+        link(ob, coll)
+        objs.append(ob)
+    return objs
 
 
 def build_world(world):
@@ -387,44 +457,89 @@ class Rig:
         self.id = cid
         self.look = look
         L = look
+        # V5 proportions (baby / toddler bodies): torso, legs, arms and head are scaled separately
+        pr = dict(torso=1.0, legs=1.0, arms=1.0, head=1.0, width=1.0)
+        pr.update(L.get("proportions") or {})
+        self.pr = pr
+        lg, to, ar, wd = pr["legs"], pr["torso"], pr["arms"], pr["width"]
         self.root = self._empty(f"{cid}_root", None, (0, 0, 0))
-        self.hip = self._empty(f"{cid}_hip", self.root, (0, 0, 2.0))
-        self.neck = self._empty(f"{cid}_neck", self.hip, (0, 0, 2.0))
-        self.sh_l = self._empty(f"{cid}_shL", self.hip, (-1.5, 0, 1.8))
-        self.sh_r = self._empty(f"{cid}_shR", self.hip, (1.5, 0, 1.8))
-        self.leg_l = self._empty(f"{cid}_legL", self.root, (-0.5, 0, 2.0))
-        self.leg_r = self._empty(f"{cid}_legR", self.root, (0.5, 0, 2.0))
+        self.hip = self._empty(f"{cid}_hip", self.root, (0, 0, 2.0 * lg))
+        self.neck = self._empty(f"{cid}_neck", self.hip, (0, 0, 2.0 * to))
+        self.sh_l = self._empty(f"{cid}_shL", self.hip, (-1.5 * wd, 0, 1.8 * to))
+        self.sh_r = self._empty(f"{cid}_shR", self.hip, (1.5 * wd, 0, 1.8 * to))
+        self.leg_l = self._empty(f"{cid}_legL", self.root, (-0.5 * wd, 0, 2.0 * lg))
+        self.leg_r = self._empty(f"{cid}_legR", self.root, (0.5 * wd, 0, 2.0 * lg))
         self.coll = coll
+        self.meshes = []
+        self._visible = True
+        self.sweeps = []            # shader value nodes of the outfit transformation (world z threshold)
+        self.reveal = []            # (object, order 0..1) parts of the alternative outfit that pop in
+        alt = L.get("alt") or {}
         skin = material(L["skin"], "skin")
-        shirt = material(L["shirt"], "fabric" if L["shirt_style"] in ("hoodie", "jacket") else "plastic")
-        pants = material(L["pants"], "plastic")
-        shoes = material(L.get("shoes", "#2d3436"), "plastic")
+        cloth_kind = "fabric" if L["shirt_style"] in ("hoodie", "jacket", "sweater", "onesie") else "plastic"
+        if alt:
+            shirt = self._sweep_mat("shirt", L["shirt"], alt.get("shirt", L["shirt"]), cloth_kind)
+            pants = self._sweep_mat("pants", L["pants"], alt.get("pants", L["pants"]), "plastic")
+            shoes = self._sweep_mat("shoes", L.get("shoes", "#2d3436"), alt.get("shoes", L.get("shoes", "#2d3436")),
+                                    "plastic")
+        else:
+            shirt = material(L["shirt"], cloth_kind)
+            pants = material(L["pants"], "plastic")
+            shoes = material(L.get("shoes", "#2d3436"), "plastic")
+        self.shirt_mat, self.pants_mat = shirt, pants
         dark = material("#1d1d22")
-        # torso
-        self._m(bm_box(2.0, 1.0, 2.0, 0.08), shirt, self.hip, (0, 0, 1.0))
-        # legs: pants + shoes
+        sole = material(L.get("sole", "#f5f6fa"))
+        # torso (slightly tapered by a waist band so it does not read as a plain brick)
+        self._m(bm_box(2.0 * wd, 1.0, 2.0 * to, 0.1), shirt, self.hip, (0, 0, 1.0 * to))
+        # legs: pants, cuffs, sneakers with sole + toe cap
+        shorts = L.get("pants_style") == "shorts"
         for leg in (self.leg_l, self.leg_r):
-            self._m(bm_box(0.98, 1.0, 1.65, 0.07), pants, leg, (0, 0, -0.83))
-            self._m(bm_box(1.0, 1.08, 0.38, 0.07), shoes, leg, (0, -0.04, -1.81))
-        # arms: sleeve + skin
-        full_sleeve = L["shirt_style"] in ("hoodie", "suit", "police", "labcoat", "doctor", "jacket",
-                                           "prisoner", "shirt_tie")
-        no_sleeve = L["shirt_style"] in ("tank", "dress")
-        for sh in (self.sh_l, self.sh_r):
-            if no_sleeve:
-                self._m(bm_box(0.98, 1.0, 2.0, 0.08), skin, sh, (0, 0, -0.8))
-            elif full_sleeve:
-                self._m(bm_box(1.0, 1.0, 1.7, 0.08), shirt, sh, (0, 0, -0.65))
-                self._m(bm_box(0.94, 0.94, 0.36, 0.08), skin, sh, (0, 0, -1.65))
+            lh = 1.65 * lg
+            if shorts:
+                self._m(bm_box(1.0, 1.02, lh * 0.45, 0.07), pants, leg, (0, 0, -lh * 0.22))
+                self._m(bm_box(0.94, 0.94, lh * 0.56, 0.06), skin, leg, (0, 0, -lh * 0.7))
             else:
-                self._m(bm_box(1.02, 1.02, 0.9, 0.08), shirt, sh, (0, 0, -0.15))
-                self._m(bm_box(0.96, 0.96, 1.16, 0.08), skin, sh, (0, 0, -1.2))
-        # belt
-        self._m(bm_box(2.04, 1.04, 0.18, 0.03), dark, self.hip, (0, 0, 0.08))
+                self._m(bm_box(0.98, 1.0, lh, 0.07), pants, leg, (0, 0, -lh / 2))
+                if L.get("pants_style") != "plain":
+                    self._m(bm_box(1.0, 1.02, 0.12, 0.03), material(_shade(L["pants"], 0.78)), leg,
+                            (0, 0, -lh + 0.1))
+            zf = -2.0 * lg + 0.19
+            if L.get("shoe_style", "sneaker") == "sneaker":
+                self._m(bm_box(1.0, 1.1, 0.3, 0.09), shoes, leg, (0, -0.05, zf + 0.05))
+                self._m(bm_box(1.04, 1.16, 0.12, 0.04), sole, leg, (0, -0.06, zf - 0.13))
+                self._m(bm_box(0.7, 0.08, 0.06, 0.0), sole, leg, (0, -0.62, zf + 0.12))   # lace strip
+            else:
+                self._m(bm_box(1.0, 1.08, 0.38, 0.07), shoes, leg, (0, -0.04, zf))
+        # arms: sleeve + cuff + hand (sizes scaled for small bodies)
+        full_sleeve = L["shirt_style"] in ("hoodie", "suit", "police", "labcoat", "doctor", "jacket",
+                                           "prisoner", "shirt_tie", "sweater", "onesie", "scrubs_long")
+        no_sleeve = L["shirt_style"] in ("tank", "dress")
+        self.hands = []
+        for sh in (self.sh_l, self.sh_r):
+            al = 2.0 * ar
+            if no_sleeve:
+                self._m(bm_box(0.98, 1.0, al, 0.08), skin, sh, (0, 0, -0.8 * ar))
+            elif full_sleeve:
+                self._m(bm_box(1.0, 1.0, 1.7 * ar, 0.08), shirt, sh, (0, 0, -0.65 * ar))
+                self._m(bm_box(1.03, 1.03, 0.14, 0.04),
+                        self._cmat("cuff", _shade(L["shirt"], 0.8), _shade(alt.get("shirt", L["shirt"]), 0.8)), sh,
+                        (0, 0, -1.43 * ar))
+                self.hands.append(self._m(bm_box(0.94, 0.94, 0.36 * ar, 0.08), skin, sh, (0, 0, -1.65 * ar)))
+            else:
+                self._m(bm_box(1.02, 1.02, 0.9 * ar, 0.08), shirt, sh, (0, 0, -0.15 * ar))
+                self.hands.append(self._m(bm_box(0.96, 0.96, 1.16 * ar, 0.08), skin, sh, (0, 0, -1.2 * ar)))
+        # belt with buckle
+        if L["shirt_style"] not in ("dress", "onesie"):
+            self._m(bm_box(2.04 * wd, 1.04, 0.18, 0.03), dark, self.hip, (0, 0, 0.08))
+            self._m(bm_box(0.3, 0.06, 0.16, 0.02), material(L.get("buckle", "#c9ccd1"), "metal"), self.hip,
+                    (0, -0.53, 0.08))
         # head
-        eyes, mouth = face_dir / f"face_{L.get('face', 'classic')}_eyes.png", face_dir / f"face_{L.get('face', 'classic')}_mouth.png"
+        from inthistown.world.faces import ATLAS_VERSION as _AV
+        _fs = L.get("face", "classic")
+        eyes, mouth = face_dir / f"face_{_fs}_{_AV}_eyes.png", face_dir / f"face_{_fs}_{_AV}_mouth.png"
         self.face_mat = face_material(f"{cid}_face", L["skin"], eyes, mouth)
         self.head = mesh_obj(f"{cid}_head", head_bm(), self.face_mat, coll, smooth=True)
+        self.meshes.append(self.head)
         self.head.parent = self.neck
         self.head.location = (0, 0, 0.06)
         self._m(bm_cyl(0.42, 0.25, 16), skin, self.neck, (0, 0, 0.05))
@@ -432,11 +547,193 @@ class Rig:
         self._hair(L)
         self._hat(L)
         self._acc(L)
+        if alt:
+            self._alt_layer(L, alt)
+        self.head_base = pr["head"]
+        self.neck.scale = (self.head_base,) * 3
         s = L.get("scale", 1.0)
         self.root.scale = (s, s, s)
         self.held = {}
         self.map_eyes = self.face_mat.node_tree.nodes["MapEyes"]
         self.map_mouth = self.face_mat.node_tree.nodes["MapMouth"]
+
+    # -- V5: outfit transformation (a glowing band sweeps up the body and recolours the clothes)
+    def _sweep_mat(self, part, col_a, col_b, kind):
+        base_a = material(col_a, kind)
+        m = base_a.copy()
+        m.name = f"{self.id}_{part}_sweep"
+        nt = m.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        geo = _node(nt, "ShaderNodeNewGeometry", (-1200, 400))
+        sep = _node(nt, "ShaderNodeSeparateXYZ", (-1000, 400))
+        nt.links.new(geo.outputs["Position"], sep.inputs[0])
+        val = _node(nt, "ShaderNodeValue", (-1000, 200))
+        val.name = "Sweep"
+        val.outputs[0].default_value = -100.0
+        lt = _node(nt, "ShaderNodeMath", (-800, 400))
+        lt.operation = "LESS_THAN"
+        nt.links.new(sep.outputs["Z"], lt.inputs[0])
+        nt.links.new(val.outputs[0], lt.inputs[1])
+        src = bsdf.inputs["Base Color"].links[0].from_socket if bsdf.inputs["Base Color"].is_linked else None
+        mix = _node(nt, "ShaderNodeMix", (-300, 300))
+        mix.data_type = "RGBA"
+        nt.links.new(lt.outputs[0], mix.inputs["Factor"])
+        if src is not None:
+            nt.links.new(src, mix.inputs[6])
+        else:
+            mix.inputs[6].default_value = hex2rgba(col_a)
+        mix.inputs[7].default_value = hex2rgba(col_b)
+        nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+        # glowing gold band around the threshold
+        sub = _node(nt, "ShaderNodeMath", (-800, 100))
+        sub.operation = "SUBTRACT"
+        nt.links.new(sep.outputs["Z"], sub.inputs[0])
+        nt.links.new(val.outputs[0], sub.inputs[1])
+        ab = _node(nt, "ShaderNodeMath", (-650, 100))
+        ab.operation = "ABSOLUTE"
+        nt.links.new(sub.outputs[0], ab.inputs[0])
+        band = _node(nt, "ShaderNodeMath", (-500, 100))
+        band.operation = "LESS_THAN"
+        band.inputs[1].default_value = 0.22
+        nt.links.new(ab.outputs[0], band.inputs[0])
+        em = _node(nt, "ShaderNodeMath", (-350, 100))
+        em.operation = "MULTIPLY"
+        em.inputs[1].default_value = 6.0
+        nt.links.new(band.outputs[0], em.inputs[0])
+        bsdf.inputs["Emission Color"].default_value = hex2rgba("#ffd34d")
+        nt.links.new(em.outputs[0], bsdf.inputs["Emission Strength"])
+        self.sweeps.append(val)
+        return m
+
+    def _cmat(self, part, col_a, col_b, kind="plastic"):
+        """Plain material, or a sweep material when the character has an alternative outfit."""
+        if self.look.get("alt") and col_b and col_b != col_a:
+            return self._sweep_mat(part, col_a, col_b, kind)
+        return material(col_a, kind)
+
+    def _alt_layer(self, L, alt):
+        """Parts of the alternative outfit (rich look): hidden at first, they pop in one after another."""
+        N, H = self.neck, self.hip
+        gold = material("#f5c542", "gold")
+        items = alt.get("acc", [])
+        n = max(1, len(items))
+        for i, a in enumerate(items):
+            before = len(self.meshes)
+            if a == "lapels":
+                lc = material(_shade(alt.get("shirt", L["shirt"]), 0.7))
+                for sgn in (-1, 1):
+                    self._m(bm_box(0.42, 0.08, 1.5, 0.04), lc, H, (sgn * 0.42, -0.54, 1.25), rot=(0, sgn * 14, 0))
+                self._m(bm_box(0.5, 0.06, 1.2, 0.02), material("#f5f6fa"), H, (0, -0.52, 1.35))
+                for z in (0.6, 1.0):
+                    self._m(bm_cyl(0.08, 0.06, 10), gold, H, (0.22, -0.58, z), rot=(90, 0, 0))
+                if L["shirt_style"] not in ("hoodie", "suit", "jacket", "sweater", "shirt_tie", "doctor"):
+                    # short sleeves get long jacket sleeves (only the hand stays skin)
+                    sc_ = material(alt.get("shirt", L["shirt"]))
+                    for sh in (self.sh_l, self.sh_r):
+                        self._m(bm_box(1.05, 1.05, 0.95 * self.pr["arms"], 0.07), sc_, sh,
+                                (0, 0, -1.0 * self.pr["arms"]))
+            elif a == "gold_chain":
+                for k in range(9):
+                    t = (k - 4) / 4
+                    self._m(bm_box(0.2, 0.08, 0.2, 0.05), gold, H, (t * 0.62, -0.55, 1.86 - (1 - t * t) * 0.7))
+                self._m(bm_cyl(0.22, 0.08, 16), gold, H, (0, -0.58, 1.06), rot=(90, 0, 0))
+            elif a == "pearls":
+                for k in range(11):
+                    t = (k - 5) / 5
+                    self._m(bm_sphere(0.09, 8, 6), material("#fbf7ee", "marble"), H,
+                            (t * 0.6, -0.55, 1.9 - (1 - t * t) * 0.45), smooth=True)
+            elif a in ("sunglasses_gold", "sunglasses"):
+                self._glasses(gold_rim=a == "sunglasses_gold")
+            elif a == "watch":
+                self._m(bm_box(1.0, 1.0, 0.18, 0.04), gold, self.sh_l, (0, 0, -1.42 * self.pr["arms"]))
+            elif a == "earrings":
+                for x in (-0.66, 0.66):
+                    self._m(bm_sphere(0.1, 8, 6), gold, N, (x, -0.05, 0.4), smooth=True)
+            elif a == "rings":
+                for sh in (self.sh_l, self.sh_r):
+                    self._m(bm_box(0.98, 0.98, 0.08, 0.02), gold, sh, (0, 0, -1.75 * self.pr["arms"]))
+            elif a == "sun_hat":
+                hc = material(alt.get("hat_color", "#f4e3c1"))
+                top = 0.06 + HEAD_H
+                self._m(bm_cyl(1.25, 0.06, 32), hc, N, (0, 0, top + 0.02))
+                self._m(bm_cyl(0.7, 0.5, 28), hc, N, (0, 0, top + 0.27))
+                self._m(bm_cyl(0.72, 0.14, 28), material("#111111"), N, (0, 0, top + 0.1))
+            elif a == "fedora":
+                hc = material(alt.get("hat_color", "#1e1e1e"))
+                top = 0.06 + HEAD_H
+                self._m(bm_cyl(1.05, 0.07, 32), hc, N, (0, 0, top + 0.03))
+                self._m(bm_cyl(0.66, 0.6, 28), hc, N, (0, 0, top + 0.33))
+                self._m(bm_cyl(0.68, 0.14, 28), gold, N, (0, 0, top + 0.12))
+            elif a == "fur_collar":
+                for k in range(10):
+                    ang = k / 10 * 2 * math.pi
+                    self._m(bm_sphere(0.26, 8, 6), material("#f3efe7", "fabric"), H,
+                            (math.sin(ang) * 0.85, math.cos(ang) * 0.42, 1.95), smooth=True)
+            for ob in self.meshes[before:]:
+                self.reveal.append((ob, i / n))
+                ob.hide_render = True
+
+    def set_morph(self, sweep, reveal, root_z):
+        """sweep 0..1: band position from the feet to above the head; reveal 0..1: alt parts pop in."""
+        top = 7.2 * self.root.scale[2]          # approx. height of the head top above the feet
+        z = root_z - 0.6 + sweep * (top + 1.2)
+        if sweep <= 0.0:
+            z = -1e4
+        elif sweep >= 1.0:
+            z = 1e4
+        for v in self.sweeps:
+            v.outputs[0].default_value = z
+        for ob, order in self.reveal:
+            k = (reveal - order) * 4.0
+            if k <= 0 or not self._visible:
+                ob.hide_render = True
+                continue
+            ob.hide_render = False
+            # pop with overshoot
+            kk = min(1.0, k)
+            sc = 1.0 + 0.35 * math.sin(math.pi * kk) if kk < 1 else 1.0
+            sc *= min(1.0, k * 3)
+            ob.scale = (sc, sc, sc)
+
+    def set_visible(self, vis):
+        if vis == self._visible:
+            return
+        self._visible = vis
+        rev = {ob for ob, _ in self.reveal}
+        for ob in self.meshes:
+            if ob in rev:
+                if not vis:
+                    ob.hide_render = True
+                continue
+            ob.hide_render = not vis
+        for ob in self.held.values():
+            if not vis:
+                ob.hide_render = True
+                for c in ob.children:
+                    c.hide_render = True
+
+    def _glasses(self, sun=True, gold_rim=False):
+        from inthistown.world.faces import EYE_DX, EYE_V
+        N = self.neck
+        ang = EYE_DX * math.degrees(FACE_SPAN)
+        zc = 0.06 + HEAD_H * EYE_V
+        R = HEAD_R + 0.045
+        lens_w, lens_h = 0.4, 0.34
+        rim = material("#f5c542", "gold") if gold_rim else material("#141418")
+        for sgn in (-1, 1):
+            t = math.radians(ang * sgn)
+            pos = (math.sin(t) * R, -math.cos(t) * R, zc)
+            if sun:
+                self._m(bm_box(lens_w, 0.05, lens_h, 0.06), material("#101014", "plastic"), N,
+                        pos, rot=(0, 0, ang * sgn))
+                self._m(bm_box(lens_w + 0.08, 0.04, 0.06, 0.0), rim, N, (pos[0], pos[1] - 0.01, zc + lens_h / 2),
+                        rot=(0, 0, ang * sgn))
+            else:
+                for (sx, sz, ox, oz) in ((lens_w, 0.05, 0, lens_h / 2), (lens_w, 0.05, 0, -lens_h / 2),
+                                         (0.05, lens_h, -lens_w / 2, 0), (0.05, lens_h, lens_w / 2, 0)):
+                    ob = self._m(bm_box(sx, 0.05, sz, 0.0), rim, N, pos, rot=(0, 0, ang * sgn))
+                    ob.location = (pos[0] + ox * math.cos(t), pos[1] + ox * math.sin(t), zc + oz)
+        self._m(bm_box(0.24, 0.05, 0.05, 0.0), rim, N, (0, -R - 0.005, zc + 0.06))
 
     # -- building helpers
     def _empty(self, name, parent, loc):
@@ -450,6 +747,7 @@ class Rig:
 
     def _m(self, bm, mat, parent, loc, rot=None, smooth=False, name=None):
         ob = mesh_obj(name or f"{self.id}_part", bm, mat, self.coll, smooth=smooth)
+        self.meshes.append(ob)
         ob.parent = parent
         ob.location = loc
         if rot:
@@ -460,6 +758,38 @@ class Rig:
         st = L["shirt_style"]
         H = self.hip
         white, black = material("#f5f6fa"), material("#1d1d22")
+        to, wd = self.pr["torso"], self.pr["width"]
+        trim = self._cmat("trim", L.get("trim", _shade(L["shirt"], 0.72)),
+                          _shade((L.get("alt") or {}).get("shirt", L["shirt"]), 0.72))
+        # V5 geometric collars (visible depth instead of painted lines)
+        if st in ("plain", "tshirt", "stripes", "jersey", "sweater", "onesie"):
+            self._m(bm_cyl(0.56, 0.16, 20), trim, H, (0, 0, 2.0 * to - 0.02))
+        if st == "polo":
+            for sgn in (-1, 1):
+                self._m(bm_wedge(0.5, 0.1, 0.42), trim, H, (sgn * 0.3, -0.5, 2.0 * to - 0.18),
+                        rot=(90, 0, sgn * 18 + 180))
+            for z in (1.55, 1.75):
+                self._m(bm_cyl(0.05, 0.05, 8), white, H, (0, -0.53, z * to), rot=(90, 0, 0))
+        if st in ("sweater", "tshirt", "plain", "jersey", "polo"):
+            self._m(bm_box(2.06 * wd, 1.06, 0.16, 0.04), trim, H, (0, 0, 0.3))          # hem band
+        if st == "onesie":
+            self._m(bm_box(1.1 * wd, 0.07, 0.9 * to, 0.1), material(L.get("shirt2", "#ffffff")), H,
+                    (0, -0.5, 0.95 * to))                                                # tummy patch
+            for z in (0.35, 0.65, 0.95):
+                self._m(bm_cyl(0.06, 0.05, 8), white, H, (0, -0.55, z * to * 1.6), rot=(90, 0, 0))
+        if st == "scrubs":
+            self._m(bm_wedge(0.7, 0.06, 0.6), material(_shade(L["shirt"], 0.7)), H, (0, -0.51, 1.7 * to),
+                    rot=(90, 0, 180))
+            self._m(bm_box(0.5, 0.06, 0.45, 0.03), material(_shade(L["shirt"], 0.85)), H, (-0.5, -0.52, 1.2 * to))
+        if L.get("shirt2"):                                                              # colour block
+            if st not in ("onesie",):
+                c2 = material(L["shirt2"])
+                self._m(bm_box(2.03 * wd, 1.03, 0.55 * to, 0.08), c2, H, (0, 0, 1.73 * to))
+        pr_ = L.get("print")
+        if pr_:
+            # with an alternative outfit the print is swept to the new shirt colour (it disappears)
+            self._print(pr_, L.get("print_color", "#ffffff"), H, 1.0 * to,
+                        (L.get("alt") or {}).get("shirt"))
         if st == "stripes":
             stripe = material("#ffffff" if L["shirt"] not in ("#ecf0f1", "#ffffff") else "#2d3436")
             for z in (0.55, 1.0, 1.45):
@@ -489,7 +819,8 @@ class Rig:
                 self._m(bm_box(0.08, 0.06, 0.9, 0.0), black, H, (0.35, -0.55, 1.35), rot=(0, -20, 0))
         elif st == "prisoner":
             self._m(bm_box(1.0, 0.06, 0.5, 0.02), white, H, (0.35, -0.53, 1.45))
-            t = text_obj(f"{self.id}_num", str(1000 + hash(self.id) % 9000), 0.28, black, self.coll, 0.01)
+            t = text_obj(f"{self.id}_num", str(1000 + _stable(self.id) % 9000), 0.28, black, self.coll, 0.01)
+            self.meshes.append(t)
             t.parent = H
             t.location = (0.35, -0.57, 1.45)
             t.rotation_euler = (math.radians(90), 0, 0)
@@ -498,7 +829,9 @@ class Rig:
             self._m(bm_box(2.3, 1.3, 1.0, 0.12), sk, self.root, (0, 0, 1.55))
             self._m(bm_box(2.06, 1.06, 0.14, 0.02), white, H, (0, 0, 0.12))
         elif st == "jersey":
-            t = text_obj(f"{self.id}_num", str(7 + hash(self.id) % 90), 0.8, white, self.coll, 0.02)
+            t = text_obj(f"{self.id}_num", str(L.get("number", 7 + _stable(self.id) % 90)), 0.8, white,
+                         self.coll, 0.02)
+            self.meshes.append(t)
             t.parent = H
             t.location = (0, -0.53, 1.0)
             t.rotation_euler = (math.radians(90), 0, 0)
@@ -511,6 +844,44 @@ class Rig:
             self._m(bm_box(0.6, 0.06, 1.9, 0.02), inner, H, (0, -0.52, 1.0))
             for x in (-0.33, 0.33):
                 self._m(bm_box(0.06, 0.07, 1.9, 0.0), material(_shade(L["shirt"], 0.7)), H, (x, -0.53, 1.0))
+
+    def _print(self, kind, col, H, zc, alt_col=None):
+        """Shirt print: small extruded emblem on the chest (geometric, not a texture)."""
+        m = self._cmat("print", col, alt_col) if alt_col else material(col)
+        y = -0.53
+        if kind == "bolt":
+            for (x, z, r) in ((0.08, 0.25, -25), (-0.05, 0.0, -65), (-0.12, -0.25, -25)):
+                self._m(bm_box(0.18, 0.06, 0.42, 0.02), m, H, (x, y, zc + z), rot=(0, r, 0))
+        elif kind == "star":
+            for k in range(5):
+                a = k / 5 * 360
+                self._m(bm_box(0.14, 0.06, 0.5, 0.02), m, H, (0, y, zc), rot=(0, a, 0))
+        elif kind == "heart":
+            for sgn in (-1, 1):
+                self._m(bm_sphere(0.18, 10, 8), m, H, (sgn * 0.14, y, zc + 0.08), smooth=True)
+            self._m(bm_box(0.3, 0.06, 0.3, 0.02), m, H, (0, y, zc - 0.1), rot=(0, 45, 0))
+        elif kind == "controller":
+            self._m(bm_box(0.8, 0.07, 0.36, 0.12), m, H, (0, y, zc))
+            for x in (-0.25, 0.25):
+                self._m(bm_box(0.16, 0.06, 0.16, 0.04), material("#222428"), H, (x, y - 0.03, zc))
+        elif kind == "smile":
+            self._m(bm_cyl(0.32, 0.06, 20), m, H, (0, y, zc), rot=(90, 0, 0))
+            for x in (-0.1, 0.1):
+                self._m(bm_box(0.06, 0.04, 0.1, 0.0), material("#222428"), H, (x, y - 0.04, zc + 0.08))
+            self._m(bm_box(0.24, 0.04, 0.05, 0.0), material("#222428"), H, (0, y - 0.04, zc - 0.1))
+        elif kind == "flame":
+            for k, (x, h) in enumerate(((-0.22, 0.4), (0, 0.6), (0.22, 0.45))):
+                bm = bmesh.new()
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=0.16, radius2=0.0, depth=h)
+                self._m(bm, m, H, (x, y, zc - 0.2 + h / 2), rot=(0, 0, 45))
+        elif kind == "number":
+            t = text_obj(f"{self.id}_print", str(self.look.get("number", 1)), 0.7, m, self.coll, 0.02)
+            self.meshes.append(t)
+            t.parent = H
+            t.location = (0, y - 0.01, zc)
+            t.rotation_euler = (math.radians(90), 0, 0)
+        elif kind == "stripe":
+            self._m(bm_box(2.04, 1.04, 0.22, 0.02), m, H, (0, 0, zc + 0.1))
 
     def _hair(self, L):
         st = L["hair"]
@@ -527,10 +898,11 @@ class Rig:
             # hats cover most hair: just side hair
             self._m(bm_box(1.36, 1.1, 0.35, 0.12), hm, N, (0, 0.12, top - 0.25))
             return
-        thick = 0.08 if st == "buzz" else 0.16
+        thick = 0.08 if st in ("buzz", "fade", "tuft") else 0.16
         cap = bm_cyl(HEAD_R + thick * 0.45, 0.22 + thick, 32)
         self._m(cap, hm, N, (0, 0.03, top - 0.02 + thick * 0.5), smooth=True)
-        self._m(bm_box(1.36, 0.62, 0.95, 0.2), hm, N, (0, 0.4, top - 0.42), smooth=False)  # back of head
+        if st != "tuft":
+            self._m(bm_box(1.36, 0.62, 0.95, 0.2), hm, N, (0, 0.4, top - 0.42), smooth=False)  # back of head
         if st == "spiky":
             for i, (x, y, rx, ry) in enumerate(((-0.42, -0.3, -35, -20), (0, -0.38, -40, 0), (0.42, -0.3, -35, 20),
                                                  (-0.3, 0.2, 10, -25), (0.3, 0.2, 10, 25), (0, 0.05, -5, 0))):
@@ -560,6 +932,26 @@ class Rig:
             self._m(bm_sphere(0.45, 12, 8), hm, N, (0, 0.05, top + 0.25), smooth=True)
         elif st == "mohawk":
             self._m(bm_box(0.3, 1.2, 0.7, 0.1), hm, N, (0, 0.05, top + 0.35))
+        elif st == "swoop":            # V5: fringe swept to one side, volume on top
+            self._m(bm_box(1.2, 0.9, 0.36, 0.16), hm, N, (0.05, -0.08, top + 0.14), rot=(0, -6, 0))
+            self._m(bm_wedge(1.0, 0.5, 0.42), hm, N, (-0.12, -0.52, top - 0.08), rot=(0, 0, 180))
+        elif st == "fade":             # V5: short sides, flat top block
+            self._m(bm_box(1.06, 1.06, 0.32, 0.12), hm, N, (0, 0.02, top + 0.12))
+        elif st == "afro":
+            self._m(bm_sphere(1.0, 20, 12), hm, N, (0, 0.12, top + 0.05), smooth=True)
+        elif st == "slick":            # V5: slicked back, shiny
+            self._m(bm_box(1.26, 1.2, 0.26, 0.12), material(L["hair_color"], "tile"), N,
+                    (0, 0.12, top + 0.06))
+        elif st == "bob":
+            self._m(bm_box(1.48, 1.3, 1.05, 0.25), hm, N, (0, 0.12, top - 0.42))
+            self._m(bm_box(1.3, 0.3, 0.26, 0.1), hm, N, (0, -0.55, top - 0.08))
+        elif st == "tuft":             # V5: baby curl on top of the head (keeps the hair colour of the grown-up)
+            bm = bmesh.new()
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.22, radius2=0.02, depth=0.55)
+            self._m(bm, hm, N, (0.05, -0.15, top + 0.25), rot=(-30, 15, 0))
+            bm = bmesh.new()
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.16, radius2=0.02, depth=0.4)
+            self._m(bm, hm, N, (-0.18, -0.05, top + 0.18), rot=(-20, -25, 0))
 
     def _hat(self, L):
         h = L.get("hat")
@@ -611,28 +1003,12 @@ class Rig:
     def _acc(self, L):
         N, H = self.neck, self.hip
         black = material("#141418")
+        white_m = material("#f5f6fa")
         for a in L.get("acc", []):
-            if a in ("glasses", "sunglasses"):
-                # fitted to the painted eyes of the face atlas (faces.py: eye centres at u = 0.34 / 0.66,
-                # v = 0.53, normal eye +-0.195 high): each lens sits ON the curved head at the eye's
-                # angle, so the painted eyes never peek out under or beside it (overlapping features)
-                ang = (0.66 - 0.5) * math.degrees(FACE_SPAN)          # ~24 deg either side
-                zc = 0.06 + HEAD_H * (1 - 0.47)
-                R = HEAD_R + 0.045
-                lens_w, lens_h = 0.46, 0.44
-                for sgn in (-1, 1):
-                    t = math.radians(ang * sgn)
-                    pos = (math.sin(t) * R, -math.cos(t) * R, zc)
-                    if a == "sunglasses":
-                        self._m(bm_box(lens_w, 0.05, lens_h, 0.06), material("#101014", "plastic"), N, pos,
-                                rot=(0, 0, ang * sgn))
-                    else:
-                        for (sx, sz, ox, oz) in ((lens_w, 0.05, 0, lens_h / 2), (lens_w, 0.05, 0, -lens_h / 2),
-                                                 (0.05, lens_h, -lens_w / 2, 0), (0.05, lens_h, lens_w / 2, 0)):
-                            ob = self._m(bm_box(sx, 0.05, sz, 0.0), black, N, pos, rot=(0, 0, ang * sgn))
-                            ob.location = (pos[0] + ox * math.cos(t), pos[1] + ox * math.sin(t), zc + oz)
-                self._m(bm_box(0.12, 0.05, 0.05, 0.0), black, N, (0, -R - 0.005, zc + 0.08))
-            elif a == "backpack":
+            if a in ("glasses", "sunglasses", "sunglasses_gold"):
+                self._glasses(sun=a != "glasses", gold_rim=a == "sunglasses_gold")
+                continue
+            if a == "backpack":
                 self._m(bm_box(1.6, 0.6, 1.6, 0.15), material(L.get("hat_color", "#c0392b")), H, (0, 0.78, 1.0))
             elif a == "chain":
                 g = material("#f5c542", "gold")
@@ -645,6 +1021,31 @@ class Rig:
                 self._m(bm_box(0.5, 0.06, 0.1, 0.03), material(L["hair_color"]), N, (0, -HEAD_R - 0.02, 0.06 + HEAD_H * 0.38))
             elif a == "beard":
                 self._m(bm_box(0.9, 0.3, 0.38, 0.12), material(L["hair_color"]), N, (0, -0.45, 0.16))
+            elif a == "pacifier":
+                zc = 0.06 + HEAD_H * 0.3
+                self._m(bm_cyl(0.2, 0.06, 16), material("#7fd3ff"), N, (0, -HEAD_R - 0.05, zc), rot=(90, 0, 0))
+                self._m(bm_cyl(0.11, 0.12, 12), material("#f5f6fa"), N, (0, -HEAD_R - 0.12, zc), rot=(90, 0, 0))
+            elif a == "bib":
+                self._m(bm_cyl(0.7, 0.06, 24), material(L.get("bib", "#ffffff")), H,
+                        (0, -0.38, 2.0 * self.pr["torso"] - 0.35), rot=(80, 0, 0))
+            elif a == "lanyard":
+                self._m(bm_box(0.06, 0.06, 0.9, 0.0), material("#2d6cdf"), H, (-0.2, -0.53, 1.55), rot=(0, -12, 0))
+                self._m(bm_box(0.06, 0.06, 0.9, 0.0), material("#2d6cdf"), H, (0.2, -0.53, 1.55), rot=(0, 12, 0))
+                self._m(bm_box(0.36, 0.05, 0.48, 0.03), white_m, H, (0, -0.55, 1.0))
+            elif a == "stethoscope":
+                for sgn in (-1, 1):
+                    self._m(bm_box(0.07, 0.07, 0.8, 0.0), material("#2d3436"), H, (sgn * 0.3, -0.55, 1.55),
+                            rot=(0, sgn * 20, 0))
+                self._m(bm_cyl(0.13, 0.06, 12), material("#c9ccd1", "metal"), H, (0.3, -0.58, 1.05), rot=(90, 0, 0))
+            elif a == "hair_bow":
+                c = material(L.get("bow", "#ff6fa8"))
+                top = 0.06 + HEAD_H
+                self._m(bm_wedge(0.3, 0.12, 0.26), c, N, (-0.2, 0.3, top + 0.05), rot=(90, 0, 90))
+                self._m(bm_wedge(0.3, 0.12, 0.26), c, N, (0.2, 0.3, top + 0.05), rot=(90, 0, -90))
+            elif a == "headset":
+                self._m(bm_box(1.5, 0.2, 0.18, 0.08), material("#222428"), N, (0, 0.0, 0.06 + HEAD_H + 0.1))
+                for x in (-0.7, 0.7):
+                    self._m(bm_cyl(0.3, 0.22, 18), material("#3ce0ff", "emit", 0.6), N, (x, 0, 0.75), rot=(0, 90, 0))
             elif a == "bowtie":
                 r = material("#c0392b")
                 self._m(bm_wedge(0.25, 0.08, 0.22), r, H, (-0.15, -0.53, 1.9), rot=(90, 0, 90))
@@ -678,12 +1079,24 @@ class Rig:
         elif kind == "gift":
             ob = self._m(bm_box(0.8, 0.8, 0.8, 0.05), material("#e74c3c"), P, (0, -0.5, -2.1))
             self._m(bm_box(0.84, 0.18, 0.84, 0.0), material("#f1c40f"), ob, (0, 0, 0))
+        elif kind == "clipboard":
+            ob = self._m(bm_box(0.9, 0.08, 1.2, 0.03), material("#8d6e63", "wood"), P, (0, -0.3, -2.1))
+            self._m(bm_box(0.75, 0.02, 0.95, 0.0), material("#ffffff"), ob, (0, -0.05, -0.05))
+            self._m(bm_box(0.35, 0.06, 0.12, 0.0), material("#c9ccd1", "metal"), ob, (0, -0.05, 0.58))
+        elif kind == "pencil":
+            ob = self._m(bm_cyl(0.07, 0.9, 6), material("#ffd23f"), P, (0, -0.25, -2.1), rot=(70, 0, 0))
         elif kind == "watch":
             ob = self._m(bm_cyl(0.3, 0.1, 18), material("#3dd5ff", "emit", 1.5), P, loc, rot=(90, 0, 0))
         else:  # generic glowing orb
             ob = self._m(bm_sphere(0.3), material("#fff23d", "emit", 2.0), P, (0, -0.35, -2.1), smooth=True)
         self.held[kind] = ob
         return ob
+
+
+def _stable(s: str) -> int:
+    """Process-independent hash (Python's hash() differs between render workers)."""
+    import zlib
+    return zlib.crc32(s.encode())
 
 
 def _shade(hexc, k):
@@ -944,6 +1357,181 @@ class FX:
                 p = q
 
 
+
+
+# ============================================================== V5 dynamic objects (world state)
+
+
+class DynObjects:
+    """Objects of a directed scene: built under one pivot each, animated per frame from
+    anim['objs'][O, F, 11] = x y z rx ry rz sx sy sz visible aux (degrees)."""
+
+    def __init__(self, specs, coll):
+        self.specs = specs
+        self.pivots = []
+        self.lawns = {}
+        self.vis = []
+        ids = {}
+        for i, o in enumerate(specs):
+            e = bpy.data.objects.new(f"obj_{o['id']}", None)
+            link(e, coll)
+            e.rotation_mode = "XYZ"
+            if o.get("parent") in ids:
+                e.parent = self.pivots[ids[o["parent"]]]
+            e.location = o["pivot"]
+            e.rotation_euler = Euler([math.radians(a) for a in o.get("rot", (0, 0, 0))], "XYZ")
+            ids[o["id"]] = i
+            self.pivots.append(e)
+            self.vis.append(True)
+            if o.get("kind") == "lawn":
+                self.lawns[i] = self._build_lawn(o, coll, e)
+                continue
+            for ob in build_static(o["parts"], coll, tile=False):     # local coords, merged per material
+                ob.parent = e
+
+    def _build_lawn(self, o, coll, pivot):
+        t = o["tile"]
+        tall_m = material(o["tall"], "grass")
+        cut_a = material(o["cut"], "grass")
+        cut_b = material(_shade(o["cut"], 0.88), "grass")
+        nx = o["nx"]
+        # mowed layer: two striped meshes (always there, hidden under the tall grass until cut)
+        for par, mat in ((0, cut_a), (1, cut_b)):
+            bm = bmesh.new()
+            for k, (x, y) in enumerate(o["tiles"]):
+                if (k // nx) % 2 != par:
+                    continue
+                g = bm_box(t, t, 0.3, 0.0)
+                bmesh.ops.translate(g, vec=(x, y, 0.32), verts=g.verts)
+                me = bpy.data.meshes.new("tmp")
+                g.to_mesh(me)
+                g.free()
+                bm.from_mesh(me)
+                bpy.data.meshes.remove(me)
+            mesh_obj(f"lawn_cut_{o['id']}_{par}", bm, mat, coll)
+        rng = np.random.default_rng(o.get("seed", 0))
+        tiles = []
+        for k, (x, y) in enumerate(o["tiles"]):
+            bm = bm_box(t * 1.02, t * 1.02, 0.6, 0.05)
+            bmesh.ops.translate(bm, vec=(0, 0, 0.3), verts=bm.verts)
+            for b in range(3):          # a few blades on top so long grass has texture
+                c = bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=0.22, radius2=0.0, depth=0.7)
+                bmesh.ops.translate(bm, vec=(rng.uniform(-t / 3, t / 3), rng.uniform(-t / 3, t / 3), 0.85),
+                                    verts=c["verts"])
+            ob = mesh_obj(f"lawn_{o['id']}_{k}", bm, tall_m, coll)
+            ob.location = (x, y, 0.3)
+            tiles.append(ob)
+        return {"tiles": tiles, "cut_t": o["cut_t"], "state": [None] * len(tiles)}
+
+    def update(self, anim, f, t):
+        arr = anim.get("objs")
+        for i, e in enumerate(self.pivots):
+            if arr is not None and i < arr.shape[0]:
+                a = arr[i][f]
+                e.location = (float(a[0]), float(a[1]), float(a[2]))
+                e.rotation_euler = (math.radians(a[3]), math.radians(a[4]), math.radians(a[5]))
+                e.scale = (max(1e-4, float(a[6])), max(1e-4, float(a[7])), max(1e-4, float(a[8])))
+                vis = a[9] > 0.5
+                if vis != self.vis[i]:
+                    self.vis[i] = vis
+                    for ch in e.children_recursive:
+                        ch.hide_render = not vis
+            if i in self.lawns:
+                L = self.lawns[i]
+                for k, ob in enumerate(L["tiles"]):
+                    dt = t - L["cut_t"][k]
+                    st = 2 if dt >= 0.12 else (1 if dt >= 0 else 0)
+                    if st == 1:                       # being cut: shrink within 0.12 s
+                        ob.hide_render = False
+                        ob.scale = (1, 1, max(0.05, 1 - dt / 0.12))
+                        L["state"][k] = 1
+                    elif st != L["state"][k]:
+                        L["state"][k] = st
+                        ob.hide_render = st == 2
+                        ob.scale = (1, 1, 1)
+
+
+class Emitter:
+    """V5 particle emitter: XP gems, coins, gold sparkles, grass clippings, pixels, confetti.
+    spec: {t0, t1, style, rate, life, speed, spread, gravity, colors, size, pos | track[[x,y,z]...],
+           dir [x,y,z], seed}.  Deterministic: a particle's state depends only on (seed, index, t)."""
+
+    STYLE = {"gem": (0.45, "emit"), "coin": (0.6, "gold"), "sparkle": (0.22, "emit"), "clip": (0.22, "grass"),
+             "pixel": (0.55, "emit"), "confetti": (0.3, "emit"), "spark": (0.16, "emit")}
+
+    def __init__(self, spec, coll):
+        self.s = spec
+        st = spec.get("style", "sparkle")
+        size, kind = self.STYLE.get(st, (0.3, "emit"))
+        size *= spec.get("size", 1.0)
+        dur = spec["t1"] - spec["t0"]
+        self.n = max(1, min(int(spec.get("rate", 30) * dur) + 1, spec.get("max", 160)))
+        self.rng = np.random.default_rng(spec.get("seed", 1))
+        self.birth = np.sort(self.rng.uniform(0, max(0.01, dur - spec.get("life", 0.8) * 0.3), self.n))
+        if spec.get("burst"):
+            self.birth = self.rng.uniform(0, 0.06, self.n)
+        self.vel = self.rng.normal(0, 1, (self.n, 3))
+        self.spin = self.rng.uniform(-8, 8, (self.n, 3))
+        self.objs = []
+        cols = spec.get("colors", ["#ffd23f"])
+        for i in range(self.n):
+            c = cols[i % len(cols)]
+            if st == "coin":
+                bm = bm_cyl(size, size * 0.25, 14)
+            elif st == "gem":
+                bm = bmesh.new()
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=size, radius2=0.0, depth=size * 1.2)
+                b2 = bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=size, radius2=0.0,
+                                           depth=size * 1.2)
+                bmesh.ops.rotate(bm, verts=b2["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi, 3, "X"))
+            elif st == "sparkle" or st == "spark":
+                bm = bm_box(size, size, size, 0.0)
+            else:
+                bm = bm_box(size, size * 0.5, size * 0.15 if st in ("confetti", "clip") else size, 0.0)
+            glow = spec.get("glow", 2.5)
+            ob = mesh_obj("emit_p", bm, material(c, kind if kind != "emit" else "emit", glow), coll)
+            ob.hide_render = True
+            self.objs.append(ob)
+
+    def update(self, t, frame):
+        s = self.s
+        if not (s["t0"] <= t <= s["t1"] + s.get("life", 0.8)):
+            for o in self.objs:
+                o.hide_render = True
+            return
+        life = s.get("life", 0.8)
+        g = s.get("gravity", 0.0)
+        sp = s.get("speed", 6.0)
+        spread = s.get("spread", 1.0)
+        d0 = Vector(s.get("dir", (0, 0, 1)))
+        for i, o in enumerate(self.objs):
+            tb = s["t0"] + self.birth[i]
+            age = t - tb
+            if age < 0 or age > life or (tb > s["t1"]):
+                o.hide_render = True
+                continue
+            o.hide_render = False
+            if s.get("track"):
+                fb = min(len(s["track"]) - 1, max(0, int(round(tb * s.get("fps", 60))) - s["f0"]))
+                base = Vector(s["track"][fb])
+            else:
+                base = Vector(s.get("pos", (0, 0, 0)))
+            v = d0 * sp + Vector(self.vel[i]) * sp * spread * 0.5
+            p = base + v * age + Vector((0, 0, -0.5 * g * age * age))
+            if s.get("attract"):                     # XP flies into a target point (progress bar)
+                tgt = Vector(s["attract"])
+                k2 = min(1.0, max(0.0, (age - life * 0.35) / (life * 0.65)))
+                k2 = k2 * k2 * (3 - 2 * k2)
+                p = p.lerp(tgt, k2)
+            if s.get("floor") is not None and p.z < s["floor"]:
+                p.z = s["floor"]
+            o.location = p
+            o.rotation_euler = tuple(self.spin[i] * age)
+            fade = min(1.0, (life - age) / 0.15, age / 0.05 + 0.2)
+            k = max(0.05, fade)
+            o.scale = (k, k, k)
+
+
 # ============================================================== main
 
 
@@ -1018,8 +1606,7 @@ def build(scene_spec, face_dir):
     for loc in scene_spec["locations"]:
         coll = bpy.data.collections.new(loc["name"])
         bpy.context.scene.collection.children.link(coll)
-        for part in loc["parts"]:
-            build_part(part, coll)
+        build_static(loc["parts"], coll)
         lights = [build_light(li, coll) for li in loc["lights"]]
         loc_info.append({"name": loc["name"], "world": loc["world"], "lights": lights, "origin": loc["origin"]})
     rigs = []
@@ -1033,6 +1620,10 @@ def build(scene_spec, face_dir):
     fx_coll = bpy.data.collections.new("FX")
     bpy.context.scene.collection.children.link(fx_coll)
     fxs = [FX(s, fx_coll, rigs) for s in scene_spec["fx"]]
+    obj_coll = bpy.data.collections.new("Objects")
+    bpy.context.scene.collection.children.link(obj_coll)
+    dyn = DynObjects(scene_spec.get("objects", []), obj_coll)
+    emitters = [Emitter(e, fx_coll) for e in scene_spec.get("emitters", [])]
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.sensor_fit = "VERTICAL"
     cam_data.sensor_height = 36
@@ -1052,28 +1643,51 @@ def build(scene_spec, face_dir):
     acc_ld.energy = 0
     acc = bpy.data.objects.new("Accent", acc_ld)
     link(acc)
-    return dict(rigs=rigs, fxs=fxs, cam=cam, sun=sun, bg=bg, locs=loc_info, accent=acc)
+    return dict(rigs=rigs, fxs=fxs, cam=cam, sun=sun, bg=bg, locs=loc_info, accent=acc, dyn=dyn,
+                emitters=emitters)
 
 
-def apply_world(ctx, li, env_tint):
-    w = ctx["locs"][li]["world"]
+def _lerp_world(wa, wb, k):
+    """V5: blend two lighting moods (time-lapse day -> golden -> night)."""
+    if wb is None or k <= 0:
+        return wa
+    if k >= 1:
+        return wb
+    mix = lambda a, b: tuple(x + (y - x) * k for x, y in zip(a, b))  # noqa: E731
+    out = {"horizon_rgba": mix(hex2rgba(wa["horizon"]), hex2rgba(wb["horizon"])),
+           "top_rgba": mix(hex2rgba(wa["top"]), hex2rgba(wb["top"])),
+           "strength": wa["strength"] + (wb["strength"] - wa["strength"]) * k}
+    sa, sb = wa.get("sun"), wb.get("sun")
+    if sa and sb:
+        out["sun"] = {"energy": sa["energy"] + (sb["energy"] - sa["energy"]) * k,
+                      "color_rgb": mix(hex2rgba(sa["color"])[:3], hex2rgba(sb["color"])[:3]),
+                      "dir": [x + (y - x) * k for x, y in zip(sa["dir"], sb["dir"])]}
+    else:
+        out["sun"] = sa if k < 0.5 else sb
+    return out
+
+
+def apply_world(ctx, li, env_tint, li2=None, mix=0.0):
+    w = _lerp_world(ctx["locs"][li]["world"], ctx["locs"][li2]["world"] if li2 is not None and li2 >= 0 else None,
+                    mix)
     nt = bpy.context.scene.world.node_tree
     ramp = [n for n in nt.nodes if n.type == "VALTORGB"][0]
-    ramp.color_ramp.elements[0].color = hex2rgba(w["horizon"])
-    ramp.color_ramp.elements[1].color = hex2rgba(w["top"])
+    ramp.color_ramp.elements[0].color = w.get("horizon_rgba") or hex2rgba(w["horizon"])
+    ramp.color_ramp.elements[1].color = w.get("top_rgba") or hex2rgba(w["top"])
     ctx["bg"].inputs["Strength"].default_value = w["strength"] * env_tint[3]
     s = w.get("sun")
     sun = ctx["sun"]
     if s:
         sun.hide_render = False
         sun.data.energy = s["energy"] * env_tint[3]
-        sun.data.color = hex2rgba(s["color"])[:3]
+        sun.data.color = s.get("color_rgb") or hex2rgba(s["color"])[:3]
         sun.rotation_euler = Euler([math.radians(a) for a in s["dir"]], "XYZ")
     else:
         sun.hide_render = True
+    lit = {li} if not (li2 is not None and li2 >= 0 and mix >= 0.5) else {li2}
     for j, L in enumerate(ctx["locs"]):
         for lo in L["lights"]:
-            lo.hide_render = j != li
+            lo.hide_render = j not in lit
 
 
 def apply_frame(ctx, anim, f, t, spec):
@@ -1086,7 +1700,13 @@ def apply_frame(ctx, anim, f, t, spec):
         hs = float(a[20]) if len(a) > 20 and a[20] > 0 else 1.0
         base = spec["characters"][ci]["look"].get("scale", 1.0)
         rig.root.scale = (base * bs, base * bs, base * bs)
-        rig.neck.scale = (hs, hs, hs)
+        hb = rig.head_base * hs
+        rig.neck.scale = (hb, hb, hb)
+        # V5 channels: 22 outfit sweep, 23 alt-outfit reveal, 24 visible (older anim files: absent)
+        if len(a) > 24:
+            rig.set_visible(a[24] > 0.5)
+        if rig.sweeps or rig.reveal:
+            rig.set_morph(float(a[22]) if len(a) > 22 else 0.0, float(a[23]) if len(a) > 23 else 0.0, float(a[2]))
         rig.root.rotation_euler = (math.radians(a[18]), 0, math.radians(a[3]))
         # a[4] torso lean, a[5] torso twist, a[6..8] head pitch/yaw/roll, a[9..10] armL fwd/out,
         # a[11..12] armR fwd/out, a[13] legL, a[14] legR, a[15] eyes, a[16] mouth, a[17] held id
@@ -1105,7 +1725,7 @@ def apply_frame(ctx, anim, f, t, spec):
         held = int(a[17])
         items = spec["characters"][ci].get("held_items", [])
         for k, (name, ob) in enumerate(rig.held.items()):
-            vis = held > 0 and items.index(name) == held - 1
+            vis = held > 0 and items.index(name) == held - 1 and rig._visible
             ob.hide_render = not vis
             for c in ob.children:
                 c.hide_render = not vis
@@ -1120,7 +1740,10 @@ def apply_frame(ctx, anim, f, t, spec):
     ctx["cam"].data.lens = cam[6]
     li = int(anim["loc_index"][f])
     env = anim["env"][f]           # r g b intensity_mult accent_energy
-    apply_world(ctx, li, env)
+    if "loc_index2" in anim:
+        apply_world(ctx, li, env, int(anim["loc_index2"][f]), float(anim["loc_mix"][f]))
+    else:
+        apply_world(ctx, li, env)
     acc = ctx["accent"]
     acc.data.energy = float(env[4])
     acc.data.color = (float(env[0]), float(env[1]), float(env[2]))
@@ -1130,6 +1753,9 @@ def apply_frame(ctx, anim, f, t, spec):
                 "cam_tgt": Vector(cam[3:6]), "lens": float(cam[6])}
     for fx in ctx["fxs"]:
         fx.update(t, cam_loc, anim_ctx)
+    ctx["dyn"].update(anim, f, t)
+    for em in ctx["emitters"]:
+        em.update(t, f)
 
 
 def _alive(pid: int) -> bool:
