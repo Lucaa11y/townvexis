@@ -92,6 +92,13 @@ calibrated to 225 WPM, inner periods read as commas, misaki stress markup, pause
 from 0 s, ~95 % coverage. Details and history (profiles 1-2, voice lab with Qwen3-TTS/Chatterbox):
 `docs/VOICE_PROFILE.md`. Claude cannot hear: the user decides by listening.
 
+**"hochgeladen" = cleanup (user's standing rule since 2026-12-08):** when the user says a video is
+uploaded, save everything a NEW video needs (code/fixes committed and pushed, lessons in docs/memory),
+then on the PC: `tools/cleanup_after_upload.py output/<ID> --package <TownVexis\output\...> --tests`
+(dry run lists files + MB), then the same with `--delete`. Keeps code, config, stories, the
+used-stories DB, models, assets, the uploaded video package and small records (story/words/plan/qa).
+Report what was removed and the space freed; add a line to `notizen/logbuch.md`.
+
 **Where rendering runs:** the user's PC (DESKTOP-23QVBVH, GTX 1650 4 GB, EEVEE via Vulkan, ~9 frames/min,
 repo `C:\Users\User\Desktop\Content\TownVexis\code\townvexis`) through a Remote Control session. Cloud
 threads cannot run TTS (huggingface blocked) and render EEVEE in software only. Drive C: is nearly full;

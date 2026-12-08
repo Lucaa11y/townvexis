@@ -132,3 +132,9 @@ sources actually read, QA numbers measured, what was fixed, what still is a limi
 (KNOWN_ISSUES.md). Add the story to the **story history** in `DEVELOPMENT_STATUS.md` (rule, pattern,
 ending type, main location, main character) so the next run varies them. Update `CHANGELOG.md` when
 code changed. Commit if the project is a git repository.
+
+## After upload ("hochgeladen")
+When the user says the video is uploaded: commit/push anything still open, then run
+`tools/cleanup_after_upload.py output/<ID> --package <package dir> --tests` (dry run, list MB), then
+with `--delete`, and report what was freed. Never delete code, stories, the used-stories DB, models,
+assets or the uploaded package.

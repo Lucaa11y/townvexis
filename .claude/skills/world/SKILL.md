@@ -106,3 +106,9 @@ Write `script.txt`, `title.txt`, `description.txt`, `hashtags.txt`, `thumbnail.j
 Chosen world + why, rejected concepts, sources really read, measured QA numbers, what was fixed, what
 is still limited. Add the story to the story history in DEVELOPMENT_STATUS.md (format, pattern, ending
 type, main set, main character). Update CHANGELOG.md. Commit.
+
+## After upload ("hochgeladen")
+When the user says the video is uploaded: commit/push anything still open, then run
+`tools/cleanup_after_upload.py output/<ID> --package <package dir> --tests` (dry run, list MB), then
+with `--delete`, and report what was freed. Never delete code, stories, the used-stories DB, models,
+assets or the uploaded package.
