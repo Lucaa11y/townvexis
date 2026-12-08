@@ -5,6 +5,9 @@
 * Die Sichtbarkeitsprüfung des Planners erkennt Verdeckung durch Bäume/Büsche im Vordergrund nicht
   zuverlässig (0,91 sichtbar galt als ok, obwohl die halbe Einstellung grün war). Die Marke
   `far_right` in der Vorstadt liegt hinter einem Baum.
+* Jede Änderung am Sprach-Timing verschiebt Figuren; dabei entstanden in v3 drei neue Verdeckungen
+  (Baum, Laternenmast, Bildrand), die die QA nicht meldete. Zentrale Lösung (Requisiten-Verdeckung im
+  Planner) steht noch aus.
 * Gesten wie `think`/`point` können in Nahaufnahmen/Untersicht das Gesicht verdecken; die QA
   prüft das nicht. Kontaktbogen und Einzelbilder deshalb immer ansehen.
 

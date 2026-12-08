@@ -97,6 +97,53 @@ gleichmäßig über das Video (kein aufsummierter Fehler aus den Pausenschnitten
 Kontaktbogen und Einzelbilder durchgesehen: keine Verdeckungen; der „SSD DOOR“-Stempel blendet in den
 ersten ca. 0,2 s der Dad-Einstellung halbtransparent aus. Tests: 50 bestanden.
 
+### Testvideo V4 v3: natürliche Atempausen (`docs/reference/in_this_town_door_loading_v3.mp4`, 35,0 MB)
+Lucas Rückmeldung zu v2 (08.12.): „nicht mehr menschlich, an Stellen zu schnell, an anderen nur
+aneinandergereiht“. Der Fix der anderen Sitzung (f2961b5) lag gemessen außerhalb des Zielkorridors
+(Satzpausen-Median 0,65 s, 12 Pausen > 0,6 s – länger als v1). Ursachen und Fix (ddd8802):
+* Jeder Synthese-Block trug ~0,5 s Ein-/Ausschwingen unter −40 dB zusätzlich zu `sentence_pause`
+  → `edge_trim` schneidet Blockränder am Pegel (30 ms Rand), Wortzeiten werden mitverschoben.
+* In Zwei-Satz-Blöcken pausiert das Modell zwischen den Sätzen < 0,15 s (das „aneinandergereiht“)
+  → `max_chunk_sentences = 1`; definierte Pausen: `sentence_pause` 0,28 s im Beat,
+  `beat_pause` 0,38 s zwischen Beats. Mr.-Fix, Stimme und Tempo (1,15) unverändert.
+* Sprechtempo: `speed` war in v1 und v2 gleich (1,15, Pipeline hat nicht beschleunigt); die
+  Sprechrate ohne Pausen war in v2 sogar niedriger (3,82 statt 4,16 Wörter/s). „Zu schnell“ kam
+  von den fehlenden Atempausen.
+
+| Sprachspur (silencedetect −40 dB, ≥ 0,15 s) | v1 | v2 | f2961b5 | **v3** |
+|---|---|---|---|---|
+| Länge | 36,97 s | 32,65 s | 35,82 s | **32,05 s** |
+| Pausen / Summe | 21 / 11,1 s | 13 / 4,3 s | 19 / 9,5 s | **20 / 7,05 s** |
+| Pausen ≥ 0,4 s / > 0,6 s | 18 / 4 | 2 / 1 | 12 / 12 | **6 / 0** |
+| Satzpausen-Median / längste | 0,57 / 0,67 s | 0,30 / 0,80 s | 0,65 / 0,70 s | **0,39 / 0,41 s** |
+| Sprechrate ohne Pausen | 4,16 W/s | 3,82 W/s | 4,09 W/s | **4,24 W/s** |
+
+Gesamtlänge liegt knapp unter v2 (nicht „zwischen v1 und v2“), weil der Randbeschnitt leises
+Ein-/Ausschwingen entfernt; die Pausen selbst sind länger und gleichmäßiger als in v2.
+
+| Messung (qa.json v3) | Wert |
+|---|---|
+| Dauer | 32,95 s (22 Einstellungen, Ø 1,5 s, längste 2,45 s) |
+| Lautheit / True Peak | −14,0 LUFS / −1,3 dBTP |
+| Musik unter Stimme / Musikpegel leiseste Stellen | 17,3 dB / −32,3 dB |
+| WER direkt / Handy | 0,029 / 0,038 |
+| Untertitel-Versatz (Median) | 0,135 s |
+| Rhythmus klein / deutlich / Highlight | 1,26 / 2,41 / 3,32 s |
+| Automatische Prüfungen | 38: 35 bestanden, 0 Warnungen, 0 Fehler, 3 „Mensch muss prüfen“ |
+
+**Weitere Funde in v3 (behoben, Commit 91d2a8c):**
+* QA meldete „background music present“ als Fehler (−99 dB), obwohl die Musikspur bei −34,7 dB RMS
+  lag: Der Mixer maß nur in völlig sprechfreien Stellen, die es mit kurzen Atempausen nicht mehr
+  gibt. Fallback auf die leisesten 10 % der Sprachaktivität.
+* Das neue Timing schob Figuren hinter Requisiten (Baum an `far_right`, Laternenmast bei `left`,
+  Mom angeschnitten) → Story-Positionen angepasst, nur 698 Frames neu gerendert.
+* **Grundproblem bleibt:** Die Sichtbarkeitsprüfung des Planners erkennt Verdeckung durch
+  Requisiten nicht zuverlässig; jede Timing-Änderung kann neue Verdeckungen erzeugen. Bisher nur
+  per Kontaktbogen gefunden und per Hand in der Story korrigiert (siehe KNOWN_ISSUES.md).
+
+Nicht geprüft: ob die Stimme jetzt menschlich klingt (Claude kann nicht hören), Musikrechte.
+Tests: 54 bestanden.
+
 # Stand V3 (vorher)
 
 ## Fertig und getestet
