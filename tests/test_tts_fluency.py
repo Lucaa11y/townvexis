@@ -73,3 +73,21 @@ def test_chunks_never_cross_beat_borders():
     beats = ["One click, and they're in.", "Our bathroom door takes forty minutes. Dad plans ahead."]
     eng.synthesize(" ".join(beats), 0.14, segments=beats)
     assert len(eng.calls) == 2 and eng.calls[0].startswith("One click")
+
+
+def test_edge_trim_removes_quiet_edges_and_keeps_margin():
+    import numpy as np
+    from inthistown.tts.kokoro_engine import edge_trim, SR
+    quiet = np.full(int(0.4 * SR), 0.001, np.float32)          # -60 dB "silence" the model leaves
+    loud = (0.3 * np.sin(np.arange(int(0.5 * SR)) * 0.1)).astype(np.float32)
+    head, seg = edge_trim(np.concatenate([quiet, loud, quiet]))
+    assert abs(head - 0.37) < 0.02                              # 0.4 s quiet minus 30 ms margin
+    assert abs(len(seg) / SR - 0.56) < 0.03                     # speech + 2 x 30 ms margin
+
+
+def test_one_sentence_chunks_never_cross_beats():
+    """With max_chunk_sentences=1 every sentence is its own chunk, and chunks stay inside their beat."""
+    from inthistown.tts.kokoro_engine import chunk_sentences, split_sentences
+    beats = ["Zero seconds. First in class.", "By Monday, the whole town jumped."]
+    chunks = [chunk_sentences(split_sentences(b), 110, 1) for b in beats]
+    assert chunks == [["Zero seconds.", "First in class."], ["By Monday, the whole town jumped."]]

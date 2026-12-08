@@ -285,7 +285,8 @@ def voice_test(body: dict = Body(default={})):
     audio, words = eng.synthesize(text, cfg["tts"]["sentence_pause"],
                                   stop_pause_max=cfg["tts"].get("stop_pause_max", 0.32),
                                   comma_pause_max=cfg["tts"].get("comma_pause_max", 0.15),
-                                  max_chunk_chars=cfg["tts"].get("max_chunk_chars", 110))
+                                  max_chunk_chars=cfg["tts"].get("max_chunk_chars", 110),
+                                  max_chunk_sentences=cfg["tts"].get("max_chunk_sentences", 2))
     out = path(cfg["paths"]["cache_dir"]) / "voice_test.wav"
     write_wav(out, audio)
     return {"url": f"/api/cache/voice_test.wav?t={time.time()}", "seconds": round(len(audio) / 24000, 2),

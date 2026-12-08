@@ -193,15 +193,25 @@ class KokoroTTS:
 
     def synthesize(self, text: str, sentence_pause: float = 0.1, comma_pause: float = 0.0,
                    stop_pause_max: float = 0.32, comma_pause_max: float = 0.15,
-                   max_chunk_chars: int = MAX_CHUNK_CHARS, segments: list[str] | None = None):
+                   max_chunk_chars: int = MAX_CHUNK_CHARS, segments: list[str] | None = None,
+                   beat_pause: float | None = None, max_chunk_sentences: int = MAX_CHUNK_SENTENCES):
         """Return (audio float32 @24k, [Word]) for the full text.
 
         Several sentences are read in one model call (fluent prosody); `sentence_pause` is only
         inserted between such chunks. Pauses on punctuation inside a chunk are capped at
         `stop_pause_max` (. ! ?) and `comma_pause_max` (, ; :). `segments` (the story beats) are
-        never merged across their borders, so a chunk is always one thought of the script."""
+        never merged across their borders, so a chunk is always one thought of the script.
+        Between two beats `beat_pause` (default: `sentence_pause`) is inserted instead, a slightly
+        longer breath like a narrator's paragraph break."""
         segs = segments if segments else [text]
-        chunks = [c for sg in segs for c in chunk_sentences(split_sentences(sg), max_chunk_chars)]
+        chunks: list[str] = []
+        beat_end: list[bool] = []
+        for sg in segs:
+            cs = chunk_sentences(split_sentences(sg), max_chunk_chars, max_chunk_sentences)
+            chunks += cs
+            beat_end += [False] * (len(cs) - 1) + [True]
+        if beat_pause is None:
+            beat_pause = sentence_pause
         audio_parts: list[np.ndarray] = []
         words: list[Word] = []
         t0 = 0.0
@@ -229,24 +239,30 @@ class KokoroTTS:
             keep[:int(cut_start * SR)] = False
             keep[int(cut_end * SR):] = False
             seg = _level(wav[keep].copy())
+            # trim the quiet lead-in / tail the model leaves around every chunk (measured: ~0.5 s of
+            # sub -40 dB audio per join), so that `sentence_pause` really is the pause between chunks
+            head, seg = edge_trim(seg)
             # tiny fades to avoid clicks at chunk joins (and at every cut)
             fl = min(len(seg) // 4, int(0.006 * SR))
             if fl > 0:
                 seg[:fl] *= np.linspace(0, 1, fl)
                 seg[-fl:] *= np.linspace(1, 0, fl)
-            base = _shift(cut_start, cuts)
+            base = _shift(cut_start, cuts) + head
             for a, b, txt in spans:
                 if not re.search(r"[A-Za-z0-9]", txt):
                     continue
                 ws = _shift(cum[a + 1], cuts) - base + t0
                 we = (_shift(cum[b + 1], cuts) - base + t0) if b + 1 < len(cum) else ws + 0.2
+                ws = max(t0, ws)
+                we = min(t0 + len(seg) / SR, we)
                 words.append(Word(txt, round(float(ws), 4), round(float(max(we, ws + 0.05)), 4),
                                   ph[a:b]))
             audio_parts.append(seg)
             t0 += len(seg) / SR
-            if si < len(chunks) - 1 and sentence_pause > 0:
-                audio_parts.append(np.zeros(int(sentence_pause * SR), np.float32))
-                t0 += sentence_pause
+            gap = beat_pause if beat_end[si] else sentence_pause
+            if si < len(chunks) - 1 and gap > 0:
+                audio_parts.append(np.zeros(int(gap * SR), np.float32))
+                t0 += int(gap * SR) / SR
         audio = np.concatenate(audio_parts) if audio_parts else np.zeros(1, np.float32)
         words = _align_to_display(text, words)
         return audio, words
@@ -306,6 +322,24 @@ def get_engine(cfg: dict) -> KokoroTTS:
             _ENGINE.set_voice(t["voice"])
         _ENGINE.speed = t["speed"]
     return _ENGINE
+
+
+def edge_trim(seg: np.ndarray, thresh_db: float = -40.0, margin: float = 0.03,
+              win: float = 0.01) -> tuple[float, np.ndarray]:
+    """Cut leading/trailing audio quieter than `thresh_db` (10 ms RMS windows), keeping `margin`
+    seconds so consonant onsets and decays stay intact. Returns (seconds removed at the start, seg)."""
+    n = int(win * SR)
+    if len(seg) < 4 * n:
+        return 0.0, seg
+    frames = len(seg) // n
+    rms = np.sqrt(np.mean(seg[:frames * n].reshape(frames, n) ** 2, axis=1))
+    loud = np.nonzero(rms > 10 ** (thresh_db / 20))[0]
+    if not len(loud):
+        return 0.0, seg
+    m = int(margin * SR)
+    a = max(0, loud[0] * n - m)
+    b = min(len(seg), (loud[-1] + 1) * n + m)
+    return a / SR, seg[a:b]
 
 
 def _level(seg: np.ndarray, target_rms: float = 0.085, ceiling: float = 0.89) -> np.ndarray:

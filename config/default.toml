@@ -33,7 +33,11 @@ model_dir = "models/kokoro"
 voice = "am_michael:0.5+am_puck:0.5"   # chosen by tools/voice_test.py (see docs/REVISION.md)
 speed = 1.15
 sample_rate = 24000
-sentence_pause = 0.14        # breath between synthesis chunks (one or two sentences each)
+sentence_pause = 0.28        # breath between two sentences of one beat (measured = this value,
+                             # chunk edges are trimmed at -40 dB; target corridor 0.25-0.4 s)
+beat_pause = 0.38            # slightly longer breath between beats (narrator paragraph break)
+max_chunk_sentences = 1      # one sentence per model call: with 2, the model ran sentences
+                             # together (< 0.15 s, "aneinandergereiht", user feedback on v2)
 comma_pause = 0.04
 max_chunk_chars = 110        # sentences read together in one model call (natural phrasing)
 stop_pause_max = 0.32        # only pauses longer than this after . ! ? are shortened (v1 had up to 0.67 s)
