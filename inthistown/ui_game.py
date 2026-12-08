@@ -31,6 +31,33 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+
+def _degenerate_safe(name):
+    """Pillow >= 11 raises ValueError for boxes with x1 < x0 or y1 < y0 (older versions drew nothing).
+    Widgets pop in from scale ~0, so inner details (gloss strips, borders) can be inverted for a frame
+    or two: draw nothing then, as before (crashed the export of night_chase_v1 on Pillow 13)."""
+    orig = getattr(ImageDraw.ImageDraw, name)
+    if getattr(orig, "_itt_safe", False):
+        return
+
+    def safe(self, xy, *a, **k):
+        try:
+            if len(xy) == 4 and not isinstance(xy[0], (tuple, list)):
+                x0, y0, x1, y1 = xy
+            else:
+                (x0, y0), (x1, y1) = xy
+            if x1 < x0 or y1 < y0:
+                return None
+        except (TypeError, ValueError):
+            pass
+        return orig(self, xy, *a, **k)
+    safe._itt_safe = True
+    setattr(ImageDraw.ImageDraw, name, safe)
+
+
+for _n in ("rounded_rectangle", "rectangle", "ellipse"):
+    _degenerate_safe(_n)
+
 from .config import path
 
 NAVY = (14, 18, 40)
