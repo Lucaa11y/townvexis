@@ -223,7 +223,7 @@ class KokoroTTS:
                    max_chunk_chars: int = MAX_CHUNK_CHARS, segments: list[str] | None = None,
                    beat_pause: float | None = None, max_chunk_sentences: int = MAX_CHUNK_SENTENCES,
                    continuous: bool = False, stop_pause_min: float = 0.0,
-                   ellipsis_pause: float | None = None):
+                   ellipsis_pause: float | None = None, markup: str | None = None):
         """Return (audio float32 @24k, [Word]) for the full text.
 
         Several sentences are read in one model call (fluent prosody); `sentence_pause` is only
@@ -236,10 +236,16 @@ class KokoroTTS:
         continuous=True (Classic Viral AI profile, VOICE_PROFILE.md): the whole script is read in as
         few model calls as the model allows (one consistent intonation instead of sentence-by-sentence
         takes), beats are NOT chunk borders, and sentence ends inside a call are shaped to
-        [stop_pause_min, stop_pause_max]; an ellipsis gets `ellipsis_pause`."""
-        if continuous:
+        [stop_pause_min, stop_pause_max]; an ellipsis gets `ellipsis_pause`.
+
+        markup: the same text with misaki stress/pronunciation markup (`[word](-2)`,
+        `[word](/phonemes/)`, see tts/emphasis.py).  It is what the model reads; `text` stays the
+        display text the words are aligned to.  Requires continuous mode or no segments."""
+        if continuous or markup:
             segments = None
-        segs = segments if segments else [text]
+        segs = segments if segments else [markup or text]
+        if markup:       # chunk limits are meant for spoken characters, markup inflates the length
+            max_chunk_chars = int(max_chunk_chars * len(markup) / max(1, len(text)))
         chunks: list[str] = []
         beat_end: list[bool] = []
         for sg in segs:
