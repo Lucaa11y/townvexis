@@ -75,7 +75,7 @@ RETENTION_TARGETS = {"hook": 2.0, "first_consequence": 8.0, "development": 14.0,
                      "new_question": 23.5, "resolution": 40.0}
 IDEAL_SECONDS = (25.0, 32.0)
 MAX_SECONDS = 40.0
-WORDS_PER_SECOND = 3.1            # measured Classic Viral AI take, used only for planning before TTS
+WORDS_PER_SECOND = 3.75           # Rapid-Fire voice (K4, 226 WPM measured on the PC), planning before TTS only
 
 
 def dossier_coverage(story: dict) -> int:

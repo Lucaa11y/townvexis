@@ -40,11 +40,14 @@ def build(story: dict) -> dict:
         title = title[:67].rsplit(" ", 1)[0] + "..."
     emoji = "😳" if story.get("theme") not in ("betrayal", "survival") else "😨"
     full_title = f"{title} {emoji}"
-    rule = re.sub(r"^In this town, ", "", hook).rstrip(".")
-    desc = (f"In this town, {rule[0].lower() + rule[1:]}. {second}\n"
+    world = story.get("format") == "world"
+    place = "In this world" if world else "In this town"
+    rule = re.sub(r"^In this (town|world), ", "", hook).rstrip(".")
+    desc = (f"{place}, {rule[0].lower() + rule[1:]}. {second}\n"
             f"Watch until the end - the twist changes everything.\n\n"
             f"An original animated Roblox-style story. Narration: AI voice (Kokoro TTS).")
-    tags = ["#shorts", "#roblox", "#robloxstory", "#inthistown", "#storytime", "#animation"]
+    tags = ["#shorts", "#roblox", "#robloxstory", "#inthisworld" if world else "#inthistown", "#storytime",
+            "#animation"]
     tags += THEME_TAGS.get(story.get("theme", ""), [])
     sc = story.get("score", {})
 

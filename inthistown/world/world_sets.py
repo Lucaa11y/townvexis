@@ -37,8 +37,8 @@ WORLD_MOODS = {
     "dusk_edge": {"type": "sky", "top": "#3b2a7a", "horizon": "#ff9a5c", "strength": 0.85,
                   "sun": {"dir": [-70, 0, 60], "energy": 3.6, "color": "#ffb070"}},
     # inside the night side: readable dark blue, cool moonlight (never pitch black)
-    "deep_night": {"type": "sky", "top": "#05071c", "horizon": "#1d2457", "strength": 0.55,
-                   "sun": {"dir": [-55, 0, -120], "energy": 0.9, "color": "#9fb2ff"}},
+    "deep_night": {"type": "sky", "top": "#070a24", "horizon": "#2a3270", "strength": 0.8,
+                   "sun": {"dir": [-55, 0, -120], "energy": 1.6, "color": "#a9bbff"}},   # moonlit: ground readable
     # night side lit by the rising wall of sunlight (behind the night city, -x)
     "dawn_glare": {"type": "sky", "top": "#141a45", "horizon": "#ffcf73", "strength": 0.9,
                    "sun": {"dir": [-80, 0, -90], "energy": 4.5, "color": "#ffd28a"}},
@@ -499,12 +499,9 @@ def rover(oid, x, y, yaw=0.0, color="#ff7a00"):
     p.cyl(0.9, 1.0, (0, 4.8, 2.6), "#ff3b30", "emit", rot=(90, 0, 0), glow=1.2, solid=False)
     p.box((0.2, 0.2, 4.0), (2.2, 3.8, 6.2), "#2d3436", "metal", solid=False)               # antenna + flag
     p.box((0.1, 1.6, 1.0), (2.2, 4.6, 7.8), "#ffd23f", solid=False)
-    beams = Prop(0, 0, 0)
-    for sx in (-1.8, 1.8):
-        beams.cyl(2.6, 26, (sx * 1.6, -17.5, 3.0), "#fff3c4", "emit", glow=0.9, alpha=0.13, rot=(90, 0, 0),
-                  seg=16, solid=False)
-    objs = [M.obj(oid, (x, y, 0.0), p.parts, rot=(0, 0, yaw)),
-            M.obj(f"{oid}_beams", (0, 0, 0), beams.parts, parent=oid)]
+    # no fake beam cones: on screen they read as a bright translucent box over the rover (preview
+    # 2026-12-08); the glowing lamp discs carry the headlights
+    objs = [M.obj(oid, (x, y, 0.0), p.parts, rot=(0, 0, yaw))]
     for k, (sx, sy) in enumerate(((-3.1, -3.0), (3.1, -3.0), (-3.1, 3.0), (3.1, 3.0))):
         objs.append(M.obj(f"{oid}_w{k}", (sx, sy, 1.6), M._wheel(1.6, 1.2, "#ffd23f", 6), parent=oid, kind="wheel",
                           radius=1.6))
@@ -740,7 +737,7 @@ def day_plain(ox=0.0, oy=0.0, seed=12):
 
 
 def night_plain(ox=5000.0, oy=0.0, seed=31):
-    parts = ground_plane(ox, oy, 6000, "#262338")
+    parts = ground_plane(ox, oy, 6000, "#3a3656")
     parts += dark_sky_stars(ox, oy, 240, 840, seed)
     for sy in (-61, 61):
         parts.append({"t": "box", "s": [2400, 16, 0.12], "p": [ox - 1350, oy + sy, 0.05], "c": "#1b1929",
