@@ -6,6 +6,14 @@
 * Produktion `output/battle_pass_v1` (Nutzer-Skript, Muster C + A). Testbilder aller 22 Shots und
   Animationstests (Verwandlung, Mähen/XP, Auto-Unlock, Season-Reset) angesehen und korrigiert.
   Plan, Shots, UI, SFX: `docs/story_dev/battle_pass.md`.
+* Fertiges Video: `output/in_this_town_battle_pass_v1.mp4` (33,58 s, 1080×1920, 60 fps, 77 MB; 720p-Kopie
+  14 MB). QA (gemessen): bestanden, 0 Fehler; −14,0 LUFS, True Peak −1,4 dBTP, Musik 17,6 dB unter der
+  Stimme, ASR-Wortfehler 0,03, 104/104 Untertitelwörter. Warnungen: längster Shot 4,73 s (Baby-Ende),
+  „deutliche Änderung“ max. 3,89 s, Highlight max. 6,43 s, Untertitel-Versatz Median 0,15 s.
+  Menschliche Prüfung offen: Ton anhören, Musikrechte.
+* Gefunden und behoben beim Vollrender: Absturz beim Zusammensetzen (winziges Badge beim Aufpoppen) und
+  eine falsche Musikmessung der QA (hat nur in der Schlussausblende gemessen).
+* Vollrender in der Cloud: ~13 Bilder/min (2 Worker, CPU) → ~2,5 h für 2015 Bilder.
 
 ## V4 – Story-Engine „Absurd World & Viral Comedy“ (2026-12-07)
 * Neuer Story-Prozess für jeden `/town`-Aufruf (`docs/STORY_ENGINE_V4.md`, Skill aktualisiert):

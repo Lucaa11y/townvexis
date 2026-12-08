@@ -71,7 +71,9 @@ Reinstall: README / `install_windows.bat` steps; the music file must come from t
 
 **Reference videos:** `docs/reference/` (sneeze_teleport v1/v2 on main; door_loading v1/v2/v3 +
 `door_loading*/qa.json, contact_sheet.jpg` on v4-story-engine). Last production:
-`output/20261207-185802-1d37` (door_loading v3, 32.95 s, QA 35 pass / 0 warn / 0 fail / 3 human).
+`output/battle_pass_v1` (hand-directed V5 film, 33.58 s, QA passed, 0 fails; `output/in_this_town_battle_pass_v1.mp4`).
+Directed films: `docs/DIRECTOR_V5.md`, preview tool `tools/director_preview.py`; dense city is binding
+(STYLE_GUIDE "Dichte Stadt", `world/citygen.py`).
 
 **Review routine for every video (the automatic QA misses these, it was always green):**
 1. `shots_preview.jpg` ~2 min after start (only on first run, not on `resume`).
@@ -92,7 +94,8 @@ together' (no breaths), v3 = current. Measure with `tools/voice_pauses.py`; targ
 0.25-0.4 s, none > 0.6 s. Claude cannot hear: always ask the user to listen. For voice-only changes,
 send the user the audio first (~1 min) before a full render.
 
-**Render time:** CPU only (4 cores, no GPU), ~30 frames/min -> ~70 min for a 33 s video; partial
+**Render time:** CPU only (4 cores, no GPU), ~30 frames/min (V4 planner scenes) and ~13 frames/min for the
+dense V5 town at scale 0.67 (static batching in `build_static`) -> ~2.5 h for 2015 frames; partial
 re-renders scale with changed frames. Ideas the user liked but did NOT build yet: audio-first preview,
 draft mode (540x960, 30 FPS). Rendering on the user's own PC (GPU) would be much faster.
 
