@@ -281,8 +281,6 @@ def direct(D):
     t_wall = S5 + 1.05                                              # reaches the darkness during S5
     pts_a = [(gar[0] + 6.0, 0.0, deck + 0.1), (gar[0] - 10.0, 0.0, deck + 0.1), ramp_top]
     rv.set(t_rv0, "step", vis=1.0)
-    D.objects["rover_beams"].set(0.0, "step", vis=0.0)
-    D.objects["rover_beams"].set(S6 - 0.02, "step", vis=1.0)
     drive_path(D, "rover", t_rv0, t_ramp, pts_a, e="in")
     drive_path(D, "rover", t_ramp, t_ground, [ramp_top, ramp_bot], e="linear")
     far = [ramp_bot, (ramp_bot[0] - 40.0, -4.0, 0.0), (wall_front + 6.0, -10.0, 0.0), (wall_front - 30.0, -12.0, 0.0)]
@@ -311,8 +309,8 @@ def direct(D):
     D.shot(S4, t_c4, "track", "rover_exit", "rover", fn=lambda t: D.obj_point("rover", t),
            offset=(-13.0, -11.0, 5.0), offset1=(-15.0, -10.0, 6.5), look=(0, 0, 3.5), lens=24)
     D.shot(t_c4, S5, "track", "wrong_way_wide", "rover",
-           fn=lambda t: D.obj_point("rover", t) * np.array([1.0, 0.0, 0.0]) + np.array([0.0, 0.0, 0.0]),
-           offset=(130.0, -150.0, 70.0), offset1=(110.0, -150.0, 60.0), look=(-120.0, 0.0, 40.0), lens=19,
+           fn=lambda t: D.obj_point("rover", t),
+           offset=(42.0, -34.0, 14.0), offset1=(34.0, -30.0, 12.0), look=(-90.0, 0.0, 22.0), lens=19,
            punches=[(t_night1, 0.05)])
 
     # ================================================================ S5 everyone thought he was gone
@@ -328,12 +326,16 @@ def direct(D):
     D.actor("kid_b").pose(t_gone + 0.1, "surprised", dur=0.2)
     D.actor("d7").pose(t_forever, "pray", dur=0.3)
     t_c5 = t_forever - 0.12
-    D.shot(S5, t_c5, "dolly", "rail_watch", None, pos=(rail_x + 14.0, 9.0, deck + 9.0),
-           pos1=(rail_x + 8.0, 6.0, deck + 8.0), tgt=(wall_front - 10.0, -8.0, 22.0), lens=24, lens1=30)
+    faces_only = S6 - t_c5 < 0.9 or t_c5 - S5 < 0.9     # rapid voice: no 0.4 s shots, one readable shot
+    if faces_only:
+        t_c5 = S5
+    else:
+        D.shot(S5, t_c5, "dolly", "rail_watch", None, pos=(rail_x + 16.0, 0.0, deck + 11.0),
+               pos1=(rail_x + 8.0, 6.0, deck + 8.0), tgt=(wall_front - 10.0, -8.0, 22.0), lens=24, lens1=30)
     D.sfx(t_wall - 0.25, "wall_cross", -3)
     D.sfx(t_gone, "gasp_crowd", -4)
-    D.shot(t_c5, S6, "dolly", "rail_faces", None, pos=(rail_x - 13.0, -1.0, deck + 6.2),
-           pos1=(rail_x - 10.5, -1.0, deck + 6.0), tgt=(rail_x, 0.0, deck + 4.6), lens=30)
+    D.shot(t_c5, S6, "dolly", "rail_faces", None, pos=(rail_x - 24.0, 0.0, deck + 7.5),
+           pos1=(rail_x - 19.0, 0.0, deck + 6.8), tgt=(rail_x, 0.0, deck + 4.4), lens=22, lens1=24)
 
     # ================================================================ S6 into the night -> second civilisation
     nc = D.use_set("night_city")
@@ -365,8 +367,8 @@ def direct(D):
     D.sfx(S6, "loop_rover", dur=t_arrive - S6, gain_db=-2)
     D.sfx(t_c6 - 0.05, "reveal_swell", 1)
     D.sfx(t_c6, "amb_night_city", dur=S9 - t_c6, gain_db=2)
-    D.shot(t_c6, S7, "dolly", "night_city_reveal", None, pos=(n_front + 200.0, -150.0, 7.0),
-           pos1=(n_front + 260.0, -175.0, 52.0), tgt=(n_front + 40.0, -60.0, 12.0), tgt1=(NX - 20.0, 0.0, 55.0),
+    D.shot(t_c6, S7, "dolly", "night_city_reveal", None, pos=(n_front + 120.0, -100.0, 14.0),
+           pos1=(n_front + 165.0, -125.0, 46.0), tgt=(n_front + 20.0, -40.0, 18.0), tgt1=(NX - 20.0, 0.0, 50.0),
            lens=20, lens1=19, ease="inout")
     # life on the night city: people on the deck streets and at the front
     walkers_n = [("n0", (NX + 120, -22), (NX + 70, -22), False), ("n1", (NX + 40, -22), (NX + 90, -22), True),
@@ -398,8 +400,8 @@ def direct(D):
         a.to(S7 + 0.4 + 0.1 * k, 0.3, hy=-55.0)
     D.sfx(S7 + 0.05, "tread_clank", 0)
     D.sfx(t_running, "loop_city_rumble", dur=S9 - t_running, gain_db=-3)
-    D.shot(t_c7, S8, "track", "boy_looks_back", "me", fn=lambda t: me.head(t), offset=(9.0, -6.0, 1.6),
-           offset1=(10.0, -2.0, 2.0), look=(-6.0, 3.0, 1.0), lens=24)
+    D.shot(t_c7, S8, "track", "boy_looks_back", "me", fn=lambda t: me.head(t), offset=(8.0, -7.0, 4.5),
+           offset1=(9.0, -4.0, 5.0), look=(-6.0, 3.0, -0.5), lens=24)
     D.sfx(t_night2 - 0.1, "riser", -5)
 
     # ================================================================ S8 ... but from the sun

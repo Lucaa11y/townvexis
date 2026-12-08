@@ -108,8 +108,10 @@ def main():
         missing.append("thumbnail.jpg (no frame at the big moment)")
 
     if plan:
-        shots = [{k: s.get(k) for k in ("name", "kind", "t0", "t1", "start", "end", "subject") if k in s}
-                 for s in plan.get("shots", [])]
+        fps = load_config()["video"]["fps"]
+        shots = [{"name": s.get("name"), "kind": s.get("kind"), "subject": s.get("subject"), "beat": s.get("beat"),
+                  "start_s": round(s["f0"] / fps, 2) if "f0" in s else None,
+                  "end_s": round(s["f1"] / fps, 2) if "f1" in s else None} for s in plan.get("shots", [])]
         (out / "scene_plan.json").write_text(json.dumps({"shots": shots, "beats": story["beats"],
                                                          "duration": plan.get("duration")}, indent=2,
                                                         ensure_ascii=False), encoding="utf-8")
