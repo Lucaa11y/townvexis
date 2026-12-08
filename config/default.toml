@@ -48,25 +48,30 @@ sentence_pause = 0.2         # between two model calls (sentence border)
 beat_pause = 0.2             # continuous mode: no extra paragraph break between beats
 
 [tts.rapid]
-# Rapid-Fire narration (Voice Engine V2). STANDARD VOICE for /town and /world since 2026-12-08:
-# the user chose Q4 = Qwen3-TTS 1.7B CustomVoice, speaker Aiden (voice lab Battle Pass V2) and said
-# "verwende in zukunft immer diese stimme". Round 2 (slight reverb, wrong stress): explicit per-story stress
-# list, post tempo <= x1.12. Round 3 ("klingt nach KI, Übergänge: Punkt klingt wie kein Punkt und umgekehrt,
-# Sätze länger, 0,1 s Pause nach jedem Satz, Filter"): Q4 style text again (the dry-studio text changed the
-# timbre), long sentences without inner commas in the script, one call per sentence + 0.1 s pause, polish.
+# Rapid-Fire narration (Voice Engine V2). STANDARD VOICE for /town and /world (user decision 2026-12-08,
+# after listening to K1/K2 of the voice lab "night" set and Qwen rounds 2/3):
+#   "als Stimme speicherst du dir den Klang von K1 ab und nimmst den Sprachstil, also alle Betonungen usw.,
+#    von K2 als fertige Stimme"
+# K1 = Kokoro am_michael:0.5+am_puck:0.5 (timbre), K2 = Kokoro am_puck, 225 WPM, meaning-based stress
+# markup, script with comma-joined short clauses (continuation tone instead of full stops), one coherent take.
+# -> voice of K1 + delivery settings of K2. Qwen (Aiden) and the polish chains stay available (engine="qwen").
 default = true
-engine = "qwen"
+engine = "kokoro"
+voice = "am_michael:0.5+am_puck:0.5"   # K1 timbre
+emphasis = true              # K2: misaki stress markup from the emphasis plan (story "stress" list wins)
+target_wpm = 225             # K2 tempo, reached by model speed (no post speed-up for Kokoro)
+max_tempo = 1.12
+polish = ""                  # K1/K2 were unfiltered; "natural"/"warm" in tts/rapid_take.py POLISH
+# qwen alternative (rounds 2/3): model = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", speaker = "Aiden",
+# instruct = "base", per_sentence = true, sentence_pause = 0.1
 model = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 speaker = "Aiden"
 seed = 7
-target_wpm = 200
-max_tempo = 1.12
-per_sentence = true          # one Qwen call per sentence (sentence melody only at real full stops)
-sentence_pause = 0.1         # exact pause between sentences (user: "0,1 pause nach jedem satz")
-polish = "natural"           # ffmpeg chain from POLISH in tts/rapid_take.py (EQ, de-esser, gentle compression)
-instruct = "base"           # Q4 style text (QWEN_STYLE in tts/rapid_take.py) + the story's stress list
-# Per-story stress list: story JSON "stress": [...] -> appended as "Give a light natural stress to these
-# phrases only, and keep all other words quick and even: ..." (without a list: key nouns + punchline).
+instruct = "base"
+per_sentence = true
+sentence_pause = 0.1
+# Per-story stress list: story JSON "stress": [...] (Kokoro: stress markup on these words; Qwen: instruction).
+# Script style (K2): short clauses joined with commas / "but" / "so" instead of full stops.
 
 [audio]
 # Fixed background track used for EVERY video (no substitute music exists).

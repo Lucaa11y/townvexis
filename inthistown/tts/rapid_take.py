@@ -180,7 +180,7 @@ def generate(cfg: dict, text: str, stress: list[str] | None = None) -> tuple[np.
     a = R.resample(a, sr, SR)
     out, post = R.rapid_chain(a, SR, text, target if eng != "kokoro" else None,
                               max_tempo=float(rc.get("max_tempo", 1.12)), min_tempo=0.9,
-                              tighten_audio=not rc.get("per_sentence"))
+                              tighten_audio=not (eng == "qwen" and rc.get("per_sentence")))
     if rc.get("polish"):
         out = R.level(polish(out, SR, POLISH.get(rc["polish"], rc["polish"])))
         post["polish"] = rc["polish"]
