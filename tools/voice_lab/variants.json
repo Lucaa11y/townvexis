@@ -6,6 +6,7 @@
     {"id": "K1", "engine": "kokoro", "voice": "am_michael:0.5+am_puck:0.5", "script": "flow", "emphasis": true, "target_wpm": 210},
     {"id": "K2", "engine": "kokoro", "voice": "am_puck", "script": "original_commas", "emphasis": true, "target_wpm": 225},
     {"id": "K3", "engine": "kokoro", "voice": "am_michael:0.5+am_puck:0.5", "script": "original", "emphasis": false, "target_wpm": 210},
+    {"id": "K4", "engine": "kokoro", "voice": "am_michael:0.5+am_puck:0.5", "script": "original_commas", "emphasis": true, "target_wpm": 225, "note": "Luca 2026-12-08: voice of K1 + speaking style of K2"},
     {"id": "Q1", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "base", "target_wpm": 210},
     {"id": "Q2", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "speaker": "Ryan", "script": "flow", "instruct": "base", "target_wpm": 210},
     {"id": "Q3", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "emphasis", "target_wpm": 225},
