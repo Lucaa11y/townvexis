@@ -166,7 +166,8 @@ class Production:
     def _tts_rapid(self, cfg, story, text):
         """Voice Engine V2: one rapid-fire take of the whole script + forced alignment (tts/rapid_take.py)."""
         rc = cfg["tts"]["rapid"]
-        h = _h(text, json.dumps(rc, sort_keys=True), "rapid-v2", _code_hash("tts/rapid.py", "tts/rapid_take.py",
+        stress = story.get("stress")
+        h = _h(text, json.dumps(rc, sort_keys=True), json.dumps(stress), "rapid-v2", _code_hash("tts/rapid.py", "tts/rapid_take.py",
                                                                           "tts/emphasis.py", "tts/align.py"))
         if self.done("tts", h) and (self.dir / "voice.wav").exists():
             return self.jload("words.json")
@@ -174,7 +175,7 @@ class Production:
         from .tts.rapid_take import generate, SR
         from .tts.kokoro_engine import write_wav
         from .tts.align import align
-        audio, info = generate(cfg, text)
+        audio, info = generate(cfg, text, stress)
         if len(audio) / SR > cfg["video"]["max_seconds"] - 1.0:
             raise StoryTooLong(f"narration {len(audio) / SR:.1f}s too long - shorten the script")
         write_wav(self.dir / "voice.wav", audio)

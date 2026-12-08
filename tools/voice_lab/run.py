@@ -116,6 +116,10 @@ def gen_qwen(v, text, plan, cfg, raw_path, args, out_dir):
     instr = cfg["qwen_instruct"]
     if v.get("instruct") == "emphasis":
         instr = E.instruct_hint(plan, instr)
+    elif v.get("instruct") == "focus_list":       # explicit focus phrases from variants.json (user's list)
+        instr = instr + " " + cfg.get("focus_instruct", "")
+    elif v.get("instruct") and v["instruct"] != "base":
+        instr = v["instruct"]
     elif not v.get("instruct"):
         instr = None
     job = {"model": v["model"], "speaker": v["speaker"], "language": "English", "text": text,
@@ -232,7 +236,7 @@ def main():
             continue
         natural = R.measure(R.trim_edges(R.resample(np.asarray(a, np.float32).reshape(-1), sr, SR_OUT), SR_OUT),
                             SR_OUT, text)
-        p, post = process(a, sr, text, v.get("target_wpm"))
+        p, post = process(a, sr, text, v.get("target_wpm"), max_tempo=v.get("max_tempo", 1.25))
         f = out / f"{v['id']}.wav"
         sf.write(f, p, SR_OUT, subtype="PCM_16")
         done[v["id"]] = (p, SR_OUT)

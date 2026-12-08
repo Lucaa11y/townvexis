@@ -1,0 +1,13 @@
+{
+  "note": "Battle Pass V2, round 2 (Luca liked Q4: Qwen3-TTS 1.7B Aiden; issues: slight reverb, some wrong stress). Focus = the user's own list.",
+  "script_prefix": "battle",
+  "keywords": ["battle pass", "level five", "breakfast", "bathroom", "daily quests", "premium", "rich parents", "grinding", "xp", "lamborghini", "golden mansion", "new season", "reset", "baby", "tutorial"],
+  "qwen_instruct": "Young American male narrator of a viral Roblox short, recorded close to the microphone in a dry studio with no reverb and no echo. Speak fast, upbeat and fluent, as one continuous stream of information with an even quick pace. No dramatic pauses, and keep the pitch up at the end of sentences instead of dropping it.",
+  "focus_instruct": "Give a light natural stress to these phrases only, and keep all other words quick and even: Battle Pass, level five, breakfast, bathroom, daily quests, Premium Battle Pass, rich parents, grinding XP, Lamborghini, golden mansion, new season, reset to one, baby, complete the tutorial.",
+  "variants": [
+    {"id": "Q4a", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "focus_list", "target_wpm": 215, "seed": 7},
+    {"id": "Q4b", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "focus_list", "target_wpm": 215, "seed": 7, "max_tempo": 1.0},
+    {"id": "Q4c", "engine": "qwen", "model": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "speaker": "Aiden", "script": "flow", "instruct": "focus_list", "target_wpm": 215, "seed": 21}
+  ],
+  "ladder": {"wpm": [], "variants": []}
+}

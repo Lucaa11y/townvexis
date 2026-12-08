@@ -47,6 +47,23 @@ comma_pause_max = 0.12
 sentence_pause = 0.2         # between two model calls (sentence border)
 beat_pause = 0.2             # continuous mode: no extra paragraph break between beats
 
+[tts.rapid]
+# Rapid-Fire narration (Voice Engine V2). STANDARD VOICE for /town and /world since 2026-12-08:
+# the user chose Q4 = Qwen3-TTS 1.7B CustomVoice, speaker Aiden (voice lab Battle Pass V2) and said
+# "verwende in zukunft immer diese stimme". Fixes from the user's feedback (slight reverb, wrong stress):
+# dry-studio instruction + explicit stress list; post tempo limited to x1.12 (rubberband stretch x1.13+
+# smeared the word tails). One coherent take of the whole script, then only over-long pauses are cut.
+default = true
+engine = "qwen"
+model = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+speaker = "Aiden"
+seed = 7
+target_wpm = 200
+max_tempo = 1.12
+instruct = "Young American male narrator of a viral Roblox short, recorded close to the microphone in a dry studio with no reverb and no echo. Speak fast, upbeat and fluent, as one continuous stream of information with an even quick pace. No dramatic pauses, and keep the pitch up at the end of sentences instead of dropping it."
+# Per-story stress list: story JSON "stress": [...] -> appended as "Give a light natural stress to these
+# phrases only, and keep all other words quick and even: ..." (without a list: key nouns + punchline).
+
 [audio]
 # Fixed background track used for EVERY video (no substitute music exists).
 # Default: TEMPOREX - "Numbers" (file provided by the user). Upload/replace it in the UI.

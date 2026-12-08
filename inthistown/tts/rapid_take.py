@@ -13,7 +13,8 @@ Config keys ([tts.rapid]):
   emphasis     true -> meaning-based emphasis plan (Kokoro stress markup / Qwen focus instruction)
   target_wpm   e.g. 215
   max_tempo    post tempo limit (default 1.12, the speed should come from the engine)
-  keywords     focus words for the emphasis plan
+  keywords     focus words for the emphasis plan (a story's "stress" list wins)
+generate(..., stress=[...]) appends the story's explicit stress list to the Qwen instruction.
 """
 from __future__ import annotations
 
@@ -72,10 +73,19 @@ def _kokoro(cfg, rc, text, markup, speed):
     return np.asarray(a, np.float32)
 
 
-def generate(cfg: dict, text: str) -> tuple[np.ndarray, dict]:
+def stress_instruction(stress: list[str] | None) -> str:
+    """Explicit stress list (story JSON "stress") as a Qwen instruction sentence."""
+    if stress:
+        return ("Give a light natural stress to these phrases only, and keep all other words quick and even: "
+                + ", ".join(stress) + ".")
+    return ("Give a light natural stress only to the key nouns and the punchline words, and keep all other "
+            "words quick and even.")
+
+
+def generate(cfg: dict, text: str, stress: list[str] | None = None) -> tuple[np.ndarray, dict]:
     rc = cfg["tts"]["rapid"]
     eng = rc["engine"]
-    plan = E.analyze(text, rc.get("keywords"))
+    plan = E.analyze(text, [w.lower() for w in stress] if stress else rc.get("keywords"))
     target = rc.get("target_wpm")
     info = {"engine": eng, "focus": plan.focus_words}
     if eng == "kokoro":
@@ -92,6 +102,8 @@ def generate(cfg: dict, text: str) -> tuple[np.ndarray, dict]:
     elif eng == "qwen":
         ins = rc.get("instruct", "base")
         instr = E.instruct_hint(plan, QWEN_STYLE) if ins == "emphasis" else QWEN_STYLE if ins == "base" else ins
+        if ins != "emphasis":
+            instr = instr + " " + stress_instruction(stress)
         a, sr, meta = _external("qwen", "gen_qwen.py", {
             "model": rc.get("model", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"), "speaker": rc.get("speaker", "Aiden"),
             "language": "English", "text": text, "instruct": instr, "dtype": rc.get("dtype", "auto"),
