@@ -310,7 +310,8 @@ def direct(D):
            offset=(-13.0, -11.0, 5.0), offset1=(-15.0, -10.0, 6.5), look=(0, 0, 3.5), lens=24)
     D.shot(t_c4, S5, "track", "wrong_way_wide", "rover",
            fn=lambda t: D.obj_point("rover", t),
-           offset=(28.0, -24.0, 10.0), offset1=(24.0, -20.0, 9.0), look=(-28.0, 0.0, 6.0), lens=19,
+           offset=(16.0, -36.0, 9.0), offset1=(18.0, -28.0, 9.0), look=(-28.0, 0.0, 6.0), lens=19,
+           # from the side: right after the ramp the city's ramp would cross the frame from behind
            punches=[(t_night1, 0.05)])
 
     # ================================================================ S5 everyone thought he was gone
