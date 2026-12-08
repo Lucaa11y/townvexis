@@ -1,0 +1,502 @@
+{
+ "words": [
+  {
+   "text": "In",
+   "start": 0.03,
+   "end": 0.091,
+   "phonemes": "\u026an"
+  },
+  {
+   "text": "this",
+   "start": 0.1226,
+   "end": 0.2733,
+   "phonemes": "\u00f0\u026as"
+  },
+  {
+   "text": "world,",
+   "start": 0.3154,
+   "end": 0.5596,
+   "phonemes": "w\u02c8\u025c\u0279ld"
+  },
+  {
+   "text": "nighttime",
+   "start": 0.6215,
+   "end": 1.0292,
+   "phonemes": "n\u02c8Itt\u02ccIm"
+  },
+  {
+   "text": "is",
+   "start": 1.0642,
+   "end": 1.1446,
+   "phonemes": "\u026az"
+  },
+  {
+   "text": "chasing",
+   "start": 1.2049,
+   "end": 1.4942,
+   "phonemes": "\u02a7\u02c8As\u026a\u014b"
+  },
+  {
+   "text": "humanity.",
+   "start": 1.5345,
+   "end": 2.0853,
+   "phonemes": "hjum\u02c8\u00e6n\u0259\u027ei"
+  },
+  {
+   "text": "Entire",
+   "start": 2.1973,
+   "end": 2.597,
+   "phonemes": "\u0259nt\u02c8I\u0259\u0279"
+  },
+  {
+   "text": "cities",
+   "start": 2.6615,
+   "end": 2.9255,
+   "phonemes": "s\u02c8\u026a\u027eiz"
+  },
+  {
+   "text": "were",
+   "start": 2.9606,
+   "end": 3.0366,
+   "phonemes": "w\u025c\u0279"
+  },
+  {
+   "text": "built",
+   "start": 3.0815,
+   "end": 3.2762,
+   "phonemes": "b\u02cc\u026alt"
+  },
+  {
+   "text": "on",
+   "start": 3.3177,
+   "end": 3.3985,
+   "phonemes": "\u0254n"
+  },
+  {
+   "text": "giant",
+   "start": 3.4667,
+   "end": 3.7476,
+   "phonemes": "\u02a4\u02c8I\u0259nt"
+  },
+  {
+   "text": "wheels",
+   "start": 3.794,
+   "end": 4.0733,
+   "phonemes": "w\u02c8ilz"
+  },
+  {
+   "text": "to",
+   "start": 4.1138,
+   "end": 4.177,
+   "phonemes": "t\u028a"
+  },
+  {
+   "text": "escape",
+   "start": 4.2102,
+   "end": 4.5217,
+   "phonemes": "\u0259sk\u02c8Ap"
+  },
+  {
+   "text": "a",
+   "start": 4.5565,
+   "end": 4.6065,
+   "phonemes": "\u0250"
+  },
+  {
+   "text": "moving",
+   "start": 4.6577,
+   "end": 4.9071,
+   "phonemes": "m\u02c8uv\u026a\u014b"
+  },
+  {
+   "text": "wall",
+   "start": 4.9646,
+   "end": 5.2004,
+   "phonemes": "w\u02c8\u0254l"
+  },
+  {
+   "text": "of",
+   "start": 5.2004,
+   "end": 5.2647,
+   "phonemes": "\u028cv"
+  },
+  {
+   "text": "darkness.",
+   "start": 5.3179,
+   "end": 5.8053,
+   "phonemes": "d\u02c8\u0251\u0279kn\u0259s"
+  },
+  {
+   "text": "Even",
+   "start": 5.9173,
+   "end": 6.0788,
+   "phonemes": "iv\u0259n"
+  },
+  {
+   "text": "schools",
+   "start": 6.1383,
+   "end": 6.4885,
+   "phonemes": "sk\u02c8ulz"
+  },
+  {
+   "text": "never",
+   "start": 6.5362,
+   "end": 6.7281,
+   "phonemes": "n\u02c8\u025bv\u0259\u0279"
+  },
+  {
+   "text": "stop",
+   "start": 6.7687,
+   "end": 6.9894,
+   "phonemes": "st\u02c8\u0251p"
+  },
+  {
+   "text": "driving.",
+   "start": 7.0442,
+   "end": 7.5384,
+   "phonemes": "d\u0279\u02c8Iv\u026a\u014b"
+  },
+  {
+   "text": "But",
+   "start": 7.6347,
+   "end": 7.713,
+   "phonemes": "b\u028ct"
+  },
+  {
+   "text": "this",
+   "start": 7.753,
+   "end": 7.8939,
+   "phonemes": "\u00f0\u026as"
+  },
+  {
+   "text": "boy",
+   "start": 7.9544,
+   "end": 8.1691,
+   "phonemes": "b\u02c8Y"
+  },
+  {
+   "text": "accidentally",
+   "start": 8.2349,
+   "end": 8.7681,
+   "phonemes": "\u02cc\u00e6ks\u0259d\u02c8\u025bnt\u0259li"
+  },
+  {
+   "text": "drove",
+   "start": 8.8235,
+   "end": 9.1188,
+   "phonemes": "d\u0279\u02c8Ov"
+  },
+  {
+   "text": "straight",
+   "start": 9.1795,
+   "end": 9.4708,
+   "phonemes": "st\u0279\u02c8At"
+  },
+  {
+   "text": "into",
+   "start": 9.4708,
+   "end": 9.6174,
+   "phonemes": "\u026antu"
+  },
+  {
+   "text": "the",
+   "start": 9.6174,
+   "end": 9.6674,
+   "phonemes": "\u00f0\u0259"
+  },
+  {
+   "text": "night.",
+   "start": 9.706,
+   "end": 9.9096,
+   "phonemes": "n\u02c8It"
+  },
+  {
+   "text": "Everyone",
+   "start": 10.0223,
+   "end": 10.3677,
+   "phonemes": "\u02c8\u025bv\u0279iw\u0259n"
+  },
+  {
+   "text": "thought",
+   "start": 10.4263,
+   "end": 10.5948,
+   "phonemes": "\u03b8\u02cc\u0254t"
+  },
+  {
+   "text": "he",
+   "start": 10.5948,
+   "end": 10.6623,
+   "phonemes": "hi"
+  },
+  {
+   "text": "was",
+   "start": 10.6979,
+   "end": 10.7969,
+   "phonemes": "w\u028cz"
+  },
+  {
+   "text": "gone",
+   "start": 10.848,
+   "end": 11.072,
+   "phonemes": "\u0261\u0254n"
+  },
+  {
+   "text": "forever.",
+   "start": 11.1259,
+   "end": 11.4556,
+   "phonemes": "f\u0259\u0279\u02c8\u025bv\u0259\u0279"
+  },
+  {
+   "text": "Instead,",
+   "start": 11.5127,
+   "end": 11.8847,
+   "phonemes": "\u026anst\u02c8\u025bd"
+  },
+  {
+   "text": "he",
+   "start": 11.9737,
+   "end": 12.0344,
+   "phonemes": "hi"
+  },
+  {
+   "text": "discovered",
+   "start": 12.0746,
+   "end": 12.4797,
+   "phonemes": "d\u0259sk\u02c8\u028cv\u0259\u0279d"
+  },
+  {
+   "text": "thousands",
+   "start": 12.5448,
+   "end": 12.9209,
+   "phonemes": "\u03b8\u02c8Wz\u1d4andz"
+  },
+  {
+   "text": "of",
+   "start": 12.9209,
+   "end": 12.9709,
+   "phonemes": "\u028cv"
+  },
+  {
+   "text": "people",
+   "start": 13.005,
+   "end": 13.2499,
+   "phonemes": "p\u02ccip\u1d4al"
+  },
+  {
+   "text": "living",
+   "start": 13.2903,
+   "end": 13.4932,
+   "phonemes": "l\u02cc\u026av\u026a\u014b"
+  },
+  {
+   "text": "in",
+   "start": 13.4932,
+   "end": 13.5558,
+   "phonemes": "\u026an"
+  },
+  {
+   "text": "the",
+   "start": 13.5558,
+   "end": 13.6058,
+   "phonemes": "\u00f0\u0259"
+  },
+  {
+   "text": "darkness.",
+   "start": 13.6384,
+   "end": 14.0889,
+   "phonemes": "d\u02c8\u0251\u0279kn\u0259s"
+  },
+  {
+   "text": "And",
+   "start": 14.1838,
+   "end": 14.2677,
+   "phonemes": "\u00e6nd"
+  },
+  {
+   "text": "they",
+   "start": 14.2677,
+   "end": 14.3461,
+   "phonemes": "\u00f0A"
+  },
+  {
+   "text": "were",
+   "start": 14.3851,
+   "end": 14.4628,
+   "phonemes": "w\u025c\u0279"
+  },
+  {
+   "text": "running",
+   "start": 14.5034,
+   "end": 14.7354,
+   "phonemes": "\u0279\u02c8\u028cn\u026a\u014b"
+  },
+  {
+   "text": "too.",
+   "start": 14.8153,
+   "end": 15.1182,
+   "phonemes": "t\u02c8u"
+  },
+  {
+   "text": "Not",
+   "start": 15.2159,
+   "end": 15.3536,
+   "phonemes": "n\u0251t"
+  },
+  {
+   "text": "from",
+   "start": 15.3941,
+   "end": 15.5068,
+   "phonemes": "f\u0279\u028cm"
+  },
+  {
+   "text": "the",
+   "start": 15.5068,
+   "end": 15.5568,
+   "phonemes": "\u00f0\u0259"
+  },
+  {
+   "text": "night...",
+   "start": 15.591,
+   "end": 15.728,
+   "phonemes": "n\u02c8It"
+  },
+  {
+   "text": "but",
+   "start": 15.838,
+   "end": 15.9451,
+   "phonemes": "b\u028ct"
+  },
+  {
+   "text": "from",
+   "start": 15.9858,
+   "end": 16.1157,
+   "phonemes": "f\u0279\u028cm"
+  },
+  {
+   "text": "the",
+   "start": 16.1157,
+   "end": 16.169,
+   "phonemes": "\u00f0\u0259"
+  },
+  {
+   "text": "sun.",
+   "start": 16.2481,
+   "end": 16.565,
+   "phonemes": "s\u02c8\u028cn"
+  },
+  {
+   "text": "Both",
+   "start": 16.6617,
+   "end": 16.8524,
+   "phonemes": "b\u02c8O\u03b8"
+  },
+  {
+   "text": "civilizations",
+   "start": 16.9069,
+   "end": 17.5625,
+   "phonemes": "s\u02cc\u026av\u0259l\u0259z\u02c8A\u0283\u0259nz"
+  },
+  {
+   "text": "had",
+   "start": 17.5625,
+   "end": 17.6449,
+   "phonemes": "h\u00e6d"
+  },
+  {
+   "text": "been",
+   "start": 17.6844,
+   "end": 17.818,
+   "phonemes": "b\u026an"
+  },
+  {
+   "text": "running",
+   "start": 17.882,
+   "end": 18.1339,
+   "phonemes": "\u0279\u02c8\u028cn\u026a\u014b"
+  },
+  {
+   "text": "around",
+   "start": 18.1739,
+   "end": 18.3422,
+   "phonemes": "\u0259\u0279Wnd"
+  },
+  {
+   "text": "the",
+   "start": 18.3422,
+   "end": 18.3922,
+   "phonemes": "\u00f0\u0259"
+  },
+  {
+   "text": "same",
+   "start": 18.455,
+   "end": 18.6823,
+   "phonemes": "s\u02c8Am"
+  },
+  {
+   "text": "planet",
+   "start": 18.7373,
+   "end": 19.0319,
+   "phonemes": "pl\u02c8\u00e6n\u0259t"
+  },
+  {
+   "text": "for",
+   "start": 19.0728,
+   "end": 19.1541,
+   "phonemes": "f\u0254\u0279"
+  },
+  {
+   "text": "centuries,",
+   "start": 19.2188,
+   "end": 19.771,
+   "phonemes": "s\u02c8\u025bn\u02a7\u0259\u0279iz"
+  },
+  {
+   "text": "terrified",
+   "start": 19.8588,
+   "end": 20.3702,
+   "phonemes": "t\u02c8\u025b\u0279\u0259f\u02ccId"
+  },
+  {
+   "text": "of",
+   "start": 20.4059,
+   "end": 20.4645,
+   "phonemes": "\u028cv"
+  },
+  {
+   "text": "each",
+   "start": 20.5211,
+   "end": 20.6439,
+   "phonemes": "i\u02a7"
+  },
+  {
+   "text": "other's",
+   "start": 20.6888,
+   "end": 20.9355,
+   "phonemes": "\u02c8\u028c\u00f0\u0259\u0279z"
+  },
+  {
+   "text": "world.",
+   "start": 20.9953,
+   "end": 21.216,
+   "phonemes": "w\u02c8\u025c\u0279ld"
+  }
+ ],
+ "duration": 21.215958333333333,
+ "speed": 1.28,
+ "voice": "am_michael:0.5+am_puck:0.5",
+ "voice_measure": {
+  "seconds": 21.22,
+  "words": 80,
+  "wpm": 226.2,
+  "coverage": 0.938,
+  "pauses_over_015": 0,
+  "pauses_over_02": 0,
+  "longest_pause": 0.12,
+  "lead_silence": 0.0,
+  "tail_silence": 0.0,
+  "pitch_hz": 110.6,
+  "pitch_var_st": 3.56,
+  "clip": 0
+ },
+ "markup": "[In](-2) [this](-2) world, nighttime [is](-2) chasing humanity, entire cities [were](-2) [built](-1) [on](-2) giant wheels [to](-2) escape [a](-2) moving wall [of](-2) darkness, [even](-2) schools never stop driving, [but](-2) [this](-2) boy accidentally drove straight [into](-2) [the](-2) night, everyone [thought](-1) [he](-2) [was](-2) gone forever, instead, [he](-2) discovered thousands [of](-2) [people](-1) [living](-1) [in](-2) [the](-2) darkness, [and](-2) [they](-2) [were](-2) running too, [not](-2) [from](-2) [the](-2) night, [but](-2) [from](-2) [the](-2) sun, both civilizations [had](-2) [been](-2) running [around](-2) [the](-2) same planet [for](-2) centuries, terrified [of](-2) [each](-2) other's world."
+}
