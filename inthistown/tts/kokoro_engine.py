@@ -32,7 +32,10 @@ ABBREVIATIONS = {   # written form -> spoken form (one word each, so subtitle wo
     "Prof.": "Professor", "vs.": "versus", "etc.": "etcetera", "St.": "Saint", "Mt.": "Mount",
     "No.": "Number", "approx.": "approximately", "a.m.": "AM", "p.m.": "PM",
 }
-MAX_CHUNK_CHARS = 320      # stays well under Kokoro's 510-token context
+# v3 (user feedback on v2: "not human any more, too fast in places, sentences just strung together"):
+# short chunks of one or two sentences keep natural phrasing; pauses are only trimmed when they are
+# really long, never squeezed to a minimum.
+MAX_CHUNK_CHARS = 110      # about two short sentences per model call (Kokoro limit: 510 tokens)
 STOP_PUNCT, PAUSE_PUNCT = ".!?…", ",;:—–"
 
 
@@ -58,14 +61,21 @@ def split_sentences(text: str) -> list[str]:
     return out
 
 
-def chunk_sentences(sentences: list[str], max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
-    """Group consecutive sentences into chunks the model reads in one go."""
+MAX_CHUNK_SENTENCES = 2
+
+
+def chunk_sentences(sentences: list[str], max_chars: int = MAX_CHUNK_CHARS,
+                    max_sentences: int = MAX_CHUNK_SENTENCES) -> list[str]:
+    """Group consecutive sentences (at most `max_sentences`) into chunks the model reads in one go."""
     chunks: list[str] = []
+    count = 0
     for s in sentences:
-        if chunks and len(chunks[-1]) + 1 + len(s) <= max_chars:
+        if chunks and count < max_sentences and len(chunks[-1]) + 1 + len(s) <= max_chars:
             chunks[-1] += " " + s
+            count += 1
         else:
             chunks.append(s)
+            count = 1
     return chunks
 
 
@@ -182,13 +192,16 @@ class KokoroTTS:
         return wav[0].astype(np.float32), dur[0].astype(np.float64)
 
     def synthesize(self, text: str, sentence_pause: float = 0.1, comma_pause: float = 0.0,
-                   stop_pause_max: float = 0.16, comma_pause_max: float = 0.07):
+                   stop_pause_max: float = 0.32, comma_pause_max: float = 0.15,
+                   max_chunk_chars: int = MAX_CHUNK_CHARS, segments: list[str] | None = None):
         """Return (audio float32 @24k, [Word]) for the full text.
 
         Several sentences are read in one model call (fluent prosody); `sentence_pause` is only
         inserted between such chunks. Pauses on punctuation inside a chunk are capped at
-        `stop_pause_max` (. ! ?) and `comma_pause_max` (, ; :)."""
-        chunks = chunk_sentences(split_sentences(text))
+        `stop_pause_max` (. ! ?) and `comma_pause_max` (, ; :). `segments` (the story beats) are
+        never merged across their borders, so a chunk is always one thought of the script."""
+        segs = segments if segments else [text]
+        chunks = [c for sg in segs for c in chunk_sentences(split_sentences(sg), max_chunk_chars)]
         audio_parts: list[np.ndarray] = []
         words: list[Word] = []
         t0 = 0.0

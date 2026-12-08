@@ -13,11 +13,20 @@ def test_no_split_after_abbreviations_and_spoken_form():
     assert len(K.spoken_text("Mr. Grimm gave me detention.").split()) == 5
 
 
-def test_sentences_are_grouped_into_few_chunks():
+def test_sentences_are_grouped_into_short_natural_chunks():
+    # v3: one or two short sentences per model call - fluent, but not one breathless block
     sents = ["In this town, every door has a loading screen."] + ["One percent per minute."] * 12
     chunks = K.chunk_sentences(sents)
-    assert len(chunks) <= 2 and all(len(c) <= K.MAX_CHUNK_CHARS for c in chunks)
+    assert all(len(c) <= K.MAX_CHUNK_CHARS for c in chunks)
+    assert 5 <= len(chunks) <= 9
     assert " ".join(chunks) == " ".join(sents)
+
+
+def test_natural_pauses_are_kept_only_long_ones_trimmed():
+    eng = _Fake()
+    _, words = eng.synthesize("I waited. Then I ran.", 0.14)            # default caps (v3)
+    gap = words[2].start - words[1].end
+    assert 0.25 <= gap <= 0.32 + 0.06                                    # a real breath, not 0.6 s
 
 
 class _Fake(K.KokoroTTS):
@@ -47,13 +56,20 @@ class _Fake(K.KokoroTTS):
 def test_long_model_pauses_are_capped_and_words_stay_in_order():
     eng = _Fake()
     text = "Mr. Grimm gave me detention. Three days in a row. Then, I noticed something."
-    audio, words = eng.synthesize(text, 0.1, stop_pause_max=0.16, comma_pause_max=0.07)
-    assert len(eng.calls) == 1                      # all three sentences in one model call
+    audio, words = eng.synthesize(text, 0.1, stop_pause_max=0.16, comma_pause_max=0.07, max_chunk_chars=320)
+    assert len(eng.calls) == 2                      # sentences read together (max two per call)
     assert [w.text for w in words][:2] == ["Mr.", "Grimm"]
     starts = [w.start for w in words]
     assert starts == sorted(starts)
     gaps = [b.start - a.end for a, b in zip(words, words[1:])]
-    assert max(gaps) <= 0.16 + 0.06                 # no pause longer than the cap (+ word spacing)
+    assert max(gaps) <= 0.30                        # capped inside chunks, one breath between chunks
     # uncapped this text would carry 2 x 0.6 s + 0.3 s of pauses; capped audio is clearly shorter
-    raw = sum(0.6 if c == "." else 0.3 if c == "," else 0.05 for c in eng.calls[0])
+    raw = sum(0.6 if c == "." else 0.3 if c == "," else 0.05 for call in eng.calls for c in call)
     assert len(audio) / K.SR < raw - 0.9
+
+
+def test_chunks_never_cross_beat_borders():
+    eng = _Fake()
+    beats = ["One click, and they're in.", "Our bathroom door takes forty minutes. Dad plans ahead."]
+    eng.synthesize(" ".join(beats), 0.14, segments=beats)
+    assert len(eng.calls) == 2 and eng.calls[0].startswith("One click")
