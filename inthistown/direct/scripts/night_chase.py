@@ -278,7 +278,9 @@ def direct(D):
     ramp_bot = (x_rear - 62.0, 0.0, 0.0)
     wall_front = wx0 + 0.6 * (S5 + 1.4)
     t_rv0, t_ramp, t_ground = S4 - 0.3, S4 + 0.9, S4 + 1.55
-    t_wall = S5 + 1.05                                              # reaches the darkness during S5
+    # reaches the darkness during S5; with the rapid voice S5 is only ~1.4 s long, and the hide key must
+    # come BEFORE the reappear key at S6 (else rover and boy stay invisible for the rest of the film)
+    t_wall = max(t_ground + 0.3, min(S5 + 1.05, S6 - 0.55))
     pts_a = [(gar[0] + 6.0, 0.0, deck + 0.1), (gar[0] - 10.0, 0.0, deck + 0.1), ramp_top]
     rv.set(t_rv0, "step", vis=1.0)
     drive_path(D, "rover", t_rv0, t_ramp, pts_a, e="in")
@@ -310,7 +312,8 @@ def direct(D):
            offset=(-13.0, -11.0, 5.0), offset1=(-15.0, -10.0, 6.5), look=(0, 0, 3.5), lens=24)
     D.shot(t_c4, S5, "track", "wrong_way_wide", "rover",
            fn=lambda t: D.obj_point("rover", t),
-           offset=(28.0, -24.0, 10.0), offset1=(24.0, -20.0, 9.0), look=(-28.0, 0.0, 6.0), lens=19,
+           offset=(16.0, -36.0, 9.0), offset1=(18.0, -28.0, 9.0), look=(-28.0, 0.0, 6.0), lens=19,
+           # from the side: right after the ramp the city's ramp would cross the frame from behind
            punches=[(t_night1, 0.05)])
 
     # ================================================================ S5 everyone thought he was gone
