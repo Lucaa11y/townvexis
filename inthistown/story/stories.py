@@ -499,6 +499,9 @@ ACTION_WORDS = {"run", "ran", "chase", "chased", "grab", "grabbed", "shove", "sh
 from . import stories_v3  # noqa: E402,F401  (registers its stories in STORIES)
 
 
+DIRECTED: list = []     # data/stories/*.json with "direction" (no hooks/beats variants for the planner)
+
+
 def _load_json_library():
     import json
     from pathlib import Path
@@ -512,6 +515,9 @@ def _load_json_library():
         except Exception as e:      # a broken file must not stop the generator
             import logging
             logging.getLogger("stories").warning("cannot read %s: %s", fp.name, e)
+            continue
+        if st.get("direction"):      # hand-directed film (direct/scripts): produced with --story only
+            DIRECTED.append(st)
             continue
         if st.get("id") and st["id"] not in known:
             st.setdefault("alts", {})
