@@ -389,10 +389,12 @@ def world_wall(oid, x, y, kind="dark", width=2600.0, height=320.0, layers=9, dep
             a = 0.9 if k < 3 else 0.55 - (k - 3) * 0.07
             p.box((1.0, width, height), (-depth + k * depth / layers, 0, height / 2 - 4),
                   cols[min(len(cols) - 1, k // 2)], "plastic", alpha=round(max(0.12, a), 2), solid=False, bevel=0)
-        for k in range(int(width / 46)):                       # rolling smoke crest
-            yy = -width / 2 + k * 46 + r.uniform(-10, 10)
-            p.sphere(r.uniform(30, 52), (-depth * 0.5 + r.uniform(-8, 8), yy, height + r.uniform(-14, 6)),
-                     r.choice(["#05030d", "#0d0820", "#140b2b"]), "plastic", seg=16, alpha=0.92, solid=False)
+        for k in range(int(width / 30)):                       # rolling smoke crest: flat, overlapping
+            yy = -width / 2 + k * 30 + r.uniform(-10, 10)       # billows (round balls read as a row of
+            rr = r.uniform(30, 52)                              # black spheres from the city)
+            p.sphere(rr, (-depth * 0.5 + r.uniform(-8, 8), yy, height - rr * 0.25 + r.uniform(-10, 4)),
+                     r.choice(["#05030d", "#0d0820", "#140b2b"]), "plastic", seg=16, alpha=0.8, solid=False,
+                     sc=[0.7, r.uniform(1.4, 2.0), r.uniform(0.35, 0.5)])
         for k in range(int(width / 30)):                       # violet veins of energy
             yy = -width / 2 + r.uniform(0, width)
             zz = r.uniform(20, height - 30)
@@ -698,7 +700,8 @@ def rolling_classroom(ox=1400.0, oy=0.0, seed=7):
     g.cyl(0.12, 1.0, (0, 0, 0.6), "#8d6e63", solid=False)
     g.sphere(1.3, (0, 0, 2.2), "#4dabf7", seg=20, solid=False)
     g.add("hemi", (0, 0, 2.2), "#1b1f3b", "plastic", r=1.33, rot=(0, 0, 180), seg=20, solid=False)  # night half!
-    objects.append(M.obj("globe", (ox + 11.0, oy + 9.0, 4.2), g.parts))
+    objects.append(M.obj("globe", (ox - 16.0, oy + D / 2 - 1.6, 6.5), g.parts))   # on the shelf, out of the
+    #                                                                     window shot's foreground
     for k, dx in enumerate((-10.0, 10.0)):
         l = Prop(0, 0, 0)
         l.cyl(0.1, 3.0, (0, 0, -1.5), "#2d3436", solid=False)
