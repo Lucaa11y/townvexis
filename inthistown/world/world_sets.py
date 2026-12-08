@@ -37,8 +37,8 @@ WORLD_MOODS = {
     "dusk_edge": {"type": "sky", "top": "#3b2a7a", "horizon": "#ff9a5c", "strength": 0.85,
                   "sun": {"dir": [-70, 0, 60], "energy": 3.6, "color": "#ffb070"}},
     # inside the night side: readable dark blue, cool moonlight (never pitch black)
-    "deep_night": {"type": "sky", "top": "#070a24", "horizon": "#2a3270", "strength": 0.8,
-                   "sun": {"dir": [-55, 0, -120], "energy": 1.6, "color": "#a9bbff"}},   # moonlit: ground readable
+    "deep_night": {"type": "sky", "top": "#070a24", "horizon": "#2a3270", "strength": 1.3,
+                   "sun": {"dir": [-55, 0, -120], "energy": 2.4, "color": "#a9bbff"}},   # moonlit: ground readable
     # night side lit by the rising wall of sunlight (behind the night city, -x)
     "dawn_glare": {"type": "sky", "top": "#141a45", "horizon": "#ffcf73", "strength": 0.9,
                    "sun": {"dir": [-80, 0, -90], "energy": 4.5, "color": "#ffd28a"}},
@@ -737,7 +737,7 @@ def day_plain(ox=0.0, oy=0.0, seed=12):
 
 
 def night_plain(ox=5000.0, oy=0.0, seed=31):
-    parts = ground_plane(ox, oy, 6000, "#3a3656")
+    parts = ground_plane(ox, oy, 6000, "#4b4770")
     parts += dark_sky_stars(ox, oy, 240, 840, seed)
     for sy in (-61, 61):
         parts.append({"t": "box", "s": [2400, 16, 0.12], "p": [ox - 1350, oy + sy, 0.05], "c": "#1b1929",
