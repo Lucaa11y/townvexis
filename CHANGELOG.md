@@ -1,5 +1,19 @@
 # Changelog
 
+## V6 – In This World + Rapid-Fire Voice Engine V2 (2026-12-08)
+* **Neues Format „In This World“:** `story/world_engine.py` (Dossier, 17 Muster, 11 Kriterien,
+  Anti-Generic, Retention-Zeitplan), `check-world`, Skill `/world`, Retention-DB nur mit echten Zahlen
+  (`retention add|report`), Welt-Sets (`world/world_sets.py`), 13 Welt-SFX, Regie `night_chase`.
+* **Voice Engine V2** (Lucas Auftrag „Rapid-Fire“): `tts/rapid.py` (Pausen kürzen mit Crossfade und
+  Wortkanten-Schutz, tonhöhenerhaltendes Tempo, Messung), `tts/emphasis.py` (Betonungsplan, misaki-Markup,
+  Fließ-Interpunktion), `tools/voice_lab/` (Kokoro, Qwen3-TTS, Chatterbox in eigenen venvs; Varianten +
+  Tempoleiter). **Standardstimme K4** (Lucas Wahl): `am_michael+am_puck`, 225 WPM, Profil `rapid`.
+  Doku `docs/VOICE_PROFILE.md`.
+* Pipeline: Wortzeiten folgen jeder Pausenkürzung; zu lange Sätze werden an Kommas geteilt.
+* `tools/world_package.py`: Ausgabeordner (Video vN, Skript, Titel, Beschreibung, Hashtags, Thumbnail,
+  Szenen-/Retention-Plan, Qualitätsbericht mit LUFS/True Peak, Produktionsinfo).
+* Rendern auf Lucas PC (GTX 1650, EEVEE über Vulkan, ~9 Bilder/min); Cloud-Threads können nicht rendern.
+
 ## V5 – Battle-Pass-Video & visuelles Qualitäts-Update (2026-12-08)
 * **Director V5** (`inthistown/direct/`): handgeführte Regie mit Wortsynchronisation, 25 Figurenkanälen,
   Weltzustand (Objekte erscheinen/verschwinden, Rasen wird gemäht, Räder drehen), Kameratypen

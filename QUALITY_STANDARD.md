@@ -64,6 +64,9 @@ Figur nicht abgeschnitten, Handlung des Satzes sichtbar.
 * keine schwebenden oder kollidierenden Figuren (außer gewolltem `float`)
 * Bildrhythmus: kleine Änderung ≤ 1,5 s, deutliche ≤ 3 s, **großes Highlight ≤ 6 s**,
   **Ereignis in der ersten Sekunde**; keine Einstellung > 4,5 s
+* Stimme (VOICE_PROFILE.md, Rapid-Fire): Sprechbeginn bei 0 s, keine unbeabsichtigte Pause > 0,2 s,
+  Satzübergänge 50–150 ms, Sprachanteil ≈ 95 %, ~225 WPM über die Modellgeschwindigkeit, Video endet
+  ≤ 0,3 s nach dem letzten Wort; gemessen in `words.json["voice_measure"]`, angehört von Luca
 * Lautheit −14 LUFS (±1), True Peak ≤ −1 dBTP, Musik 15–22 dB unter der Stimme (auf den Spuren
   gemessen), SFX nie lauter als die Stimme
 * Spracherkennung (WER) direkt und über simulierten Handylautsprecher, Untertitel-Versatz

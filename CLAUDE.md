@@ -85,12 +85,17 @@ Reinstall: README / `install_windows.bat` steps; the music file must come from t
    `resume <ID>`: only changed frames re-render. Every TTS timing change moves characters ->
    re-check all shots. Open central fix: prop occlusion check in the planner (KNOWN_ISSUES.md).
 
-**Voice (TTS, `config/default.toml [tts]`):** speed 1.15, one sentence per Kokoro call
-(`max_chunk_sentences = 1`), chunk edges trimmed at -40 dB (`edge_trim`), `sentence_pause` 0.28 s,
-`beat_pause` 0.38 s, Mr./Dr. not split. History: v1 choppy (pauses 0.57 s), v2 'not human / run
-together' (no breaths), v3 = current. Measure with `tools/voice_pauses.py`; target: sentence pause
-0.25-0.4 s, none > 0.6 s. Claude cannot hear: always ask the user to listen. For voice-only changes,
-send the user the audio first (~1 min) before a full render.
+**Voice (TTS, `config/default.toml [tts]`, since 2026-12-08):** Rapid-Fire profile K4 chosen by the
+user ("voice of K1, style of K2"): Kokoro `am_michael:0.5+am_puck:0.5`, `profile = "rapid"`, model speed
+calibrated to 225 WPM, inner periods read as commas, misaki stress markup, pauses tightened to
+0.07/0.11 s with word-time remap (`tts/rapid.py`, `tts/emphasis.py`). Targets: no pause > 0.2 s, speech
+from 0 s, ~95 % coverage. Details and history (profiles 1-2, voice lab with Qwen3-TTS/Chatterbox):
+`docs/VOICE_PROFILE.md`. Claude cannot hear: the user decides by listening.
+
+**Where rendering runs:** the user's PC (DESKTOP-23QVBVH, GTX 1650 4 GB, EEVEE via Vulkan, ~9 frames/min,
+repo `C:\Users\User\Desktop\Content\TownVexis\code\townvexis`) through a Remote Control session. Cloud
+threads cannot run TTS (huggingface blocked) and render EEVEE in software only. Drive C: is nearly full;
+extra TTS engines live in `E:\TownVexis-engines`.
 
 **Render time:** CPU only (4 cores, no GPU), ~30 frames/min -> ~70 min for a 33 s video; partial
 re-renders scale with changed frames. Ideas the user liked but did NOT build yet: audio-first preview,

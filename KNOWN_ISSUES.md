@@ -1,5 +1,19 @@
 # Bekannte Einschränkungen (ehrlich, Stand V3)
 
+## V6 / In This World + Stimme (Stand 2026-12-08)
+* Die Referenzvideos aus dem Masterplan (ScreenRecording_12-08-2026 14-16-46_1.mp4,
+  door_loading_v3_ansicht.mp4) lagen nicht vor; umgesetzt wurden die im Masterplan beschriebenen Befunde.
+* Cloud-Threads: huggingface.co gesperrt (kein TTS), EEVEE nur in Software (400–900 s/Bild) → alle
+  Stimmtests und Renders laufen auf Lucas PC per Remote Control.
+* Push vom PC aus wird von den Claude-Code-Berechtigungen dort (Auto-Modus) blockiert; Vorschaubilder
+  kommen als Beschreibung zurück, nicht als Datei.
+* Lucas PC: Laufwerk C: fast voll; TTS-Engines liegen auf `E:\TownVexis-engines`.
+* Qwen3-TTS/Chatterbox-Varianten wurden nicht fertig verglichen (Luca wählte vorher K4).
+* Kokoro-Betonung: Fokuswörter mit Primärbetonung lassen sich nicht anheben, nur Konkurrenz absenken.
+* night_chase mit Rapid-Stimme: 21,2 s Erzählung, unter dem Idealbereich 25–32 s (Lucas Skript, 80 Wörter).
+* Planner/Regie sieht Requisiten-Verdeckung nicht automatisch: Vorschau fand Kamera in einem Hochhaus,
+  Globus vor der Linse, Scheinwerferkegel bei Tag (behoben in 42d3696) – Sichtprüfung bleibt Pflicht.
+
 ## V5 / Battle Pass (Stand 2026-12-08)
 * Die Original-Referenzvideos des Nutzers liegen nicht im Container; verglichen wurde nur mit unseren
   eigenen Videos in `docs/reference/`.
