@@ -212,7 +212,8 @@ class Production:
                 "world/characters.py"]
         if directed:      # V5 director: hand-directed timeline (inthistown/direct/scripts/<direction>.py)
             code += ["direct/core.py", "direct/actor.py", "direct/camera.py", "direct/director.py",
-                     f"direct/scripts/{directed}.py", "world/sets_v5.py", "world/models_v5.py", "world/props.py"]
+                     f"direct/scripts/{directed}.py", "world/sets_v5.py", "world/models_v5.py", "world/props.py",
+                     "world/world_sets.py", "world/citygen.py"]
         h = _h(story["beats"], story["cast"], words["duration"], cfg["render"], cfg["video"], overrides,
                self.state["steps"].get("tts"), directed, _code_hash(*code))
         if self.done("plan", h) and (self.dir / "anim.npz").exists():
