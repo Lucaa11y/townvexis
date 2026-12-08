@@ -91,6 +91,8 @@ def grad_rect(layer, box, r, c0, c1, alpha=255, vertical=False):
 
 def panel(layer, box, r=26, edge=(CYAN, VIOLET), fill=NAVY, alpha=225, ew=5, glow=0):
     x0, y0, x1, y1 = box
+    if x1 - x0 < 2 * ew + 12 or y1 - y0 < 2 * ew + 12:      # pop-in start: too small to draw a panel
+        return
     if glow:
         g = Image.new("RGBA", layer.size, (0, 0, 0, 0))
         ImageDraw.Draw(g).rounded_rectangle((x0 - 8, y0 - 8, x1 + 8, y1 + 8), r + 8, fill=edge[0] + (int(glow),))
