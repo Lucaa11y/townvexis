@@ -95,7 +95,7 @@ from 0 s, ~95 % coverage. Details and history (profiles 1-2, voice lab with Qwen
 **"hochgeladen" = cleanup (user's standing rule since 2026-12-08):** when the user says a video is
 uploaded, save everything a NEW video needs (code/fixes committed and pushed, lessons in docs/memory),
 then on the PC: `tools/cleanup_after_upload.py output/<ID> --package <TownVexis\output\...> --tests`
-(dry run lists files + MB), then the same with `--delete`. Keeps code, config, stories, the
+(dry run lists files + MB), then the same with `--delete`. Keeps the voice (K4 config, reference WAVs in TownVexis\\assets\\audio\\stimme, models, E:\\TownVexis-engines), code, config, stories, the
 used-stories DB, models, assets, the uploaded video package and small records (story/words/plan/qa).
 Report what was removed and the space freed; add a line to `notizen/logbuch.md`.
 

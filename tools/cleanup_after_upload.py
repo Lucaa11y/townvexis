@@ -7,9 +7,10 @@ one production that a later video does not need:
   * output/<ID>/: rendered frames, preview frames, archived/aborted renders, audio stems and mix,
     final.mp4 (only if a package copy of the video exists), render pids/logs, caches
   * output/voice_lab_v2/, output/voice_compare/, output/night_preview/ style test folders (--tests)
-  * inside the package folder (--package): the 720p viewing copy is kept, voice.wav and the preview
-    images go (the uploaded video, texts, thumbnail and reports stay)
-It KEEPS: code, config, data/stories/*.json, data/inthistown.sqlite (used-stories DB: originality check),
+  * inside the package folder (--package): the 720p viewing copy and voice.wav are kept, the preview
+    image goes (the uploaded video, texts, thumbnail and reports stay)
+It KEEPS: the voice (K4 config, assets/audio/stimme reference WAVs, Kokoro models, E:\\TownVexis-engines),
+code, config, data/stories/*.json, data/inthistown.sqlite (used-stories DB: originality check),
 models, assets, docs (story.json/words.json/plan.json/qa.json of the production stay as small records).
 """
 from __future__ import annotations
@@ -41,7 +42,7 @@ def plan_cleanup(prod: Path, package: Path | None, tests: bool) -> list[Path]:
                 continue                      # never delete the only copy of the video
             victims.append(p)
     if package is not None and package.exists():
-        for name in ("voice.wav", "shots_preview.jpg"):
+        for name in ("shots_preview.jpg",):          # voice.wav stays (Luca: "die Stimme brauchen wir noch")
             if (package / name).exists():
                 victims.append(package / name)
     if tests:
