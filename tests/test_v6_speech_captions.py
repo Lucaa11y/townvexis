@@ -123,7 +123,7 @@ def test_format_lengths():
         v = load_config()["video"]
         assert v["max_seconds"] == 50.0 and v["target_min_seconds"] == 35.0 and v["target_max_seconds"] == 45.0
         set_format("world")
-        assert load_config()["video"]["max_seconds"] == 40.0
+        assert load_config()["video"]["max_seconds"] == 60.0
     finally:
         set_format("town")
 

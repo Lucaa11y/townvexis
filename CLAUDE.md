@@ -1,7 +1,7 @@
 # TownVexis – "In This Town" Shorts generator (notes for Claude)
 
 Local, free pipeline: story → Kokoro TTS → 3D (Blender bpy, EEVEE) → mix → subtitles → QA → MP4
-(1080×1920, 60 FPS; Town 35–45 s, absolute max 50 s; World max 40 s). German UI and German answers
+(1080×1920, 60 FPS; Town 35–45 s, absolute max 50 s; World max 60 s). German UI and German answers
 to the user; English narration.
 
 ## Speech, captions & length (V6.1, binding for every /town since 2026-12-09)

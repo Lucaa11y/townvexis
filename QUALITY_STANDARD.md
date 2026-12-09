@@ -59,7 +59,7 @@ Figur nicht abgeschnitten, Handlung des Satzes sichtbar.
 
 ## 5. Video (`qa.py`)
 * Dauer je Format (`[formats]`): **Town 35–45 s, absolut ≤ 50 s** (kürzer nur, wenn die Geschichte
-  vollständig ist); World ≤ 40 s; 1080×1920, native 60 FPS, H.264/AAC, kein Intro/Outro
+  vollständig ist); World ≤ 60 s; 1080×1920, native 60 FPS, H.264/AAC, kein Intro/Outro
 * keine schwarzen oder eingefrorenen Bilder; Kamera nicht in Objekten
 * Hauptfigur sichtbar und unverdeckt (gemessen über die ganze Einstellung); Vordergrund-Requisiten
 * keine schwebenden oder kollidierenden Figuren (außer gewolltem `float`)

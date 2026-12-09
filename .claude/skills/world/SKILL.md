@@ -1,6 +1,6 @@
 ---
 name: world
-description: Produce one complete "In This World" YouTube Short (1080x1920, 60 FPS, ideal 25-32 s, max 40 s) with the TownVexis generator - surreal worlds, alternative civilisations, apocalypses, zombies, fictional wars, giant creatures; world dossier, 20+ world concepts, 17 patterns, retention plan, directed film, render, review. Use for "/world" (Claude picks the best world) and "/world <own idea>" (develop that idea). Never uploads anything.
+description: Produce one complete "In This World" YouTube Short (1080x1920, 60 FPS, ideal 25-32 s, max 60 s) with the TownVexis generator - surreal worlds, alternative civilisations, apocalypses, zombies, fictional wars, giant creatures; world dossier, 20+ world concepts, 17 patterns, retention plan, directed film, render, review. Use for "/world" (Claude picks the best world) and "/world <own idea>" (develop that idea). Never uploads anything.
 ---
 
 # /world - full production of one In-This-World Short
@@ -14,7 +14,7 @@ Binding rules (CLAUDE.md, QUALITY_STANDARD.md):
 * never invent research results, trends, view counts or test results - report only what was really run;
 * never upload or publish; no paid APIs; do not touch CurioVexis; no website, no dashboard;
 * American English narration (Classic Viral AI voice), German answers to the user;
-* MP4 1080x1920, native 60 FPS, ideal 25-32 s, max 40 s; no intro, no outro, no watermark.
+* MP4 1080x1920, native 60 FPS, ideal 25-32 s, max 60 s; no intro, no outro, no watermark.
 
 ## Town vs. World (do not mix them up)
 * **In This Town** (`/town`): absurd town rules, gaming, memes, everyday comedy, funny escalation.

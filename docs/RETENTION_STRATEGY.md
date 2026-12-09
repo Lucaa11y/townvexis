@@ -26,7 +26,7 @@ Einkommen 13–18, MAX ALL 18–23, strenger Vater 23–31, Downgrade 31–37, R
 | Entwicklung | 14 s | `development` |
 | großer Moment | 19,5 s | `big_moment` |
 | neue Frage | 23,5 s | `new_question` |
-| Auflösung | bis Videoende (25–32 s ideal, max. 40 s) | `resolution` |
+| Auflösung | bis Videoende (25–32 s ideal, max. 60 s) | `resolution` |
 
 Jede Story trägt `retention` (Liste mit `kind`, geplanter Zeit `t`, `at_word`, `what`).
 `world_engine.retention_check` setzt die Momente nach der TTS auf die echten Wortzeiten

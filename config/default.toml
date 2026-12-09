@@ -20,12 +20,12 @@ target_max_seconds = 45.0
 target_seconds = 40.0
 max_seconds = 50.0           # absolute maximum, never exceeded
 
-[formats.world]              # In This World keeps its own limits (skill /world: ideal 25-32 s, max 40 s)
+[formats.world]              # In This World keeps its own limits (skill /world: ideal 25-32 s, max 60 s - Luca 2026-12-09)
 min_seconds = 28.0           # unchanged from the pre-V6 [video] values
 target_min_seconds = 25.0
 target_max_seconds = 32.0
 target_seconds = 35.0
-max_seconds = 40.0
+max_seconds = 60.0
 
 [formats.world.subtitles]    # World keeps its pre-V6 caption groups; Town uses single centred words
 mode = "chunks"

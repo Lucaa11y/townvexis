@@ -8,7 +8,7 @@ Vollautomatische, lokale und kostenlose Produktion von YouTube Shorts im Stil �
 * MP4 (H.264/AAC), 1080 × 1920, 60 FPS
 * In This Town: **35–45 s, absolut höchstens 50 s** (seit V6, 2026-12-09); kürzer nur, wenn die
   Geschichte vollständig ist; kein Füllmaterial, keine Wiederholung, kein Intro/Outro, Ende direkt nach
-  dem letzten Wort. In This World: eigene Grenzen (`[formats.world]`, max. 40 s)
+  dem letzten Wort. In This World: eigene Grenzen (`[formats.world]`, ideal 25–32 s, max. 60 s)
 * Text wird nie abgeschnitten (zu lang → Geschichte überarbeiten)
 * englische Erzählstimme K4 (Kokoro, `am_michael:0.5+am_puck:0.5`, Rapid-Profil, adaptive Mikropausen,
   `docs/VOICE_PROFILE.md`)

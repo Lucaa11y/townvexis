@@ -3,7 +3,7 @@
 ## V6.1 – Sprache, Untertitel & Story-Update für In This Town (2026-12-09)
 Dauerhaft für jede `/town`-Produktion (nichts ist für ein Video fest eingebaut):
 * **Länge:** Town 35–45 s, absolut max. 50 s (`[formats.town]`, `config.set_format`); World behält
-  seine Grenzen (`[formats.world]`, max. 40 s) und seine Untertitelgruppen. QA prüft je Format.
+  seine Grenzen (`[formats.world]`, seit 2026-12-09 max. 60 s auf Lucas Wunsch) und seine Untertitelgruppen. QA prüft je Format.
 * **Adaptive Mikropausen** (`tts/pauses.py`, `pause_mode = "adaptive"`): Komma 0,10 s, Komma mit
   Übergang 0,15 s, Satzende 0,17 s, Gedankenwechsel 0,22 s, Pointe ≤ 0,30 s (Beat `"reveal": true`),
   Pausen werden auf den Zielwert gekürzt oder verlängert, Wortzeiten folgen; `speech_wpm` kalibriert

@@ -72,7 +72,7 @@ REQUIRED_PHASES = {"hook", "event", "twist", "resolution"}
 
 # sections 12-15: retention targets (both formats) - window (s) by which each moment must have happened
 RETENTION_TARGETS = {"hook": 2.0, "first_consequence": 8.0, "development": 14.0, "big_moment": 19.5,
-                     "new_question": 23.5, "resolution": 40.0}
+                     "new_question": 23.5, "resolution": 60.0}
 # V6 (Luca 2026-12-09): In This Town runs 35-45 s (max 50 s); the extra time goes into more
 # consequences, so the windows stretch - and the big surprise must land between 15 and 25 s.
 RETENTION_TARGETS_TOWN = {"hook": 3.0, "first_consequence": 8.0, "development": 13.0, "big_moment": 25.0,
@@ -84,7 +84,7 @@ MAX_GAP_TOWN = 8.0               # never more than 8 s between two planned reten
 def retention_targets(fmt: str = "world") -> dict:
     return RETENTION_TARGETS_TOWN if fmt == "town" else RETENTION_TARGETS
 IDEAL_SECONDS = (25.0, 32.0)
-MAX_SECONDS = 40.0
+MAX_SECONDS = 60.0               # Luca 2026-12-09: In This World may run up to 60 s (ideal unchanged)
 WORDS_PER_SECOND = 3.75           # Rapid-Fire voice (K4, 226 WPM measured on the PC), planning before TTS only
 
 
