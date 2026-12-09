@@ -312,14 +312,22 @@ class Production:
             return
         workers = max(1, int(cfg["render"].get("workers", 1)))
         _kill_stale_workers(self.dir / "render.pids")
-        env = dict(os.environ, ITT_PARENT_PID=str(os.getpid()))
+        env = dict(os.environ, ITT_PARENT_PID=str(os.getpid()), ITT_RENDER_LOG=str(self.dir / "render.log"))
         logf = open(self.dir / "render.log", "a", encoding="utf-8")
         t0 = time.time()
         n_total = len(todo)
-        for attempt in range(3):
+        stuck = 0
+        for attempt in range(40):            # GPU device loss on big sets restarts workers many times
             todo = missing()
             if not todo:
                 break
+            if attempt and len(todo) >= prev_left:
+                stuck += 1
+                if stuck >= 2:               # two restarts without a single new frame: real failure
+                    break
+            else:
+                stuck = 0
+            prev_left = len(todo)
             k = max(1, min(workers, len(todo) // 30 or 1))
             size = int(np.ceil(len(todo) / k))
             chunks = [todo[i * size:(i + 1) * size] for i in range(k)]

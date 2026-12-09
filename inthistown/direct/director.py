@@ -351,6 +351,43 @@ class Director:
                           "quality": 1.0})
         return shots
 
+    def _camera_clearance(self, cam, shots, step=4):
+        """V7: the camera must never sit INSIDE a building / solid block (renders a black or one-colour
+        frame; ocean_sky test frames).  Axis-aligned boxes (yaw 0/90/180/270) of every loaded set."""
+        boxes = []
+        for s in self.sets.values():
+            for p in s.get("parts", []):
+                if p.get("t") != "box" or p.get("alpha", 1.0) < 1.0:
+                    continue
+                rot = p.get("rot") or [0, 0, 0]
+                if abs(rot[0]) > 1 or abs(rot[1]) > 1:
+                    continue
+                a = int(round(rot[2])) % 180
+                if a not in (0, 90):
+                    continue
+                sx, sy, sz = p["s"]
+                if a == 90:
+                    sx, sy = sy, sx
+                if min(sx, sy, sz) < 1.0:
+                    continue
+                boxes.append((*p["p"], sx / 2, sy / 2, sz / 2))
+        if not boxes:
+            return []
+        B = np.array(boxes, np.float32)
+        out = []
+        for sh in shots:
+            fr = list(range(sh["f0"], max(sh["f0"] + 1, sh["f1"]), step))
+            inside = 0
+            for f in fr:
+                c = cam[f][:3]
+                d = np.abs(B[:, :3] - c)
+                if np.any(np.all(d < B[:, 3:6] - 0.05, axis=1)):
+                    inside += 1
+            if inside:
+                out.append(f"shot {sh['name'] or sh['f0']} ({sh['f0'] / self.fps:.2f} s): camera inside a solid block "
+                           f"in {inside}/{len(fr)} sampled frames")
+        return out
+
     def _caption_band(self):
         from ..compositor import caption_box
         return caption_box(self.cfg) if self.cfg["subtitles"].get("mode") == "single_word" else None
@@ -399,7 +436,7 @@ class Director:
         scene = {"render": {"width": v["width"], "height": v["height"], "fps": v["fps"], "scale": r["scale"],
                             "engine": r["engine"], "eevee_samples": r["eevee_samples"], "device": r["device"],
                             "frame_format": r["frame_format"], "jpeg_quality": r["jpeg_quality"],
-                            "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0), "shadow_rays": r.get("shadow_rays", 4), "shadow_steps": r.get("shadow_steps", 16), "shadow_jitter": r.get("shadow_jitter", True), "shadow_filter": r.get("shadow_filter", 1.0), "eevee_overrides": r.get("eevee_overrides", {}),
+                            "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0), "shadow_rays": r.get("shadow_rays", 4), "shadow_steps": r.get("shadow_steps", 16), "shadow_jitter": r.get("shadow_jitter", True), "shadow_filter": r.get("shadow_filter", 1.0), "shadow_pool": r.get("shadow_pool", 512), "eevee_overrides": r.get("eevee_overrides", {}),
                             "exposure": r.get("exposure", 0.15)},
                  "clip_end": float(self.story.get("clip_end", 900.0)),
                  "face_dir": str(self.face_dir), "locations": locations,
@@ -412,6 +449,7 @@ class Director:
             if sh.get("face_in_caption_band", 0) > 0.5 and (sh["f1"] - sh["f0"]) / self.fps > 0.8:
                 self.issues.append(f"shot {sh['name'] or sh['f0']} ({sh['f0'] / self.fps:.2f} s): face of "
                                    f"{sh['subject']} sits under the centred caption ({sh['face_in_caption_band']:.0%})")
+        self.issues += self._camera_clearance(cam, shots)
         bts = self.beats()
         timing = [{"t0": bt["t0"], "t1": bt["t1"], "text": b["text"], "hl": b.get("hl", []),
                    "loc": None} for bt, b in zip(bts, self.story["beats"])]

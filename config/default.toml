@@ -28,6 +28,7 @@ shadow_rays = 4
 shadow_steps = 16
 shadow_jitter = true         # jittered soft shadows: the penumbra converges over the TAA samples (no dots)
 shadow_filter = 1.0
+shadow_pool = 1024          # MB of virtual shadow pages: big world sets overflow 512 ("Shadow buffer full")
 exposure = 0.15
 workers = 1                  # parallel Blender render processes (2 helps on many-core CPUs)
 device = "auto"              # auto | cpu | gpu

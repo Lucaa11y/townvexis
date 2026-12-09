@@ -1,5 +1,17 @@
 # Bekannte Einschränkungen (ehrlich, Stand V3)
 
+
+## V7 / WorldVexis V5 (Stand 2026-12-09)
+* Große Welt-Sets (Ozean ≈ 23 000 Teile) brauchen auf der GTX 1650 1–3 min Ladezeit pro Blender-Prozess
+  und können den GPU-Speicher sprengen (`VK_ERROR_DEVICE_LOST`). Abgefangen durch Neustart des Workers
+  (RENDER_ARTIFACTS.md), kostet aber jedes Mal die Ladezeit. Nur 1 Render-Prozess verwenden.
+* Der Kamera-in-Gebäude-Check prüft nur achsparallele Quader (Gebäude, Türme); Kugeln, Keile und
+  gedrehte Teile nicht.
+* `tools/emptiness_check.py` misst flache Flächen; ein bewusst ruhiger Himmel oder Wasser kann als
+  „leer“ zählen – deshalb Status human, Testbilder werden immer angesehen.
+* Die Vorschau (`director_preview`) zeigt keine Captions und kein Ausweichen der UI-Tags aus dem
+  Caption-Band; das passiert erst im Compositor des echten Videos.
+
 ## V6 / In This World + Stimme (Stand 2026-12-08)
 * Die Referenzvideos aus dem Masterplan (ScreenRecording_12-08-2026 14-16-46_1.mp4,
   door_loading_v3_ansicht.mp4) lagen nicht vor; umgesetzt wurden die im Masterplan beschriebenen Befunde.

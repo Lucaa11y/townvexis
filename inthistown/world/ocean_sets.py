@@ -153,18 +153,19 @@ def sky_ocean(cx, cy, size=3200.0, z=SURF, seed=7):
     """The ocean overhead: a semi-transparent surface seen from below + ripple bands + a deep layer +
     kelp, coral and fish schools inside it.  Nothing of it casts a shadow (the city stays sunny)."""
     r = random.Random(seed)
-    out = [{"t": "box", "s": [size, size, 1.2], "p": [cx, cy, z], "c": "#2a8fc9", "m": "water", "alpha": 0.62,
-            "bevel": 0},
-           {"t": "box", "s": [size, size, 1.0], "p": [cx, cy, z + 46], "c": "#0f4c7a", "m": "plastic",
-            "alpha": 0.92, "bevel": 0}]
+    # seen from BELOW the surface is in its own shade: self-lit (emit) water keeps the sky bright ocean-blue
+    out = [{"t": "box", "s": [size, size, 1.2], "p": [cx, cy, z], "c": "#3fb8ff", "m": "emit", "glow": 0.55,
+            "alpha": 0.5, "bevel": 0},
+           {"t": "box", "s": [size, size, 1.0], "p": [cx, cy, z + 46], "c": "#1677d8", "m": "emit", "glow": 0.62,
+            "alpha": 0.95, "bevel": 0}]
     for k in range(70):                                                # caustic ripple bands (light)
         out.append({"t": "box", "s": [r.uniform(40, 140), r.uniform(1.2, 3.0), 0.3],
                     "p": [cx + r.uniform(-500, 500), cy + r.uniform(-500, 500), z - 0.9], "c": "#bff3ff",
                     "m": "emit", "glow": 0.55, "alpha": 0.4, "rot": [0, 0, r.uniform(-40, 40)], "bevel": 0})
     for k in range(40):                                                # darker wave troughs
         out.append({"t": "sphere", "r": r.uniform(18, 34), "sc": [3.0, 1.0, 0.12],
-                    "p": [cx + r.uniform(-520, 520), cy + r.uniform(-520, 520), z + 1.6], "c": "#1b6fa8",
-                    "m": "plastic", "alpha": 0.55, "seg": 16, "rot": [0, 0, r.uniform(0, 180)]})
+                    "p": [cx + r.uniform(-520, 520), cy + r.uniform(-520, 520), z + 1.6], "c": "#2a9be8",
+                    "m": "emit", "glow": 0.45, "alpha": 0.55, "seg": 16, "rot": [0, 0, r.uniform(0, 180)]})
     for k in range(24):                                                # kelp hanging from the deep layer
         x, y = cx + r.uniform(-420, 420), cy + r.uniform(-420, 420)
         h = r.uniform(14, 30)
@@ -568,7 +569,7 @@ def sky_city(ox=0.0, oy=0.0, seed=41):
     while pts[-1][0] < ox + 420:
         pts.append((pts[-1][0] + rc.uniform(28, 44), oy + 40 + rc.uniform(-26, 26)))
     for k in range(len(pts) - 1):
-        objects.append(crack_segment(f"crack{k:02d}", pts[k], pts[k + 1], w=2.6, branch_seed=k))
+        objects.append(crack_segment(f"crack{k:02d}", pts[k], pts[k + 1], w=4.0, branch_seed=k))
     falls = [(ox - 120.0, oy + 2.0), (ox + 20.0, oy + 30.0), (ox + 150.0, oy - 8.0), (ox - 260.0, oy + 60.0),
              (ox + 300.0, oy + 50.0), (ox + 70.0, oy + 120.0)]
     for k, (fx, fy) in enumerate(falls):
@@ -668,6 +669,20 @@ def floating_world(ox=FLOAT_X, oy=0.0, seed=52):
             q["p"] = [bx + lx * ca - ly * sa, by + lx * sa + ly * ca, q["p"][2] + 1.2]
             q["rot"] = [*(q.get("rot") or [0, 0, 0])[:2], (q.get("rot") or [0, 0, 0])[2] + yaw]
             parts.append(q)
+    for k in range(26):                                                         # raft huts + buoys on the water
+        hx, hy = ox + r.uniform(-320, 360), oy + r.uniform(-260, -20)
+        hp = Prop(hx, hy, r.uniform(0, 360), tag="raft_hut")
+        hp.box((10, 8, 0.8), (0, 0, 0.5), "#b07a45", "wood", bevel=0.1)
+        for sx in (-1, 1):
+            hp.cyl(1.0, 7.4, (sx * 3.4, 0, 0.0), "#e67e22", rot=(90, 0, 90), seg=12, solid=False)
+        hp.box((5, 5, 4), (-1.5, 0, 3.0), r.choice(["#ffd6a5", "#bde0fe", "#caffbf", "#f8b4a6"]), bevel=0.2)
+        hp.wedge((5.6, 5.6, 2), (-1.5, 0, 6.0), r.choice(["#c0392b", "#2980b9", "#16a085"]))
+        hp.box((0.3, 0.3, 6), (3.5, 2.5, 3.5), "#6e4423", "wood", solid=False)
+        hp.box((0.1, 2.4, 1.6), (3.5, 1.2, 6.0), r.choice(["#f1c40f", "#e74c3c", "#4cc9f0"]), "fabric", solid=False)
+        parts += hp.parts
+    for k in range(40):
+        parts.append({"t": "sphere", "r": 1.2, "p": [ox + r.uniform(-360, 400), oy + r.uniform(-300, 0), 0.4],
+                      "c": r.choice(["#ff7f11", "#ffffff", "#e74c3c"]), "m": "plastic", "solid": False})
     for k in range(10):                                                         # seagull-free empty sky: few clouds
         parts += _nosh([{"t": "sphere", "r": r.uniform(14, 26), "p": [ox + r.uniform(-900, 900), oy + r.uniform(500, 900),
                                                                        r.uniform(140, 220)],

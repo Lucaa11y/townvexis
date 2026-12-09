@@ -118,7 +118,7 @@ def direct(D):
     t_they, t_flooded, t_carry, t_buses = W("they"), W("flooded"), W("carrying"), W("buses")
     t_within, t_float2, t_sharks, t_delivery, t_kids2, t_swim = (W("within"), W("floating", after=t_buses),
                                                                  W("sharks", after=t_buses), W("delivery"), W("kids", after=t_buses),
-                                                                 W("swim"))
+                                                                 W("swim", after=t_buses))
     t_for, t_humans, t_sea, t_same, t_home = W("for", after=t_swim), W("humans"), W("sea"), W("same"), W("home")
 
     S1, S2, S3, S4 = 0.0, t_instead - 0.06, t_sky - 0.06, t_some - 0.06
@@ -179,7 +179,7 @@ def direct(D):
 
     # ================================================================ S1 HOOK 0-4.5: the sea hangs over the city
     # low on the avenue: towers converge into the ocean overhead, a whale glides straight over the lens
-    swim(D, "whale_a", 0.0, S2, (-150, 4, SURF + 3), (95, 16, SURF + 3), beat=0.9)
+    swim(D, "whale_a", 0.0, S2, (-40, 4, SURF + 3), (120, 16, SURF + 3), beat=0.9)
     walkers = [("p0", [(-20, -11.5), (30, -11.5)]), ("p1", [(10, 11.5), (-30, 11.5)]),
                ("p2", [(-60, -11.5), (-20, -11.5)]), ("p3", [(40, 11.5), (0, 11.5)]),
                ("p4", [(-5, -12.5), (35, -12.5)]), ("p5", [(70, -11.5), (30, -11.5)])]
@@ -205,7 +205,7 @@ def direct(D):
     fun = (hx - 24 * 0.18, hy, 105.4)
     for k in range(3):
         D.emit(S2, S3, "mote", pos=(fun[0] + (k - 1) * 3, fun[1] + (k - 1) * 2, 128.0), rate=10, life=1.6, speed=4,
-               spread=0.15, dir=(0, 0, -1), gravity=14, colors=["#7fd8ff", "#bdf0ff"], size=3.0, glow=1.2, max=40)
+               spread=0.15, dir=(0, 0, -1), gravity=14, colors=["#7fd8ff", "#bdf0ff"], size=1.5, glow=1.2, max=40)
     D.emit(S2, S3, "mote", pos=(fun[0], fun[1], 112.0), rate=14, life=0.5, speed=6, spread=1.0, dir=(0, 0, 1),
            gravity=12, colors=["#e9fbff"], size=1.6, glow=1.4, max=30)            # splashes in the funnel
     D.shot(S2, t_c2, "dolly", "drip_into_funnel", None, pos=(fun[0] + 16, fun[1] - 22, 112.0),
@@ -216,7 +216,7 @@ def direct(D):
     for tt in (S2 + 0.15, S2 + 0.75, S2 + 1.4, t_salt + 0.3):
         D.sfx(tt, "drip", -3)
     D.emit(t_c2, S3, "mote", pos=(-10.0, 30.0, 135.0), rate=40, life=1.8, speed=3, spread=3.0, dir=(0, 0, -1),
-           gravity=14, colors=["#7fd8ff", "#bdf0ff"], size=3.0, glow=1.0, max=80)
+           gravity=14, colors=["#7fd8ff", "#bdf0ff"], size=2.0, glow=1.0, max=80)
     D.shot(t_c2, S3, "dolly", "rooftops_of_funnels", None, pos=(-60.0, -40.0, 128.0), pos1=(-20.0, -44.0, 124.0),
            tgt=(10.0, 40.0, 70.0), tgt1=(40.0, 42.0, 66.0), lens=18, lens1=19, punches=[(t_funnel, 0.06)])
     D.ui("tag", t_funnel + 0.05, S3 - 0.05, anchor=(-4.0, 52.0, 116.0), text="EVERY ROOF", icon="check",
@@ -230,8 +230,8 @@ def direct(D):
     ba.drive(S3, 1e9, lambda t: {"z": bz0 + (124.0 - bz0) * ease("inout", (t - t_up0) / (t_up1 - t_up0))
                                  + 0.8 * math.sin(t * 1.7)})
     net = D.objects["boat_a_net"]
-    net.set(t_nets - 0.15, "step", sz=0.05)
-    net.set(t_waves + 0.15, "out", sz=1.0)
+    net.set(t_nets - 0.15, "step", sz=0.05, sx=1.8, sy=1.8)
+    net.set(t_waves + 0.15, "out", sz=1.0, sx=1.8, sy=1.8)
     ride(D, "worker", "boat_a", S3, S4, (-5.0, -1.0, 1.9), yaw_off=-90)
     D.actor("worker").pose(S3, "point_fwd", e="step").expr(S3, "grin")
     D.actor("worker").pose(t_nets, "cheer", dur=0.3).expr(t_waves, "happy")
@@ -241,8 +241,8 @@ def direct(D):
            offset=(34.0, -42.0, -14.0), offset1=(30.0, -36.0, -18.0), look=(0, 0, 9.0), lens=22, lens1=21)
     D.ui("tag", t_boats + 0.1, t_c3 - 0.05, anchor=lambda t: D.obj_point("boat_a", t, (0, 0, -6)), text="SKY BOAT",
          icon="star", color=GOLD, scale=0.7)
-    D.shot(t_c3, S4, "dolly", "net_into_the_sky", None, pos=(10.0, -16.0, 118.0), pos1=(14.0, -12.0, 116.0),
-           tgt=(31.0, 24.0, 146.0), tgt1=(31.0, 24.0, 150.0), lens=20, lens1=22, punches=[(t_nets, 0.06)])
+    D.shot(t_c3, S4, "dolly", "net_into_the_sky", None, pos=(66.0, -6.0, 118.0), pos1=(62.0, -2.0, 120.0),
+           tgt=(28.0, 20.0, 136.0), tgt1=(29.0, 21.0, 140.0), lens=22, lens1=24, punches=[(t_nets, 0.06)])
     D.emit(t_waves - 0.05, S4, "mote", pos=(31.0, 24.4, SURF - 1.0), rate=45, life=0.9, speed=10, spread=1.2,
            dir=(0, 0, -1), gravity=10, colors=["#ffffff", "#bdf0ff"], size=2.4, glow=1.2, max=60, burst=True)
     D.ui("xp_pop", t_waves + 0.1, S4, anchor=(31.0, 24.0, 136.0), text="+12 FISH", color=MINT, big=True)
@@ -287,8 +287,8 @@ def direct(D):
     t_c4 = t_kids - 0.1
     D.shot(S4, t_c4, "track", "fish_falls", None, fn=lambda t: D.obj_point("fish_fall", t),
            offset=(10.0, -14.0, 8.0), offset1=(9.0, -14.0, 3.0), look=(0, 0, -2.0), lens=20, lens1=22)
-    D.shot(t_c4, S5, "dolly", "steel_umbrellas", None, pos=(px - 2.0, py + 0.5, 2.4), pos1=(px - 6.0, py + 1.5, 2.6),
-           tgt=(px + 6.0, py + 14.0, 8.5), tgt1=(px + 2.0, py + 14.0, 8.5), lens=20, lens1=22,
+    D.shot(t_c4, S5, "track", "steel_umbrellas", None, fn=lambda t: hit_kid.pos(t),
+           offset=(-7.0, -9.0, 4.2), offset1=(-6.0, -8.0, 4.4), look=(0.0, 0.0, 1.6), lens=20, lens1=21,
            punches=[(t_hit, 0.08), (t_steel, 0.05)], shakes=[(t_hit, 0.5)])
     D.ui("tag", t_steel + 0.02, S5 - 0.05, anchor=lambda t: np.array(D.actor("kid_c").head(t)) + np.array([0, 0, 7.0]),
          text="100% STEEL", icon="check", color=GOLD, scale=0.65, big=True)
@@ -311,7 +311,7 @@ def direct(D):
     D.actor("dad").expr(t_tues, "sleepy")
     t_c5 = t_whale1 - 0.1
     D.shot(S5, t_c5, "dolly", "nobody_looks_up", None, pos=(-56.0, -24.0, 3.4), pos1=(-52.0, -23.0, 3.6),
-           tgt=(-20.0, -6.0, 9.5), tgt1=(-18.0, -6.0, 10.5), lens=22, lens1=23, ease="out")
+           tgt=(-20.0, -6.0, -2.0), tgt1=(-18.0, -6.0, -1.6), lens=22, lens1=23, ease="out")
     D.ui("tag", t_nobody + 0.1, t_c5 - 0.05, anchor=lambda t: np.array(D.actor("dad").head(t)) + np.array([0, 0, 5.0]),
          text="LOOKS UP: 0", icon="x", color=RED, scale=0.6)
     D.shot(t_c5, S6, "dolly", "whale_over_house", None, pos=(-36.0, -40.0, 30.0), pos1=(-24.0, -40.0, 34.0),
@@ -339,8 +339,8 @@ def direct(D):
     t_c6 = t_crack - 0.1
     D.shot(S6, t_c6, "dolly", "quiet_morning", None, pos=(-150.0, -30.0, 8.0), pos1=(-140.0, -28.0, 10.0),
            tgt=(0.0, 30.0, 120.0), tgt1=(10.0, 30.0, 128.0), lens=15, lens1=15)
-    D.shot(t_c6, S7, "dolly", "crack_rips", None, pos=(-60.0, -70.0, 22.0), pos1=(-70.0, -66.0, 20.0),
-           tgt=(0.0, 30.0, 150.0), tgt1=(40.0, 30.0, 150.0), lens=14, lens1=14.5, punches=[(t_crack, 0.1)],
+    D.shot(t_c6, S7, "dolly", "crack_rips", None, pos=(-70.0, -4.0, 3.0), pos1=(-76.0, -4.0, 3.5),
+           tgt=(0.0, 36.0, 150.0), tgt1=(30.0, 40.0, 150.0), lens=14, lens1=14.5, punches=[(t_crack, 0.1)],
            shakes=[(t_crack, 1.0), (t_entire, 0.6), (t_sky2, 0.8)])
     D.screen_fx("flash", t_crack, t_crack + 0.25, big=True)
     D.sfx(S6, "amb_wind", dur=S8 - S6, gain_db=-4)
@@ -364,7 +364,7 @@ def direct(D):
         sp.drive(tk + dur + 0.35, 1e9, lambda t: {"sz": 1.0 + 0.15 * math.sin(t * 9.0)})
         t_hits[k] = tk + dur
     f0x, f0y = falls[0]
-    D.shot(S7, S8, "dolly", "ocean_falls", None, pos=(f0x + 70.0, f0y - 46.0, 6.0), pos1=(f0x + 62.0, f0y - 42.0, 5.0),
+    D.shot(S7, S8, "dolly", "ocean_falls", None, pos=(f0x + 62.0, f0y - 9.0, 6.0), pos1=(f0x + 56.0, f0y - 8.0, 5.0),
            tgt=(f0x, f0y, 120.0), tgt1=(f0x, f0y, 70.0), lens=17, lens1=16, ease="inout",
            shakes=[(t_hits[0], 1.0)], punches=[(t_falling, 0.06)])
     for cid, (x, y), yaw in look_up[:3]:
@@ -393,8 +393,8 @@ def direct(D):
         a.reset(t_c8)
         a.move(t_c8, [p0, p1], t1=S9 + 0.3, run=True)
         a.expr(t_c8, "scared")
-    D.shot(t_c8, S9, "dolly", "street_floods", None, pos=(-8.0, -6.0, 2.4), pos1=(-12.0, -5.0, 3.2),
-           tgt=(-80.0, 4.0, 14.0), tgt1=(-90.0, 3.0, 20.0), lens=18, lens1=19, shakes=[(t_crashed, 0.7)])
+    D.shot(t_c8, S9, "dolly", "street_floods", None, pos=(-8.0, -6.0, 7.0), pos1=(-12.0, -5.0, 8.0),
+           tgt=(-80.0, 4.0, 10.0), tgt1=(-90.0, 3.0, 14.0), lens=18, lens1=19, shakes=[(t_crashed, 0.7)])
     D.emit(t_c8, S9, "mote", pos=(-60.0, 0.0, 1.5), rate=60, life=0.8, speed=8, spread=1.5, dir=(1, 0, 0.6),
            gravity=10, colors=["#ffffff", "#bdf0ff"], size=3.0, glow=1.0, max=80)
     D.ui("countdown", t_minutes - 0.15, S9 - 0.05, t_zero=t_minutes + 8.6, title="MINUTES TO REACT", y=0.24, big=True)
@@ -405,14 +405,15 @@ def direct(D):
 
     # ================================================================ S9 30.0-35.0: rafts, house boats, floating roads
     float_obj(D, "raft_a", S9, S10, -30.0, -2.0, -10.0, -1.0, 90.0, 96.0, lvl, 0.0)
-    float_obj(D, "raft_b", S9, S10, 50.0, 3.0, 64.0, 4.0, 70.0, 64.0, lvl, 1.3)
-    float_obj(D, "hraft_a", S9, S13, 10.0, -20.0, 18.0, -16.0, 10.0, 16.0, lvl, 2.1)
-    float_obj(D, "hraft_b", S9, S13, -70.0, 26.0, -60.0, 22.0, -15.0, -8.0, lvl, 0.7)
+    float_obj(D, "raft_b", S9, S10, 100.0, 2.0, 112.0, 3.0, 70.0, 64.0, lvl, 1.3)
+    float_obj(D, "hraft_a", S9, S13, 25.0, -2.0, 32.0, -1.0, 10.0, 16.0, lvl, 2.1)
+    float_obj(D, "hraft_b", S9, S12, -150.0, 1.0, -136.0, 0.0, -15.0, -8.0, lvl, 0.7)
     float_obj(D, "pontoon", S9, S13, 60.0, 0.0, 60.0, 0.0, 90.0, 90.0, lvl, 0.4)
     for oid in ("raft_a", "raft_b"):
-        hide(D, oid, S13)
-    for cid, loc, yaw, pose in (("max", (-3.0, 3.0, 3.4), 0, "point_fwd"), ("p4", (3.0, -3.5, 3.4), 0, "cheer"),
-                                ("p5", (-8.0, 4.5, 3.0), 0, "hands_hips")):
+        hide(D, oid, S12)
+    hide(D, "hraft_b", S12)
+    for cid, loc, yaw, pose in (("max", (0.0, 3.0, 2.65), 0, "point_fwd"), ("p4", (0.5, -3.5, 2.65), 0, "cheer"),
+                                ("p5", (-10.3, -5.0, 2.65), 0, "hands_hips")):
         a = D.show(cid, S9, t_houses - 0.06)
         a.reset(S9)
         ride(D, cid, "raft_a", S9, t_houses - 0.06, loc, yaw_off=yaw)
@@ -423,14 +424,14 @@ def direct(D):
            tgt=(-22.0, -1.0, 4.0), tgt1=(-16.0, -1.0, 4.5), lens=20, lens1=22, punches=[(t_rafts, 0.06)])
     D.ui("tag", t_cars + 0.1, t_c9a - 0.05, anchor=lambda t: D.obj_point("raft_a", t, (0, 0, -4.0)),
          text="CAR RAFT", icon="check", color=GOLD, scale=0.7)
-    for cid, loc in (("lily", (9.0, -6.0, 3.2)), ("p6", (-9.0, -6.5, 3.2))):
+    for cid, loc in (("lily", (7.0, -9.2, 2.7)), ("p6", (-7.0, -9.2, 2.7))):
         a = D.show(cid, t_c9a, t_c9b)
         a.reset(t_c9a)
         ride(D, cid, "hraft_a", t_c9a, t_c9b, loc, yaw_off=-90)
         a.pose(t_c9a, "cheer", e="step")
         a.expr(t_c9a, "happy")
-    D.shot(t_c9a, t_c9b, "dolly", "house_on_barrels", None, pos=(36.0, -48.0, 6.0), pos1=(30.0, -46.0, 7.0),
-           tgt=(14.0, -16.0, 9.0), tgt1=(14.0, -16.0, 10.0), lens=20, lens1=21, punches=[(t_barrels, 0.05)])
+    D.shot(t_c9a, t_c9b, "dolly", "house_on_barrels", None, pos=(52.0, -11.0, 9.0), pos1=(49.0, -10.0, 9.5),
+           tgt=(28.0, -1.0, 6.0), tgt1=(30.0, -1.0, 6.5), lens=20, lens1=21, punches=[(t_barrels, 0.05)])
     D.ui("tag", t_houses + 0.1, t_c9b - 0.05, anchor=lambda t: D.obj_point("hraft_a", t, (0, 0, 16.0)),
          text="HOUSE BOAT", icon="star", color=GOLD, scale=0.7, big=True)
     cars_on = [("p7", -30.0), ("p8", -10.0), ("p9", 20.0)]
@@ -438,9 +439,8 @@ def direct(D):
         a = D.show(cid, t_c9b, S10)
         a.reset(t_c9b)
         ride(D, cid, "pontoon", t_c9b, S10, (lx, -4.0, 3.0), yaw_off=0)
-        a.move(t_c9b, [(0, 0), (0, 0)], t1=S10)
-    D.shot(t_c9b, S10, "dolly", "floating_road", None, pos=(100.0, -60.0, 40.0), pos1=(92.0, -52.0, 34.0),
-           tgt=(60.0, 0.0, 2.0), tgt1=(60.0, 10.0, 2.0), lens=18, lens1=20, punches=[(t_floating, 0.06)])
+    D.shot(t_c9b, S10, "dolly", "floating_road", None, pos=(110.0, -8.0, 34.0), pos1=(100.0, -6.0, 28.0),
+           tgt=(60.0, -20.0, 2.0), tgt1=(60.0, 0.0, 2.0), lens=18, lens1=20, punches=[(t_floating, 0.06)])
     D.sfx(t_cars, "grab", -4)
     D.sfx(t_rafts, "splash", -5)
     D.sfx(t_barrels, "bump_rattle", -4)
@@ -449,25 +449,26 @@ def direct(D):
     # ================================================================ S10 35.0-36.5: something stranger
     show_at(D, "whale_a", S10)
     wf = falls[0]
-    swim(D, "whale_a", S10, S12, (wf[0] - 10, wf[1], 120.0), (wf[0] + 20, wf[1] - 2, 9.0), e="out", beat=1.1)
-    D.shot(S10, S11, "dolly", "whale_comes_down", None, pos=(wf[0] + 60.0, wf[1] - 55.0, 6.0),
-           pos1=(wf[0] + 55.0, wf[1] - 50.0, 6.0), tgt=(wf[0], wf[1], 90.0), tgt1=(wf[0] + 10, wf[1], 40.0),
+    swim(D, "whale_a", S10, S11, (wf[0] - 40, wf[1], 120.0), (wf[0] - 15, wf[1], 10.0), e="out", beat=1.1)
+    swim(D, "whale_a", S11, S12, (wf[0] - 15, wf[1], 10.0), (wf[0] - 7, wf[1] - 1, 9.0), e="out", beat=0.6)
+    D.shot(S10, S11, "dolly", "whale_comes_down", None, pos=(wf[0] + 60.0, wf[1] - 8.0, 5.0),
+           pos1=(wf[0] + 56.0, wf[1] - 7.0, 5.0), tgt=(wf[0], wf[1], 90.0), tgt1=(wf[0] + 10, wf[1], 40.0),
            lens=17, lens1=19, punches=[(t_stranger, 0.07)])
     D.sfx(S10, "soft_reveal", 0)
     D.sfx(t_stranger, "reveal_swell", -4)
     D.screen_fx("dark", S10, S11 - 0.2)
 
     # ================================================================ S11 36.5-38.0: the whales did not attack
-    kx, ky = wf[0] + 40.0, wf[1] - 12.0
-    a = D.show("kid_d", S11, S12, kx, ky, 3.4, 180)
+    kx, ky = wf[0] + 36.0, wf[1] - 11.0
+    a = D.show("kid_d", S11, S12, kx, ky, 3.4, yaw_to(-0.6, 1.0))
     a.reset(S11)
     a.pose(S11, "surprised", e="step")
     a.expr(S11, "scared")
     a.look_at_point(S11, (wf[0] + 20, wf[1], 14))
     a.expr(t_attack + 0.15, "happy")
     a.pose(t_attack + 0.3, "cheer")
-    D.shot(S11, S12, "dolly", "gentle_whale", None, pos=(kx + 6.0, ky - 18.0, 5.0), pos1=(kx + 4.0, ky - 15.0, 5.5),
-           tgt=(kx - 10.0, ky + 6.0, 12.0), tgt1=(kx - 8.0, ky + 6.0, 12.0), lens=22, lens1=24,
+    D.shot(S11, S12, "dolly", "gentle_whale", None, pos=(kx + 1.0, ky + 24.0, 9.0), pos1=(kx + 0.5, ky + 22.0, 9.2),
+           tgt=(kx - 6.0, ky + 4.0, 6.0), tgt1=(kx - 6.0, ky + 4.0, 6.2), lens=22, lens1=24,
            punches=[(t_attack, 0.05)])
     D.ui("tag", t_attack + 0.1, S12 - 0.05, anchor=lambda t: D.obj_point("whale_a", t, (14, 0, 16)), text="FRIENDLY", big=True,
          icon="check", color=MINT, scale=0.7)
@@ -475,7 +476,8 @@ def direct(D):
 
     # ================================================================ S12 38.0-41.3: whale buses on the flooded avenue
     show_at(D, "whale_bus", S12)
-    swim(D, "whale_bus", S12, S13, (-150.0, 0.0, 1.0), (-40.0, 0.0, 1.0), beat=1.0, bob=0.4)
+    hide(D, "whale_a", S12)                     # the avenue belongs to the bus whale now
+    swim(D, "whale_bus", S12, S13, (-75.0, 0.0, 1.0), (-10.0, 0.0, 1.0), beat=1.0, bob=0.4)
     riders = [("p10", (-6.0, -2.0, 10.8), 0), ("p11", (-1.0, 2.0, 10.8), 0), ("lily", (4.0, -2.0, 10.8), 0),
               ("max", (8.0, 1.5, 10.8), 0), ("p8", (-10.0, 2.0, 10.8), 0)]
     for cid, loc, yaw in riders:
@@ -487,7 +489,7 @@ def direct(D):
             a.pose(t_carry, "cheer", llf=88, lrf=88)
     t_c12 = t_carry - 0.08
     D.shot(S12, t_c12, "track", "whale_bus_side", None, fn=lambda t: D.obj_point("whale_bus", t),
-           offset=(18.0, -36.0, 8.0), offset1=(10.0, -34.0, 9.0), look=(0, 0, 9.0), lens=20, lens1=21)
+           offset=(-26.0, 13.0, 21.0), offset1=(-20.0, 12.0, 19.0), look=(10.0, 0, 9.0), lens=20, lens1=21)
     D.shot(t_c12, S13, "track", "whale_bus_front", None, fn=lambda t: D.obj_point("whale_bus", t),
            offset=(40.0, -10.0, 4.0), offset1=(34.0, -8.0, 5.0), look=(0, 0, 8.0), lens=20, lens1=22,
            punches=[(t_buses, 0.06)])
@@ -517,14 +519,14 @@ def direct(D):
     sh = D.objects["fshark"]
     dest = (ix + 8.0, iy - ir - 6.0, -0.8)
     sh.drive(t_c13a, t_c13b, lambda t: {"x": dest[0] + 60 * (1 - ease("out", (t - t_c13a) / (t_c13b - t_c13a))),
-                                        "y": dest[1] - 4.0, "z": -0.8 + 0.3 * math.sin(t * 3), "rz": 180.0})
+                                        "y": dest[1] - 4.0, "z": 1.6 + 0.3 * math.sin(t * 3), "rz": 180.0})
     a = D.show("dad", t_c13a, t_c13b, dest[0] - 2.0, iy - ir + 2.5, 3.9, 0)
     a.reset(t_c13a)
     a.pose(t_c13a, "stand", e="step")
     a.expr(t_c13a, "happy")
     a.pose(t_delivery + 0.2, "cheer")
-    D.shot(t_c13a, t_c13b, "dolly", "shark_courier", None, pos=(dest[0] + 26.0, dest[1] - 24.0, 7.0),
-           pos1=(dest[0] + 18.0, dest[1] - 20.0, 7.5), tgt=(dest[0] + 2.0, dest[1] + 2.0, 3.0),
+    D.shot(t_c13a, t_c13b, "dolly", "shark_courier", None, pos=(dest[0] + 34.0, dest[1] - 38.0, 9.0),
+           pos1=(dest[0] + 26.0, dest[1] - 32.0, 9.0), tgt=(dest[0] + 2.0, dest[1] + 2.0, 3.0),
            tgt1=(dest[0], dest[1] + 2.0, 3.5), lens=22, lens1=24, punches=[(t_delivery, 0.06)])
     D.ui("tag", t_delivery + 0.05, t_c13b - 0.05, anchor=lambda t: D.obj_point("fshark", t, (0, 0, 12.0)),
          text="DELIVERED", icon="check", color=MINT, scale=0.7)

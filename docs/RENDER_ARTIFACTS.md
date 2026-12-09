@@ -35,3 +35,15 @@ etwa gleich (Messung: 3 Frames inkl. Laden 80 s mit Fix vs. 82 s ohne).
 * QA-Check „no black-dot / speckle render artefacts“ (`qa.py`): jeder 10. Frame in voller Auflösung,
   Warnung ab 0,4 %, Fehler ab 0,8 % (`tools/speckle_check.py grain`).
 * Manuell: `python tools/speckle_check.py output/<ID>/final.mp4 --every 5 --json report.json`.
+
+## Zweiter Fund (2026-12-09): schwarze und „eingefrorene“ Bilder durch GPU-Geräteverlust
+* Beim Ozean-Set (≈ 23 000 Teile) mit **zwei** Blender-Prozessen auf der GTX 1650 (4 GB) meldete Vulkan
+  `VK_ERROR_DEVICE_LOST`. EEVEE rendert danach **ohne Fehlercode** weiter: komplett schwarze Bilder oder
+  eine Kopie des vorherigen Bildes. Zusätzlich „Shadow buffer full (2078/2048)“.
+* Fix (dauerhaft): Der Render-Worker liest nach jedem Bild das eigene Log (`ITT_RENDER_LOG`); steht dort
+  `DEVICE_LOST` oder ist das Bild komplett schwarz, wird es verworfen und der Worker endet mit Code 3.
+  Die Pipeline startet ihn neu (bis 40 Versuche, Abbruch erst nach zwei Neustarts ohne Fortschritt).
+  `tools/director_preview.py` macht dasselbe und nutzt standardmäßig nur noch 1 Prozess.
+  Schattenpool `[render] shadow_pool = 1024` MB.
+* Dazu ein neuer Planungs-Check: Kamera **in** einem Gebäude (eine Einstellung rendert sonst einfarbig) –
+  `director._camera_clearance`, erscheint als ISSUE in `plan_issues.txt`.

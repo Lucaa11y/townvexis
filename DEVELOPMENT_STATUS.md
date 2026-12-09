@@ -1,5 +1,19 @@
 # Entwicklungsstand (2026-12-08, V5)
 
+
+## V7 – WorldVexis V5 (2026-12-09)
+* Systemweit: Single-Word-Captions (/town + /world), adaptive Mikropausen, /world 45–55 s,
+  Retention-Tore V5, Pixel-Artefakt-Fix (Schatten-Sampling) mit QA-Check, Leere-Flächen-Check,
+  UI bleibt im Bild und außerhalb des Caption-Bands. Details: CHANGELOG.md V7.
+* Neue Welt-Bibliothek `world/ocean_sets.py` und Regie `ocean_sky` (26 Shots, 50,2 s).
+* Produktion „In this world, the ocean is above the sky.“ – `output/ocean_sky_v1`.
+
+### Story-Historie /world
+| Story | Muster | Ende | Haupt-Set | Hauptfigur |
+|---|---|---|---|---|
+| night_chase | W13 | Weltmechanik-Auflösung (Planetenblick) | rolling_city / night_city | Junge (me) |
+| ocean_sky | W13 | Verwandlung in eine gemeinsame Welt | sky_city / floating_world | Stadtbewohner, Kinder |
+
 ## V5 – Battle-Pass-Video & visuelles Qualitäts-Update (2026-12-08)
 * Director V5, Game-UI, dichte Stadt (verbindlich), statisches Batching, 34 neue SFX – Details in
   CHANGELOG.md und `docs/DIRECTOR_V5.md`.

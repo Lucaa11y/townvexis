@@ -1583,7 +1583,7 @@ def setup_render(cfg):
         e.taa_render_samples = cfg.get("eevee_samples", 8)
         rt = cfg.get("raytrace", True)
         for attr, val in (("use_shadows", True), ("use_raytracing", rt), ("shadow_resolution_scale", cfg.get("shadow_scale", 1.0)), ("shadow_ray_count", cfg.get("shadow_rays", 4)),
-                          ("shadow_step_count", cfg.get("shadow_steps", 16)), ("use_fast_gi", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
+                          ("shadow_step_count", cfg.get("shadow_steps", 16)), ("shadow_pool_size", str(cfg.get("shadow_pool", 512))), ("use_fast_gi", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
                           ("horizon_quality", 0.5), ("use_gtao", True), ("gtao_distance", 1.5)):
             try:
                 setattr(e, attr, val)
@@ -1822,6 +1822,39 @@ def _alive(pid: int) -> bool:
     return os.getppid() == pid
 
 
+def _log_size() -> int:
+    lp = os.environ.get("ITT_RENDER_LOG")
+    try:
+        return os.path.getsize(lp) if lp else -1
+    except OSError:
+        return -1
+
+
+def _device_lost_since(pos: int) -> bool:
+    """Blender logs VK_ERROR_DEVICE_LOST to the worker's log (ITT_RENDER_LOG); read what this frame added."""
+    lp = os.environ.get("ITT_RENDER_LOG")
+    if not lp or pos < 0:
+        return False
+    try:
+        sys.stdout.flush()
+        with open(lp, "rb") as fh:
+            fh.seek(pos)
+            return b"DEVICE_LOST" in fh.read()
+    except OSError:
+        return False
+
+
+def _gpu_lost(img_path) -> bool:
+    """True if a rendered frame is completely black (our scenes never are: sky, lights, UI-free render)."""
+    try:
+        from PIL import Image
+        import numpy as _np
+        a = _np.asarray(Image.open(img_path).convert("L").reduce(8), _np.float32)
+        return float(a.mean()) < 1.5 and float(a.max()) < 12
+    except Exception:
+        return False
+
+
 def main():
     args = sys.argv[1:]
     if "--" in args:
@@ -1860,7 +1893,20 @@ def main():
         target = out_dir / f"{f:05d}.{ext}"
         tmp = out_dir / f"_tmp_{f:05d}.{ext}"
         sc.render.filepath = str(tmp)
+        log_pos = _log_size()
         bpy.ops.render.render(write_still=True)
+        if _device_lost_since(log_pos):
+            # after VK_ERROR_DEVICE_LOST EEVEE silently returns black or STALE frames (the previous image):
+            # drop this frame and exit with code 3, the pipeline restarts the worker on a fresh device
+            tmp.unlink(missing_ok=True)
+            print(f"[render] GPU device lost at frame {f} - restarting worker", flush=True)
+            sys.exit(3)
+        if _gpu_lost(tmp):
+            # VK_ERROR_DEVICE_LOST (out of VRAM on big sets) makes EEVEE return pure black frames silently:
+            # never keep one - exit with code 3, the pipeline restarts the worker (finished frames are kept)
+            tmp.unlink(missing_ok=True)
+            print(f"[render] frame {f} came back black (GPU device lost?) - restarting worker", flush=True)
+            sys.exit(3)
         os.replace(tmp, target)                # atomic: never leaves half-written frames
         if k % 10 == 0 or k == len(todo) - 1:
             el = time.time() - t0

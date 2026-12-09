@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -51,17 +52,21 @@ def render(out: Path, frames: list[int], workers: int):
     # a re-plan may move anything: never reuse stale draft frames
     for f in frames:
         (fdir / f"{f:05d}.jpg").unlink(missing_ok=True)
-    k = max(1, min(workers, len(frames)))
-    chunks = [frames[i::k] for i in range(k)]
-    procs = []
-    for ch in chunks:
-        ch = sorted(ch)
-        cmd = [sys.executable, "-m", "inthistown.render.blender_scene", str(out / "scene.json"), str(out / "anim.npz"),
-               str(fdir), str(ch[0]), str(ch[-1]), ",".join(map(str, ch))]
-        procs.append(subprocess.Popen(cmd, cwd=str(ROOT), stdout=open(out / "render.log", "a"),
-                                      stderr=subprocess.STDOUT))
-    for p in procs:
-        p.wait()
+    env = dict(os.environ, ITT_RENDER_LOG=str(out / "render.log"))
+    for attempt in range(8):                 # GPU device loss: the worker exits, restart with the rest
+        left = [f for f in frames if not (fdir / f"{f:05d}.jpg").exists()]
+        if not left:
+            break
+        k = max(1, min(workers, len(left)))
+        procs = []
+        for ch in [left[i::k] for i in range(k)]:
+            ch = sorted(ch)
+            cmd = [sys.executable, "-m", "inthistown.render.blender_scene", str(out / "scene.json"),
+                   str(out / "anim.npz"), str(fdir), str(ch[0]), str(ch[-1]), ",".join(map(str, ch))]
+            procs.append(subprocess.Popen(cmd, cwd=str(ROOT), stdout=open(out / "render.log", "a"),
+                                          stderr=subprocess.STDOUT, env=env))
+        for p in procs:
+            p.wait()
     return fdir
 
 
@@ -86,7 +91,7 @@ def main():
     ap.add_argument("--every", type=int, default=6, help="frame step inside --range")
     ap.add_argument("--clip", action="store_true")
     ap.add_argument("--scale", type=float, default=0.4)
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=1)   # 4 GB GPUs lose the device with 2 big scenes
     ap.add_argument("--out")
     ap.add_argument("--no-render", action="store_true", help="only rebuild the plan and print issues")
     a = ap.parse_args()
