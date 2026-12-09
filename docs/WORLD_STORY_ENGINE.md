@@ -20,3 +20,13 @@ Eigenes kreatives Format neben „In This Town“, gleiche technische Pipeline. 
 
 Erste Geschichte: `data/stories/night_chase.json` („In this world, nighttime is chasing humanity“,
 Muster W13, Dossier 10/10, Austauschbarkeit 0,89).
+
+## V5 (2026-12-09, Masterprompt „WorldVexis Final Global V5“)
+* Länge 45–55 s, hart max. 60 s (`[formats.world]`, `config.for_story`), /town unverändert 28–40 s.
+* Pflicht-Struktur: 0–3 Hook · 3–12 Weltaufbau · 12–18 Alltag · 18–25 Auslöser · 25–35 Eskalation ·
+  35–45 Wendung · 45–55 neue gemeinsame Welt. Retention-Momente und Tore: RETENTION_STRATEGY.md.
+* Bilder: `docs/WORLD_VISUAL_STANDARD.md` (keine leeren Flächen, eigene Welt-Identität,
+  Battle-Pass-Niveau). Captions: `docs/CAPTION_STANDARD.md`.
+* Zweite Geschichte: `data/stories/ocean_sky.json` („In this world, the ocean is above the sky“,
+  Muster W13, Dossier 10/10, Austauschbarkeit 0,79), Regie `direct/scripts/ocean_sky.py`,
+  Sets `world/ocean_sets.py`.

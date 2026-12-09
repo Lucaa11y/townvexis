@@ -49,3 +49,22 @@ Voice-Lab-Messung K4: WER 0,025 (faster-whisper), Satzend-Absenkung 1,8 Halbtön
   Varianten als WAV + Bericht (Modell, Stimme, Einstellungen, WPM, Dauer, Pausen, längste Pause,
   Betonungssteuerung) und Tempoleiter 180–240 WPM.
 * `tools/voice_pauses.py`, `tools/voice_compare.py` (Profil 1, historisch).
+
+## Mikropausen V5 (2026-12-09, gleiche Stimme K4 – nur Pausen)
+Lucas Zielwerte für die **gesamte hörbare Pause** an jeder Grenze (`tts/rapid.py PAUSE_TARGETS`,
+`[tts] adaptive_pauses = true`, `pause_targets` in `config/default.toml`):
+
+| Grenze | Ziel | Erkennung (`classify_boundaries`) |
+|---|---|---|
+| Komma | ~100 ms | „,“ |
+| Komma vor stärkerem Übergang | ~150 ms | „,“ + Verbindungswort (so, but, because, until, and then …) |
+| Satzende | 150–200 ms (175) | „.“ innerhalb derselben Phase |
+| neuer Gedanke | 200–250 ms (225) | „.“ und der nächste Beat hat eine andere Phase |
+| Enthüllung | max. ~300 ms (280) | „…“, „:“, Gedankenstrich |
+| Szenenwechsel | keine Extra-Pause | – |
+
+`adapt_pauses` misst die echte Stille im WAV: zu lange Pausen werden in der Mitte gekürzt
+(Crossfade), zu kurze werden mit Stille aufgefüllt – aber nur, wenn die TTS nicht schon genug pausiert
+(Toleranz 20 ms). Wortkanten werden auf die echte Pause gelegt (Kokoros Wortzeiten lagen bis 0,2 s
+daneben), damit Captions exakt starten. Ein Beat kann `pause_before` setzen. Bericht:
+`words.json["pause_report"]` (Soll/Ist je Grenze). Ozean-Video: alle Grenzen im Ziel.

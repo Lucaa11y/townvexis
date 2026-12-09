@@ -50,5 +50,10 @@ suburb, poor_district, park, playground über `citygen.surround`):
 * Stimme natürlich, mittlere Lage; Musik nur instrumentaler Loop, 15–22 dB unter der Stimme.
 * SFX nur, wenn im Bild etwas passiert (Teleport, Pop, Bass-Hit, Grab, Alarm …), nie zufällig.
 
-## Untertitel
-* Inter Black, max. 3 Wörter / 18 Zeichen pro Einblendung, Hervorhebungen farbig, wortgenau synchron.
+## Untertitel (V5, seit 2026-12-09 für /town und /world)
+* **Single Word Centered:** genau ein Wort, Mitte X 540 / Y 960, weiß, fett, schwarze Kontur, wichtige
+  Wörter gelb, dezenter Pop ohne Drehung/Seitenbewegung, wortgenau. Details `docs/CAPTION_STANDARD.md`.
+* Die Kamera lässt der Caption Platz: Gesichter nie im Band Y 850–1070.
+
+## In This World (V5)
+* Eigene Welt-Identität, keine großen leeren Flächen, Battle-Pass-Niveau: `docs/WORLD_VISUAL_STANDARD.md`.

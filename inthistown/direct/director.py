@@ -20,15 +20,15 @@ import math
 
 import numpy as np
 
-from ..world import sets_v5, world_sets
+from ..world import ocean_sets, sets_v5, world_sets
 from ..world.characters import resolve_cast
 from .actor import Actor, NCH
 from .camera import CameraTrack, Shot, project, px_per_stud
 from .core import Curve, ease
 
 OBJ_CH = ["x", "y", "z", "rx", "ry", "rz", "sx", "sy", "sz", "vis", "aux"]
-ALL_SETS = {**sets_v5.SETS, **world_sets.WORLD_SETS}          # V6: In This World sets join the library
-ALL_WORLDS = {**sets_v5.WORLDS, **world_sets.WORLD_MOODS}
+ALL_SETS = {**sets_v5.SETS, **world_sets.WORLD_SETS, **ocean_sets.OCEAN_SETS}          # V6: In This World sets join the library
+ALL_WORLDS = {**sets_v5.WORLDS, **world_sets.WORLD_MOODS, **ocean_sets.OCEAN_MOODS}
 
 
 class ObjState:

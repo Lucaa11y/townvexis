@@ -24,15 +24,15 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from inthistown.config import load_config, path  # noqa: E402
+from inthistown.config import for_story, load_config, path  # noqa: E402
 from inthistown.direct.director import plan_directed  # noqa: E402
 from inthistown.ui_game import draw_ui, grade  # noqa: E402
 from inthistown.world.faces import STYLES, build_atlases  # noqa: E402
 
 
 def build_plan(prod: Path, out: Path, scale: float):
-    cfg = load_config()
     story = json.loads((prod / "story.json").read_text())
+    cfg = for_story(load_config(), story)          # /world films: 45-60 s limits from [formats.world]
     words = json.loads((prod / "words.json").read_text())
     fdir = path(cfg["paths"]["cache_dir"]) / "faces"
     for s in STYLES:
@@ -91,7 +91,7 @@ def main():
     ap.add_argument("--no-render", action="store_true", help="only rebuild the plan and print issues")
     a = ap.parse_args()
     prod = Path(a.prod)
-    out = Path(a.out) if a.out else prod / "preview"
+    out = (Path(a.out) if a.out else prod / "preview").resolve()   # Blender needs absolute paths
     res = build_plan(prod, out, a.scale)
     fps = res["frames"] / res["duration"]
     lines = [f"duration {res['duration']:.2f}s frames {res['frames']}"]

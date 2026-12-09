@@ -1,6 +1,6 @@
 ---
 name: world
-description: Produce one complete "In This World" YouTube Short (1080x1920, 60 FPS, ideal 25-32 s, max 40 s) with the TownVexis generator - surreal worlds, alternative civilisations, apocalypses, zombies, fictional wars, giant creatures; world dossier, 20+ world concepts, 17 patterns, retention plan, directed film, render, review. Use for "/world" (Claude picks the best world) and "/world <own idea>" (develop that idea). Never uploads anything.
+description: Produce one complete "In This World" YouTube Short (1080x1920, 60 FPS, 45-55 s, hard max 60 s) with the TownVexis generator - surreal worlds, alternative civilisations, apocalypses, zombies, fictional wars, giant creatures; world dossier, 20+ world concepts, 17 patterns, retention plan, directed film, render, review. Use for "/world" (Claude picks the best world) and "/world <own idea>" (develop that idea). Never uploads anything.
 ---
 
 # /world - full production of one In-This-World Short
@@ -8,13 +8,16 @@ description: Produce one complete "In This World" YouTube Short (1080x1920, 60 F
 Arguments: optional free text = the user's own idea (e.g. `/world zombies are afraid of humans`).
 Project root: the folder with `inthistown/` and `config/`. Python: `.venv/bin/python`
 (Windows: `.venv\Scripts\python.exe`). Read `WORLD_STORY_ENGINE.md`, `RETENTION_STRATEGY.md`,
-`VOICE_PROFILE.md` and `STYLE_GUIDE.md` first (they hold the binding rules; this file is the procedure).
+`VOICE_PROFILE.md`, `STYLE_GUIDE.md`, `docs/WORLD_VISUAL_STANDARD.md` and `docs/CAPTION_STANDARD.md` first (they hold the binding rules; this file is the procedure).
 
 Binding rules (CLAUDE.md, QUALITY_STANDARD.md):
 * never invent research results, trends, view counts or test results - report only what was really run;
 * never upload or publish; no paid APIs; do not touch CurioVexis; no website, no dashboard;
-* American English narration (Classic Viral AI voice), German answers to the user;
-* MP4 1080x1920, native 60 FPS, ideal 25-32 s, max 40 s; no intro, no outro, no watermark.
+* American English narration (voice K4, never changed - only the micro-pauses), German answers to the user;
+* MP4 1080x1920, native 60 FPS, 45-55 s, hard max 60 s; no intro, no outro, no watermark;
+* single-word centered captions (one word, X 540 / Y 960); the camera keeps faces out of the centre band;
+* no large empty areas, own world identity, battle-pass visual level
+  (benchmark `TownVexis/assets/vorlagen/in_this_town_battle_pass_v2_rapid_fire.mp4`).
 
 ## Town vs. World (do not mix them up)
 * **In This Town** (`/town`): absurd town rules, gaming, memes, everyday comedy, funny escalation.
@@ -62,8 +65,10 @@ Check: `.venv/bin/python -m inthistown check-world data/stories/<id>.json` (doss
 filter, exchangeability, structure, length, retention plan). Fix and re-check until it passes.
 
 ## 4. Retention plan (RETENTION_STRATEGY.md, binding)
-0-2 s hook (spectacular world image + voice from frame 0), 5-8 s first consequence, 10-14 s new
-development, **big moment before 20 s**, 19-23 s new question / escalation, 25-32 s real resolution.
+V5 structure: 0-3 s hook (spectacular world image + voice from frame 0), 3-12 worldbuilding, 12-18 everyday
+life, 18-25 trigger, 25-35 escalation, 35-45 twist, 45-55 new shared world (end <= 60 s).
+Rhythm: a visible change every 2-3 s, new information every 4-7 s, a stronger peak every 8-12 s
+(rehook gap <= 12 s is a hard gate in `check-world`). Mark peak UI / screen fx with `big=True`.
 Per scene answer: why keep watching now? what is new? predictable? can it be cut? visually strong?
 new question? answered question? Rework weak parts BEFORE rendering.
 
@@ -78,8 +83,9 @@ the scene (never added randomly afterwards), UI anchored to objects (not over he
 
 ## 6. Voice + timing
 TTS runs where the Kokoro model is (the user's PC or a session with the model; cloud project threads
-cannot download it). Voice = Classic Viral AI profile from `config/default.toml [tts]` (continuous
-mode). Never speed up the audio to fit - shorten the script instead. Before the TTS take exists,
+cannot download it). Voice = K4 rapid profile from `config/default.toml [tts]`; adaptive micro-pauses (comma 100,
+transition 150, sentence 175, new thought 225, reveal <= 300 ms) are applied automatically - check
+`words.json["pause_report"]`; `pause_before` on a beat overrides a boundary. Never speed up the audio to fit - shorten the script instead. Before the TTS take exists,
 `tools/estimate_words.py` gives planning-only timings for test frames.
 
 ## 7. Test frames, animation tests, render
@@ -92,7 +98,8 @@ mode). Never speed up the audio to fit - shorten the script instead. Before the 
 3. `.venv/bin/python -m inthistown produce --story data/stories/<id>.json --pid <id>_v1`.
 
 ## 8. Review the real video (never skip, never invent)
-`qa.json`, `contact_sheet.jpg`, single frames of every shot, `tools/voice_pauses.py`, face check.
+`qa.json` (incl. caption checks, speckle check, emptiness check), `contact_sheet.jpg`, single frames of every shot,
+`tools/voice_pauses.py`, face check. Black dots: `tools/speckle_check.py <mp4>`; see docs/RENDER_ARTIFACTS.md.
 Checklist: QUALITY_STANDARD.md "World". Fix, re-render changed shots, check again (max 3 rounds,
 document what is left in KNOWN_ISSUES.md).
 

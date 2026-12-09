@@ -1,5 +1,22 @@
 # Changelog
 
+## V7 – WorldVexis V5: Single-Word-Captions, Mikropausen, Pixel-Fix, Ozean-Welt (2026-12-09)
+* **Single Word Centered Captions** für /world und /town: genau ein Wort, Mitte X 540 / Y 960, weiß mit
+  schwarzer Kontur, wichtige Wörter gelb, dezenter Pop, exaktes Timing; UI weicht dem Caption-Band aus,
+  Director meldet Gesichter im Band; 6 neue QA-Checks (`docs/CAPTION_STANDARD.md`).
+* **Mikropausen nach Lucas Zielwerten** (Komma 100, Übergang 150, Satz 175, Gedanke 225, Enthüllung
+  max. 300 ms), echte Stille gemessen und angepasst, Wortkanten auf die Pausen gelegt (`tts/rapid.py`).
+* **/world-Format 45–55 s** (max. 60 s) über `[formats.*]` + `config.for_story`; Retention-Tore V5
+  (Rehook ≤ 12 s, Durchhänger-Bericht).
+* **Schwarze Pixel behoben:** Ursache = zu wenig Schattenstrahlen für weiche Sonnenschatten in EEVEE;
+  jetzt 4 Strahlen / 16 Schritte + Jitter. Neuer QA-Check `tools/speckle_check.py`
+  (`docs/RENDER_ARTIFACTS.md`). Teile mit `noshadow` werfen keinen Schatten.
+* **Leere-Flächen-Check** `tools/emptiness_check.py` (QA, human).
+* **Ozean-Welt-Bibliothek** `world/ocean_sets.py` (Himmelsozean, Wale, Haie, Boote mit Netzen,
+  Trichterdächer, Riss, Wasserfälle, Flut, Flöße, schwimmende Inseln) + 10 neue SFX + Regie `ocean_sky`.
+* `tools/director_preview.py` nutzt die Formatlänge der Story.
+* UI: verankerte Tags werden nie mehr vom Bildrand abgeschnitten (`_fit_offset`).
+
 ## V6 – In This World + Rapid-Fire Voice Engine V2 (2026-12-08)
 * **Neues Format „In This World“:** `story/world_engine.py` (Dossier, 17 Muster, 11 Kriterien,
   Anti-Generic, Retention-Zeitplan), `check-world`, Skill `/world`, Retention-DB nur mit echten Zahlen
