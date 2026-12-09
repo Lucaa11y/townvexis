@@ -40,6 +40,21 @@ def load_config(reload: bool = False) -> dict:
     return cfg
 
 
+def for_story(cfg: dict, story: dict | None) -> dict:
+    """Format-specific limits (WorldVexis vs. TownVexis): a COPY of cfg whose [video] min/target/max come
+    from [formats.<format>] (config/default.toml).  /world: 45-55 s target, 60 s hard maximum;
+    /town keeps the shorter [video] defaults."""
+    fmt = (story or {}).get("format", "town")
+    over = cfg.get("formats", {}).get(fmt)
+    if not over:
+        return cfg
+    out = copy.deepcopy(cfg)
+    out["video"].update({k: v for k, v in over.items() if k in ("min_seconds", "max_seconds", "target_seconds",
+                                                                "target_range")})
+    out["format"] = fmt
+    return out
+
+
 def save_user_overrides(over: dict) -> None:
     """Write a flat {section: {key: value}} dict to config/user.toml."""
     path = ROOT / "config" / "user.toml"

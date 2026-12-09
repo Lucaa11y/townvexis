@@ -328,7 +328,8 @@ class Director:
             f0 = int(round(s.t0 * self.fps))
             f1 = int(round((self.cam.shots[i + 1].t0 if i + 1 < len(self.cam.shots) else self.duration) * self.fps))
             f1 = min(f1, self.F)
-            vis = []
+            vis, inband = [], []
+            band = self._caption_band()
             for f in range(f0, f1, 6):
                 t = f / self.fps
                 subj = s.subject
@@ -339,12 +340,20 @@ class Director:
                                                     self.obj_point(subj, t))
                 pr = project(cam[f], p, W, H)
                 vis.append(1.0 if pr and 0.04 * W < pr[0] < 0.96 * W and 0.03 * H < pr[1] < 0.97 * H else 0.0)
+                if band and pr and s.subject in self.actors:
+                    # a face under the centred caption word: the head must not sit in the caption band
+                    inband.append(1.0 if band[0] < pr[0] < band[2] and band[1] - 40 < pr[1] < band[3] + 40 else 0.0)
             beat = max([k for k, b in enumerate(bts) if b["t0"] <= s.t0 + 1e-6] or [0])
             shots.append({"f0": f0, "f1": f1, "kind": s.kind, "name": s.name,
                           "subject": s.subject if isinstance(s.subject, str) else (s.name or "point"),
                           "beat": beat, "subject_visible": round(float(np.mean(vis)) if vis else 1.0, 2),
+                          "face_in_caption_band": round(float(np.mean(inband)), 2) if inband else 0.0,
                           "quality": 1.0})
         return shots
+
+    def _caption_band(self):
+        from ..compositor import caption_box
+        return caption_box(self.cfg) if self.cfg["subtitles"].get("mode") == "single_word" else None
 
     def _dynamics(self, shots, overlays):
         cuts = [s["f0"] / self.fps for s in shots]
@@ -390,7 +399,7 @@ class Director:
         scene = {"render": {"width": v["width"], "height": v["height"], "fps": v["fps"], "scale": r["scale"],
                             "engine": r["engine"], "eevee_samples": r["eevee_samples"], "device": r["device"],
                             "frame_format": r["frame_format"], "jpeg_quality": r["jpeg_quality"],
-                            "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0),
+                            "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0), "shadow_rays": r.get("shadow_rays", 4), "shadow_steps": r.get("shadow_steps", 16), "shadow_jitter": r.get("shadow_jitter", True), "shadow_filter": r.get("shadow_filter", 1.0), "eevee_overrides": r.get("eevee_overrides", {}),
                             "exposure": r.get("exposure", 0.15)},
                  "clip_end": float(self.story.get("clip_end", 900.0)),
                  "face_dir": str(self.face_dir), "locations": locations,
@@ -399,6 +408,10 @@ class Director:
                  "fx": [], "objects": obj_specs, "emitters": self.emitters}
         overlays = self._bake_overlays(cam)
         shots = self._shots_info(cam, chars)
+        for sh in shots:
+            if sh.get("face_in_caption_band", 0) > 0.5 and (sh["f1"] - sh["f0"]) / self.fps > 0.8:
+                self.issues.append(f"shot {sh['name'] or sh['f0']} ({sh['f0'] / self.fps:.2f} s): face of "
+                                   f"{sh['subject']} sits under the centred caption ({sh['face_in_caption_band']:.0%})")
         bts = self.beats()
         timing = [{"t0": bt["t0"], "t1": bt["t1"], "text": b["text"], "hl": b.get("hl", []),
                    "loc": None} for bt, b in zip(bts, self.story["beats"])]

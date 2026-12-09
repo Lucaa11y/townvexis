@@ -8,6 +8,7 @@ fps = 60
 min_seconds = 28.0
 max_seconds = 40.0          # hard limit, never exceeded
 target_seconds = 35.0
+target_range = [30.0, 40.0]
 crf = 18
 preset = "medium"
 
@@ -20,6 +21,13 @@ scale = 1.0
 eevee_samples = 8
 raytrace = true        # EEVEE screen-space raytracing (off = faster)
 shadow_scale = 1.0
+# Black-dot fix (2026-12-09, docs/RENDER_ARTIFACTS.md): EEVEE soft shadows were traced with 1 ray / 4 steps;
+# with 8 TAA samples the shadow penumbra never converged -> dark salt-and-pepper dots in every shadowed
+# area (worse on dark/blue surfaces and car paint). 4 rays / 16 steps converge within the same 8 samples.
+shadow_rays = 4
+shadow_steps = 16
+shadow_jitter = true         # jittered soft shadows: the penumbra converges over the TAA samples (no dots)
+shadow_filter = 1.0
 exposure = 0.15
 workers = 1                  # parallel Blender render processes (2 helps on many-core CPUs)
 device = "auto"              # auto | cpu | gpu
@@ -42,6 +50,8 @@ emphasis = true              # meaning-based misaki stress markup (function word
 flow_punctuation = true      # inner sentence ends read as commas: no falling pitch at every period
 sentence_gap = 0.11          # pauses after tightening: clause/sentence breaks ...
 phrase_gap = 0.07            # ... and shorter phrase gaps (word edges protected, crossfaded)
+adaptive_pauses = true       # micro-pause rules (VOICE_PROFILE.md): total audible pause per boundary kind
+pause_targets = { comma = 0.10, transition = 0.15, sentence = 0.175, thought = 0.225, reveal = 0.28 }
 continuous = true            # whole script in as few model calls as possible (one intonation)
 max_chunk_chars = 380        # ~ the Kokoro limit (510 phoneme tokens); beats are not chunk borders
 max_chunk_sentences = 12
@@ -68,7 +78,31 @@ target_lufs = -14.0
 true_peak_db = -1.5
 sfx_gain_db = -8.0
 
+[formats.world]
+# WorldVexis / "In This World" (/world), binding since 2026-12-09 (Masterprompt V5): 45-55 s target,
+# 60 s absolute maximum. Shorter only if the story is still complete (QA warns below min_seconds).
+min_seconds = 45.0
+max_seconds = 60.0
+target_seconds = 50.0
+target_range = [45.0, 55.0]
+
+[formats.town]
+# TownVexis / "In This Town" (/town): the shorter [video] standard stays.
+min_seconds = 28.0
+max_seconds = 40.0
+target_seconds = 35.0
+target_range = [30.0, 40.0]
+
 [subtitles]
+# CAPTION_STANDARD.md: Single Word Centered Captions for /town AND /world (since 2026-12-09).
+# mode = "chunks" restores the old 3-word chunks (only for re-rendering old videos).
+mode = "single_word"
+single_size = 132            # px at 1080x1920, shrinks only if a long word would not fit
+single_margin_x = 70
+single_highlight = "#FFE13B" # important words (story beat "hl") yellow, everything else white
+uppercase = true
+band_half_width = 430        # caption band around (540, 960): UI widgets and key subjects keep out
+band_half_height = 110
 font = "assets/fonts/Inter-Black.otf"
 size = 92
 outline = 9

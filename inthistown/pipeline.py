@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from . import db
-from .config import ROOT, load_config, path, setup_logging
+from .config import ROOT, load_config, for_story, path, setup_logging
 
 log = logging.getLogger("pipeline")
 
@@ -119,7 +119,7 @@ class Production:
 
     # ---------------------------------------------------------------- steps
     def step_tts(self, story):
-        cfg = load_config()
+        cfg = for_story(load_config(), story)
         t = cfg["tts"]
         text = " ".join(b["text"] for b in story["beats"])
         rapid = t.get("profile") == "rapid"
@@ -129,7 +129,7 @@ class Production:
                t.get("stop_pause_min", 0.0), t.get("ellipsis_pause"),
                [b["text"] for b in story["beats"]],     # beat split changes pauses
                {k: t.get(k) for k in ("profile", "target_wpm", "emphasis", "flow_punctuation", "sentence_gap",
-                                      "phrase_gap")} if rapid else None,
+                                      "phrase_gap", "adaptive_pauses", "pause_targets")} if rapid else None,
                _code_hash("tts/rapid.py", "tts/emphasis.py", "tts/kokoro_engine.py") if rapid else None)
         if self.done("tts", h) and (self.dir / "voice.wav").exists():
             return self.jload("words.json")
@@ -148,6 +148,8 @@ class Production:
             keys = [w for b in story["beats"] for w in (b.get("hl") or [])]
             markup = E.kokoro_markup(E.analyze(spoken, keys)) if t.get("emphasis", True) else spoken
 
+        pause_report: list = []
+
         def synth(sp):
             eng.speed = sp
             a, ws = eng.synthesize(text, t["sentence_pause"],
@@ -161,7 +163,7 @@ class Production:
                                    stop_pause_min=t.get("stop_pause_min", 0.0),
                                    ellipsis_pause=t.get("ellipsis_pause"), markup=markup)
             if rapid:
-                a, ws = self._rapid_post(a, ws, t, SR)
+                a, ws = self._rapid_post(a, ws, t, SR, story, pause_report)
             return a, ws
 
         if rapid and t.get("target_wpm"):
@@ -187,25 +189,40 @@ class Production:
             from .tts.rapid import measure
             data["voice_measure"] = measure(audio, SR, text)
             data["markup"] = markup
+            data["pause_report"] = pause_report
         self.jsave("words.json", data)
         self.mark("tts", h)
         return data
 
     @staticmethod
-    def _rapid_post(audio, words, t, sr):
-        """trim lead-in -> tighten pauses -> trim tail; word times follow every cut."""
+    def _rapid_post(audio, words, t, sr, story=None, report: list | None = None):
+        """trim lead-in -> tighten pauses -> adaptive micro-pauses -> trim tail; word times follow
+        every cut and insert (VOICE_PROFILE.md "Mikropausen")."""
         from .tts import rapid as R
         a, start = R.trim_edges(audio, sr, tail=0.06, return_start=True)
         a, rep = R.tighten(a, sr, t.get("sentence_gap", 0.11), t.get("phrase_gap", 0.07))
-        a = R.trim_edges(a, sr, tail=0.06)
-        end = len(a) / sr
         for w in words:
-            w.start = round(max(0.0, min(end, rep.remap(max(0.0, w.start - start)))), 4)
-            w.end = round(max(w.start + 0.05, min(end, rep.remap(max(0.0, w.end - start)))), 4)
-        return R.level(a), words
+            w.start = max(0.0, rep.remap(max(0.0, w.start - start)))
+            w.end = max(w.start + 0.05, rep.remap(max(0.0, w.end - start)))
+        if story is not None and t.get("adaptive_pauses", True):
+            kinds = R.classify_boundaries(story["beats"])
+            if len(kinds) == len(words):
+                a, rows, remap = R.adapt_pauses(a, sr, words, kinds, t.get("pause_targets"))
+                if report is not None:
+                    report[:] = rows
+                for w in words:
+                    w.start, w.end = remap(w.start), remap(w.end)
+            else:
+                log.warning("adaptive pauses skipped: %d boundaries for %d words", len(kinds), len(words))
+        a2, s2 = R.trim_edges(a, sr, tail=0.06, return_start=True)
+        end = len(a2) / sr
+        for w in words:
+            w.start = round(max(0.0, min(end, w.start - s2)), 4)
+            w.end = round(max(w.start + 0.05, min(end, w.end - s2)), 4)
+        return R.level(a2), words
 
     def step_plan(self, story, words):
-        cfg = load_config()
+        cfg = for_story(load_config(), story)
         overrides = self.state.get("camera_overrides", {})
         directed = story.get("direction")
         code = ["plan/planner.py", "plan/anim.py", "plan/camera.py", "plan/nav.py", "world/locations.py",

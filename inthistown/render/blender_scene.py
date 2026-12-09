@@ -1579,8 +1579,8 @@ def setup_render(cfg):
         e = sc.eevee
         e.taa_render_samples = cfg.get("eevee_samples", 8)
         rt = cfg.get("raytrace", True)
-        for attr, val in (("use_shadows", True), ("use_raytracing", rt), ("shadow_resolution_scale", cfg.get("shadow_scale", 1.0)), ("shadow_ray_count", 1),
-                          ("shadow_step_count", 4), ("use_fast_gi", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
+        for attr, val in (("use_shadows", True), ("use_raytracing", rt), ("shadow_resolution_scale", cfg.get("shadow_scale", 1.0)), ("shadow_ray_count", cfg.get("shadow_rays", 4)),
+                          ("shadow_step_count", cfg.get("shadow_steps", 16)), ("use_fast_gi", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
                           ("horizon_quality", 0.5), ("use_gtao", True), ("gtao_distance", 1.5)):
             try:
                 setattr(e, attr, val)
@@ -1591,6 +1591,14 @@ def setup_render(cfg):
             e.ray_tracing_options.use_denoise = True
         except Exception:
             pass
+        for attr, val in (cfg.get("eevee_overrides") or {}).items():      # experiments / fixes from config
+            try:
+                if attr.startswith("rt."):
+                    setattr(e.ray_tracing_options, attr[3:], val)
+                else:
+                    setattr(e, attr, val)
+            except Exception as ex:
+                print("eevee override failed", attr, ex)
     elif r.engine == "CYCLES":
         sc.cycles.samples = cfg.get("cycles_samples", 32)
         sc.cycles.use_denoising = True
@@ -1666,7 +1674,13 @@ def build(scene_spec, face_dir):
     sun_ld = bpy.data.lights.new("Sun", "SUN")
     sun = bpy.data.objects.new("Sun", sun_ld)
     link(sun)
-    sun_ld.angle = math.radians(4)
+    rc = scene_spec["render"]
+    sun_ld.angle = math.radians(rc.get("sun_angle", 4))
+    try:    # soft-shadow filtering (black-dot fix, docs/RENDER_ARTIFACTS.md)
+        sun_ld.shadow_filter_radius = rc.get("shadow_filter", 1.0)
+        sun_ld.use_shadow_jitter = rc.get("shadow_jitter", False)
+    except Exception:
+        pass
     bg = build_world(scene_spec["locations"][0]["world"])
     # accent light for environment effects (alarm, golden glow...)
     acc_ld = bpy.data.lights.new("Accent", "POINT")

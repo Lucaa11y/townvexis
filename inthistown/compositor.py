@@ -73,6 +73,93 @@ def build_chunks(timing: list[dict], words_by_beat: list[list[dict]], cfg) -> li
     return chunks
 
 
+# ------------------------------------------------------------------ Single Word Centered Captions
+# CAPTION_STANDARD.md (binding since 2026-12-09 for /town and /world): exactly ONE spoken word on screen
+# at any time, every spoken word shown, centred on the frame centre (540, 960 at 1080x1920), white with a
+# black outline, important words yellow, subtle pop, no rotation, no sideways motion, no overlap.
+SINGLE_HOLD_GAP = 0.35        # a word stays until the next one starts unless the gap is longer than this
+SINGLE_TAIL = 0.22            # ... then it stays this long after its own end
+SINGLE_MIN_FRAMES = 2         # every word is visible on at least this many frames
+
+
+def is_single_word(cfg) -> bool:
+    return cfg["subtitles"].get("mode", "chunks") == "single_word"
+
+
+def build_single_words(timing: list[dict], words_by_beat: list[list[dict]], cfg, fps: int = 60,
+                       end_limit: float | None = None) -> list[dict]:
+    """One chunk per spoken word.  t0 = the word's own start (exact word timestamp); t1 = the next
+    word's start (the previous word disappears completely in the frame the next one appears).  Words
+    shorter than SINGLE_MIN_FRAMES frames borrow the missing frames from the next word's display."""
+    chunks = []
+    for bt, ws in zip(timing, words_by_beat):
+        hl = {_norm_word(p) for h in bt.get("hl", []) for p in h.split()}
+        for w in ws:
+            chunks.append({"words": [w], "hl": hl, "beat_t1": bt["t1"], "t0": float(w["start"])})
+    mf = SINGLE_MIN_FRAMES / fps
+    for i, c in enumerate(chunks):
+        w = c["words"][0]
+        if i + 1 < len(chunks):
+            nxt = chunks[i + 1]["t0"]
+            c["t1"] = nxt if nxt - w["end"] <= SINGLE_HOLD_GAP else w["end"] + SINGLE_TAIL
+        else:
+            c["t1"] = w["end"] + SINGLE_TAIL + 0.13
+            if end_limit:
+                c["t1"] = min(c["t1"], end_limit)
+        if c["t1"] - c["t0"] < mf:                      # too short to be seen: steal from the next word
+            c["t1"] = c["t0"] + mf
+            if i + 1 < len(chunks) and chunks[i + 1]["t0"] < c["t1"]:
+                chunks[i + 1]["t0"] = c["t1"]
+                chunks[i + 1]["shifted"] = round(c["t1"] - float(chunks[i + 1]["words"][0]["start"]), 4)
+    return chunks
+
+
+def single_word_color(word: str, hl: set, cfg) -> tuple:
+    sc = cfg["subtitles"]
+    n = _norm_word(word)
+    if n in hl or n.strip("$-") in hl:
+        return _hex(sc.get("single_highlight", "#FFE13B"))
+    return (255, 255, 255, 255)
+
+
+def render_single_word(chunk, cfg, W) -> Image.Image:
+    """The word on a transparent canvas whose CENTRE is the centre of the word's ink (glyphs + outline),
+    so pasting the image centred on (W/2, H/2) centres the visible word exactly."""
+    sc = cfg["subtitles"]
+    raw = chunk["words"][0]["text"]
+    word = re.sub(r"^[\"“”'‘(\[]+|[\"“”,.;:!?)\]…]+$", "", raw.replace("’", "'")) or raw
+    word = word.upper() if sc.get("uppercase", True) else word
+    size = int(sc.get("single_size", 128))
+    max_w = W - 2 * sc.get("single_margin_x", 70)
+    while True:
+        f = font(size)
+        stroke = max(6, int(sc["outline"] * size / sc["size"]))
+        l, t, r, b = f.getbbox(word, stroke_width=stroke)
+        if r - l <= max_w or size <= 60:
+            break
+        size -= 4
+    pad = 16
+    sh = 5                                                   # soft drop shadow offset (inside the padding)
+    iw, ih = (r - l) + 2 * pad, (b - t) + 2 * pad
+    im = Image.new("RGBA", (iw, ih), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    ox, oy = pad - l, pad - t
+    d.text((ox + sh * 0.6, oy + sh), word, font=f, fill=(0, 0, 0, 120), stroke_width=stroke,
+           stroke_fill=(0, 0, 0, 120))
+    d.text((ox, oy), word, font=f, fill=single_word_color(raw, chunk["hl"], cfg), stroke_width=stroke,
+           stroke_fill=(0, 0, 0, 255))
+    return im
+
+
+def single_pop(age: float) -> float:
+    """Subtle pop: 0.9 -> 1.04 -> 1.0 within 0.14 s (no rotation, no sideways motion)."""
+    if age >= 0.14:
+        return 1.0
+    if age < 0.08:
+        return 0.9 + 0.14 * ease_out(age / 0.08)
+    return 1.04 - 0.04 * (age - 0.08) / 0.06
+
+
 def word_color(word: str, hl: set, palette: list[str]):
     n = _norm_word(word)
     if n not in hl and n.strip("$-") not in hl:
@@ -348,6 +435,20 @@ _SUB_UI_STATS: dict = {}
 SUB_SLOTS = (0.62, 0.69, 0.55, 0.74, 0.48)    # preferred first; all above the YouTube UI (<= 0.75)
 
 
+def caption_box(cfg) -> tuple:
+    """Screen area the single-word captions may occupy (centred band): UI and important subjects keep
+    out of it (CAPTION_STANDARD.md)."""
+    v, sc = cfg["video"], cfg["subtitles"]
+    W, H = v["width"], v["height"]
+    hw = sc.get("band_half_width", 430)
+    hh = sc.get("band_half_height", 110)
+    return (W / 2 - hw, H / 2 - hh, W / 2 + hw, H / 2 + hh)
+
+
+def _overlap(a, b) -> bool:
+    return min(a[2], b[2]) - max(a[0], b[0]) > 2 and min(a[3], b[3]) - max(a[1], b[1]) > 2
+
+
 def _place_subtitles(chunks, imgs, ui_ovs, v, sc, fps):
     """Choose a vertical slot per subtitle chunk so it never overlaps a game UI widget.
     Measured, not assumed: the UI is drawn (off screen) for every 3rd frame of the chunk."""
@@ -400,15 +501,21 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
         n = len([w for w in bt["text"].split() if re.search(r"[A-Za-z0-9]", w)])
         words_by_beat.append(words[idx: idx + n])
         idx += n
-    chunks = build_chunks(timing, words_by_beat, cfg)
+    single = is_single_word(cfg)
     sc = cfg["subtitles"]
-    chunk_imgs = [render_chunk(c, cfg, v["width"]) for c in chunks]
+    if single:
+        chunks = build_single_words(timing, words_by_beat, cfg, fps, F / fps)
+        chunk_imgs = [render_single_word(c, cfg, v["width"]) for c in chunks]
+    else:
+        chunks = build_chunks(timing, words_by_beat, cfg)
+        chunk_imgs = [render_chunk(c, cfg, v["width"]) for c in chunks]
     overlays = plan["overlays"]
     # V5 game UI: subtitles are placed per chunk where they do not collide with the UI
     from .ui_game import draw_ui, grade
     ui_ovs = [o for o in overlays if o["type"].startswith("ui_")]
     grades = [o for o in overlays if o["type"] == "grade"]
-    chunk_y = _place_subtitles(chunks, chunk_imgs, ui_ovs, v, sc, fps) if ui_ovs else {}
+    # single-word captions never move (the composition and the UI make room for them instead)
+    chunk_y = _place_subtitles(chunks, chunk_imgs, ui_ovs, v, sc, fps) if ui_ovs and not single else {}
     widgets = [o for o in overlays if o["type"] in ("money", "countdown", "warning", "status", "rarity", "stamp",
                                                     "meter")]
     screen = [o for o in overlays if o["type"] == "screen_fx"]
@@ -429,6 +536,10 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
     sub_report = []
     y_center = int(v["height"] * sc["y_center"])
     x_center = (sc["safe_margin_x"] + (v["width"] - sc["safe_margin_x"] - 40)) / 2 + 0
+    if single:                                   # exact frame centre: X = W/2, Y = H/2
+        x_center, y_center = v["width"] / 2, v["height"] / 2
+    caption_band = caption_box(cfg) if single else None
+    ui_caption_hits = []
     prev_img = None
     missing = 0
     try:
@@ -473,13 +584,30 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
                 lower = top_bar and ov["type"] in ("stamp", "warning", "rarity")
                 draw_widget(canvas, ov, t, WIDGET_STACK_DY * canvas.size[1] if lower else 0.0)
             if ui_ovs:
-                draw_ui(canvas, ui_ovs, t)
+                ui_boxes = draw_ui(canvas, ui_ovs, t, caption_band=caption_band)
+                if single and f % 6 == 0:
+                    for b in ui_boxes:
+                        if _overlap(b, caption_band):
+                            ui_caption_hits.append(round(t, 2))
             # subtitles
             for ci, c in enumerate(chunks):
                 if c["t0"] <= t < c["t1"]:
                     img = chunk_imgs[ci]
                     age = t - c["t0"]
                     s = 1.0
+                    if single:
+                        s = single_pop(age)
+                        if abs(s - 1) > 0.005:
+                            img = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))),
+                                             Image.BILINEAR)
+                        x = int(round(x_center - img.width / 2))
+                        y = int(round(y_center - img.height / 2))
+                        canvas.alpha_composite(img, (max(0, x), max(0, y)))
+                        if age < 1 / fps or (f > 0 and not (c["t0"] <= (f - 1) / fps < c["t1"])):
+                            sub_report.append({"i": ci, "t0": c["t0"], "t1": c["t1"], "text": c["words"][0]["text"],
+                                               "x0": x, "x1": x + img.width, "y0": y, "y1": y + img.height,
+                                               "cx": x + img.width / 2, "cy": y + img.height / 2})
+                        continue
                     if age < 0.12:
                         s = 0.8 + 0.3 * math.sin(age / 0.12 * math.pi / 2) + 0.0
                     elif age < 0.2:
@@ -507,4 +635,8 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
     return {"chunks": [{"t0": c["t0"], "t1": c["t1"], "text": " ".join(w["text"] for w in c["words"])}
                        for c in chunks], "subtitle_layout": sub_report, "missing_frames": missing,
             "subtitle_ui_overlap": _SUB_UI_STATS.copy(),
+            "caption_mode": "single_word" if single else "chunks",
+            "caption_words_shifted": [{"text": c["words"][0]["text"], "by_s": c["shifted"]} for c in chunks
+                                      if c.get("shifted")] if single else [],
+            "ui_in_caption_band_t": sorted(set(ui_caption_hits)),
             "render_size": list(Image.open(next(frames_dir.glob(f"*.{ext}"))).size) if F else None}

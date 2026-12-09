@@ -777,13 +777,55 @@ WIDGETS = {"level_badge": w_level_badge, "lock_tag": w_lock_tag, "xp_pop": w_xp_
            "notify": w_notify, "tag": w_tag}
 
 
-def draw_ui(canvas: Image.Image, overlays: list, t: float) -> list:
-    """Draw all active ui_* overlays (in list order) onto canvas. Returns drawn boxes."""
+# frame-safe area for anchored widgets (a sign / tag must never be cut by the frame edge - night_chase_v1
+# "WRONG WAY" / "DAY CITY" were half outside the picture) and the YouTube UI at the bottom
+UI_SAFE = {"left": 36, "right": 36, "top": 60, "bottom_frac": 0.80}
+_UI_FIT: dict = {"moved": 0, "caption_moved": 0}
+
+
+def _fit_offset(box, W, H, band=None):
+    """(dx, dy) that moves a widget box fully into the safe frame and out of the caption band."""
+    x0, y0, x1, y1 = box
+    dx = dy = 0.0
+    lo, hi = UI_SAFE["left"], W - UI_SAFE["right"]
+    if x1 - x0 <= hi - lo:
+        if x0 < lo:
+            dx = lo - x0
+        elif x1 > hi:
+            dx = hi - x1
+    top, bot = UI_SAFE["top"], H * UI_SAFE["bottom_frac"]
+    if y0 < top:
+        dy = top - y0
+    elif y1 > bot:
+        dy = bot - y1
+    if band is not None:
+        bx0, by0, bx1, by1 = band
+        nx0, ny0, nx1, ny1 = x0 + dx, y0 + dy, x1 + dx, y1 + dy
+        if min(nx1, bx1) - max(nx0, bx0) > 2 and min(ny1, by1) - max(ny0, by0) > 2:
+            cy = (ny0 + ny1) / 2
+            up = by0 - 12 - ny1                    # move above the band ...
+            down = by1 + 12 - ny0                  # ... or below it
+            if (cy < (by0 + by1) / 2 or ny1 + down > bot) and ny0 + up >= top:
+                dy += up
+            else:
+                dy += down
+            _UI_FIT["caption_moved"] += 1
+    if dx or dy:
+        _UI_FIT["moved"] += 1
+    return dx, dy
+
+
+def draw_ui(canvas: Image.Image, overlays: list, t: float, caption_band=None) -> list:
+    """Draw all active ui_* overlays (in list order) onto canvas. Returns drawn boxes.
+
+    Every widget is drawn on its own layer and then shifted (never scaled) so that it lies completely
+    inside the safe frame and, with single-word captions, outside the caption band."""
     boxes = []
     _BADGES.clear()
     active = [o for o in overlays if o["type"].startswith("ui_") and o["t0"] <= t < o["t1"]]
     if not active:
         return boxes
+    W, H = canvas.size
     L = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     for ov in active:
         kind = ov["type"][3:]
@@ -793,19 +835,33 @@ def draw_ui(canvas: Image.Image, overlays: list, t: float) -> list:
         age = t - ov["t0"]
         left = ov["t1"] - t
         alpha = min(1.0, age / 0.08, left / 0.15) if ov.get("fade", True) else 1.0
-        if alpha >= 0.999:
-            fn(L, ov, t, age, boxes)
-        else:
-            tmp = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            fn(tmp, ov, t, age, boxes)
+        tmp = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        mine: list = []
+        fn(tmp, ov, t, age, mine)
+        if alpha < 0.999:
             a = np.array(tmp)
             a[..., 3] = (a[..., 3] * max(0.0, alpha)).astype(np.uint8)
-            L.alpha_composite(Image.fromarray(a))
+            tmp = Image.fromarray(a)
+        dx = dy = 0.0
+        if mine and not ov.get("fullscreen") and kind not in ("bp_panel", "xp_bar", "reset", "season"):
+            ub = (min(b[0] for b in mine), min(b[1] for b in mine), max(b[2] for b in mine), max(b[3] for b in mine))
+            dx, dy = _fit_offset(ub, W, H, caption_band)
+        if dx or dy:
+            bb = tmp.getbbox()
+            if bb:
+                crop = tmp.crop(bb)
+                nx, ny = int(round(bb[0] + dx)), int(round(bb[1] + dy))
+                cx0, cy0 = max(0, -nx), max(0, -ny)
+                crop = crop.crop((cx0, cy0, crop.width, crop.height))
+                L.alpha_composite(crop, (max(0, nx), max(0, ny)))
+            mine = [(b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy) for b in mine]
+        else:
+            L.alpha_composite(tmp)
+        boxes += mine
     canvas.alpha_composite(L)
     return boxes
 
 
-# ------------------------------------------------------------------ grading + bloom (V5 look)
 def grade(arr: np.ndarray, sat=1.16, contrast=1.06, warmth=0.0, bloom=0.22, lift=0.0) -> np.ndarray:
     """Colour grading on the rendered frame: saturation, gentle S-curve contrast, warmth, bloom."""
     x = arr.astype(np.float32) / 255.0

@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .config import load_config
+from .config import for_story, load_config
 from .ffmpeg import ffmpeg_exe
 
 log = logging.getLogger(__name__)
@@ -121,18 +121,46 @@ def phone_sim(wav: Path, out: Path) -> Path:
     return out
 
 
+def caption_checks(comp: dict, words: list[dict], cfg: dict) -> list[dict]:
+    """CAPTION_STANDARD.md - Single Word Centered Captions, measured on the composited layout."""
+    v = cfg["video"]
+    fps = v["fps"]
+    cx0, cy0 = v["width"] / 2, v["height"] / 2
+    out = []
+    multi = [c["text"] for c in comp["chunks"] if len(c["text"].split()) != 1]
+    out.append(C("captions: exactly one word at a time", "pass" if not multi else "fail", len(multi), str(multi[:5])))
+    lay = comp.get("subtitle_layout", [])
+    off = [s for s in lay if abs(s["cx"] - cx0) > 2 or abs(s["cy"] - cy0) > 2]
+    out.append(C("captions: centred on (W/2, H/2) within 2 px", "pass" if lay and not off else "fail",
+                 max([max(abs(s["cx"] - cx0), abs(s["cy"] - cy0)) for s in lay] or [None]) if lay else None,
+                 f"{len(lay)} words measured, {len(off)} off centre"))
+    cut = [s["text"] for s in lay if s["x0"] < 0 or s["x1"] > v["width"]]
+    out.append(C("captions: inside the frame", "pass" if not cut else "fail", len(cut), str(cut[:5])))
+    short = [c["text"] for c in comp["chunks"] if (c["t1"] - c["t0"]) * fps < 1.99]
+    out.append(C("captions: every spoken word visible >= 2 frames", "pass" if not short else "fail", len(short),
+                 str(short[:5])))
+    late = [round(c["t0"] - w["start"], 3) for c, w in zip(comp["chunks"], words) if abs(c["t0"] - w["start"]) > 1.01 / fps]
+    out.append(C("captions: each word appears on its own timestamp (<= 1 frame)", "pass" if not late else "warn",
+                 len(late), f"shifted by the 2-frame minimum: {late[:6]}"))
+    ui = comp.get("ui_in_caption_band_t", [])
+    out.append(C("captions: no UI widget inside the caption band", "pass" if not ui else "warn", len(ui), str(ui[:8])))
+    return out
+
+
 def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dict, mix: dict,
            previous_texts: list[dict]) -> dict:
-    cfg = load_config()
+    cfg = for_story(load_config(), story)
     v = cfg["video"]
     q = cfg["qa"]
     mp4 = prod_dir / "final.mp4"
     checks = []
     p = probe(mp4)
     dur = p.get("duration", 0)
-    checks.append(C("duration <= 40 s", "pass" if 0 < dur <= v["max_seconds"] + 0.05 else "fail", round(dur, 2)))
-    checks.append(C("duration >= 28 s", "pass" if dur >= v["min_seconds"] else "warn", round(dur, 2),
-                    "Short stories are allowed but the target is 30-40 s"))
+    checks.append(C(f"duration <= {v['max_seconds']:.0f} s", "pass" if 0 < dur <= v["max_seconds"] + 0.05 else "fail",
+                    round(dur, 2)))
+    checks.append(C(f"duration >= {v['min_seconds']:.0f} s", "pass" if dur >= v["min_seconds"] else "warn", round(dur, 2),
+                    "shorter is allowed only if the story stays complete; target " +
+                    "-".join(f"{x:.0f}" for x in v.get("target_range", [30, 40])) + " s"))
     checks.append(C("resolution 1080x1920", "pass" if (p.get("width"), p.get("height")) == (v["width"], v["height"])
                     else "fail", f"{p.get('width')}x{p.get('height')}"))
     checks.append(C("framerate 60 fps", "pass" if abs(p.get("fps", 0) - v["fps"]) < 0.01 else "fail", p.get("fps")))
@@ -225,11 +253,45 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
                     f"{len(sub_words)}/{len(script_words)} words"))
     ov = [i for i in range(len(comp["chunks"]) - 1) if comp["chunks"][i]["t1"] > comp["chunks"][i + 1]["t0"] + 1e-3]
     checks.append(C("no overlapping subtitles", "pass" if not ov else "fail", len(ov)))
-    sm = cfg["subtitles"]["safe_margin_x"]
-    cut = [s for s in comp["subtitle_layout"] if s["x0"] < sm - 30 or s["x1"] > v["width"] - 30]
-    checks.append(C("subtitles inside safe area", "pass" if not cut else "fail", len(cut)))
-    checks.append(C("subtitle position clear of YouTube UI", "pass" if cfg["subtitles"]["y_center"] <= 0.72 else "warn",
-                    cfg["subtitles"]["y_center"]))
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    # ---- composition with centred captions + empty areas (WorldVexis V5)
+    if cfg["subtitles"].get("mode") == "single_word":
+        bad = [f"{sh['f0'] / v['fps']:.1f}s {sh['subject']}" for sh in plan.get("shots", [])
+               if sh.get("face_in_caption_band", 0) > 0.5]
+        checks.append(C("composition: no face under the centred caption", "pass" if not bad else "warn", len(bad),
+                        str(bad[:6])))
+    try:
+        from emptiness_check import EMPTY_WARN, empty_share
+        from speckle_check import video_frames as _vf
+        es = [(i, empty_share(np.asarray(im))[0]) for i, im in _vf(mp4, 30)]
+        big = [(i, round(e, 2)) for i, e in es if e > EMPTY_WARN]
+        checks.append(C("no large empty areas (flat ground / walls > 25 % of the frame)",
+                        "pass" if not big else "human", max([e for _, e in es] or [0]),
+                        "look at these frames (floors and roads can be fine): " + str(big[:8])))
+    except Exception as ex:   # pragma: no cover
+        checks.append(C("no large empty areas", "warn", None, f"scan failed: {ex}"))
+    # ---- render artefacts: black dots / speckle (docs/RENDER_ARTIFACTS.md)
+    try:
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+        from speckle_check import GRAIN_FAIL, GRAIN_WARN, grain, video_frames
+        gr = [(i, grain(np.asarray(im))) for i, im in video_frames(mp4, 10)]
+        worst = sorted(gr, key=lambda x: -x[1])[:5]
+        gmax = max([g for _, g in gr] or [0.0])
+        checks.append(C("no black-dot / speckle render artefacts (every 10th frame, full res)",
+                        "pass" if gmax <= GRAIN_WARN else "warn" if gmax <= GRAIN_FAIL else "fail", round(gmax, 3),
+                        "worst frames (frame, % of picture): " + str([(i, round(g, 3)) for i, g in worst])))
+    except Exception as ex:   # pragma: no cover
+        checks.append(C("no black-dot / speckle render artefacts", "warn", None, f"scan failed: {ex}"))
+    if comp.get("caption_mode") == "single_word":
+        checks += caption_checks(comp, words, cfg)
+    else:
+        sm = cfg["subtitles"]["safe_margin_x"]
+        cut = [s for s in comp["subtitle_layout"] if s["x0"] < sm - 30 or s["x1"] > v["width"] - 30]
+        checks.append(C("subtitles inside safe area", "pass" if not cut else "fail", len(cut)))
+        checks.append(C("subtitle position clear of YouTube UI", "pass" if cfg["subtitles"]["y_center"] <= 0.72
+                        else "warn", cfg["subtitles"]["y_center"]))
     # ---- story
     from .story.scorer import similarity
     full = script

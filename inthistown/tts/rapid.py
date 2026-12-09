@@ -18,6 +18,7 @@ Engine-independent: works on any mono float32 take (Kokoro, Qwen3-TTS, Chatterbo
 Measurement never replaces listening: Claude cannot hear (VOICE_PROFILE.md)."""
 from __future__ import annotations
 
+import math
 import re
 import shutil
 import subprocess
@@ -309,3 +310,155 @@ def rapid_chain(a: np.ndarray, sr: int, text: str, target_wpm: float | None = No
             x, _ = tighten(x, sr, sentence_gap, phrase_gap)
     x = trim_edges(x, sr, tail=0.06)
     return level(x), info
+
+
+# ------------------------------------------------------------------ adaptive micro-pauses (2026-12-09)
+# VOICE_PROFILE.md "Mikropausen" (binding for /town and /world): the TOTAL audible pause at every word
+# boundary is set to a target that depends on what the boundary means.  Pauses that are already right are
+# left alone (no extra pause on top of the TTS's own pause); too long -> middle cut, too short -> silence
+# inserted in the middle of the existing gap.  Word boundaries without punctuation keep the tightened
+# rapid-fire gap.  Scene changes get NO extra pause.
+PAUSE_TARGETS = {"comma": 0.10, "transition": 0.15, "sentence": 0.175, "thought": 0.225, "reveal": 0.28}
+PAUSE_MAX = 0.30
+TRANSITION_WORDS = {"but", "so", "then", "instead", "until", "because", "when", "while", "yet", "still",
+                    "now", "suddenly", "within", "after", "before", "except", "unless", "which", "and then"}
+
+
+def _bare(w: str) -> str:
+    return re.sub(r"[^a-z']", "", w.lower())
+
+
+def classify_boundaries(beats: list[dict]) -> list[str | None]:
+    """Kind of pause after every spoken word of the script (None = ordinary word gap).
+
+    beats: story beats ({"text", "phase", optional "pause_before": comma|transition|sentence|thought|
+    reveal|none}).  Rules: ',' ';' -> comma, or transition when the next word is a connector (but, so,
+    then, instead ...); '.' '!' '?' -> sentence; a sentence end where the story phase changes -> thought
+    (a new idea); '...' ':' and dashes -> reveal; a beat's own pause_before overrides the boundary before
+    it.  The last word gets None (the take ends there)."""
+    toks = []          # (display token, beat index)
+    for bi, b in enumerate(beats):
+        for w in b["text"].split():
+            if re.search(r"[A-Za-z0-9]", w):
+                toks.append((w, bi))
+            elif toks:                       # a lone dash / ellipsis attaches to the previous word
+                toks[-1] = (toks[-1][0] + w, toks[-1][1])
+    kinds: list[str | None] = []
+    for i, (w, bi) in enumerate(toks):
+        if i == len(toks) - 1:
+            kinds.append(None)
+            continue
+        nxt, nbi = toks[i + 1]
+        k = None
+        if re.search(r"(\.\.\.|…|:|—|–| -)$", w) or w.endswith("--"):
+            k = "reveal"
+        elif re.search(r"[.!?][\"”')\]]*$", w):
+            k = "sentence"
+            if nbi != bi and beats[nbi].get("phase") != beats[bi].get("phase"):
+                k = "thought"
+        elif re.search(r"[,;][\"”')\]]*$", w):
+            k = "transition" if _bare(nxt) in TRANSITION_WORDS else "comma"
+        if nbi != bi and beats[nbi].get("pause_before"):
+            pb = beats[nbi]["pause_before"]
+            k = None if pb == "none" else pb
+        kinds.append(k)
+    return kinds
+
+
+@dataclass
+class PauseEdit:
+    pos: int          # sample position in the input
+    delta: int        # >0 insert that many zeros, <0 remove that many samples starting at pos
+
+
+def _gap_run(db: np.ndarray, th: float, t0: float, t1: float) -> tuple[float, float] | None:
+    """Longest quiet run (s, e) inside [t0, t1]."""
+    i0, i1 = max(0, int(t0 / FRAME)), min(len(db), int(math.ceil(t1 / FRAME)))
+    best, s = None, None
+    for i in range(i0, i1 + 1):
+        q = i < i1 and db[i] < th
+        if q and s is None:
+            s = i
+        elif not q and s is not None:
+            if best is None or i - s > best[1] - best[0]:
+                best = (s, i)
+            s = None
+    return (best[0] * FRAME, best[1] * FRAME) if best else None
+
+
+def adapt_pauses(a: np.ndarray, sr: int, words: list, kinds: list[str | None], targets: dict | None = None,
+                 tol: float = 0.02) -> tuple[np.ndarray, list[dict], callable]:
+    """Set the audible pause after every classified word to its target.  words: objects or dicts with
+    start/end (s).  Returns (audio, report rows, remap(t) for word times)."""
+    T = {**PAUSE_TARGETS, **(targets or {})}
+    db = _frames_db(a, sr)
+    th = silence_threshold_db(a, sr)
+    edits: list[PauseEdit] = []
+    rows = []
+
+    def ws(w, k):
+        return float(w[k] if isinstance(w, dict) else getattr(w, k))
+    for i, kind in enumerate(kinds[:len(words) - 1]):
+        if not kind:
+            continue
+        tgt = min(PAUSE_MAX, float(T[kind]))
+        e_i, s_n = ws(words[i], "end"), ws(words[i + 1], "start")
+        run = _gap_run(db, th, min(e_i, s_n) - 0.08, max(e_i, s_n) + 0.08)
+        gap = (run[1] - run[0]) if run else 0.0
+        row = {"after": (words[i]["text"] if isinstance(words[i], dict) else words[i].text), "kind": kind,
+               "target": round(tgt, 3), "before": round(gap, 3)}
+        if run and gap > tgt + tol:                                  # too long: remove the middle
+            mid = (run[0] + run[1]) / 2
+            cut = gap - tgt
+            edits.append(PauseEdit(int((mid - cut / 2) * sr), -int(cut * sr)))
+            row["action"] = "cut"
+        elif gap < tgt - tol:                                        # too short: add silence
+            if run:
+                pos = (run[0] + run[1]) / 2
+            else:                                                    # no quiet frame: quietest point
+                i0, i1 = int(min(e_i, s_n) / FRAME) - 6, int(max(e_i, s_n) / FRAME) + 6
+                i0, i1 = max(0, i0), min(len(db), max(i0 + 1, i1))
+                pos = (i0 + int(np.argmin(db[i0:i1])) + 0.5) * FRAME
+            edits.append(PauseEdit(int(pos * sr), int((tgt - gap) * sr)))
+            row["action"] = "insert"
+        else:
+            row["action"] = "keep"
+        rows.append(row)
+    edits.sort(key=lambda e: e.pos)
+    pieces, last = [], 0
+    fl = int(0.004 * sr)
+    x = a.astype(np.float32)
+    for e in edits:
+        if e.pos < last:
+            continue
+        head = x[last:e.pos].copy()
+        if e.delta > 0:
+            if fl and len(head) > fl:
+                head[-fl:] *= np.linspace(1, 0, fl, dtype=np.float32)
+            pieces += [head, np.zeros(e.delta, np.float32)]
+            last = e.pos
+            if fl and last + fl < len(x):
+                x = x.copy() if x is a else x
+                x[last:last + fl] *= np.linspace(0, 1, fl, dtype=np.float32)
+        else:
+            pieces.append(head)
+            last = e.pos - e.delta
+    pieces.append(x[last:])
+    out = np.concatenate(pieces)
+
+    def remap(t: float) -> float:
+        p = t * sr
+        d = 0
+        for e in edits:
+            if e.pos >= p:
+                break
+            d += e.delta if e.delta > 0 else -min(-e.delta, p - e.pos)
+        return (p + d) / sr
+    # measure what the listener now hears
+    db2 = _frames_db(out, sr)
+    th2 = silence_threshold_db(out, sr)
+    for r, (i, kind) in zip(rows, [(i, k) for i, k in enumerate(kinds[:len(words) - 1]) if k]):
+        e_i, s_n = remap(ws(words[i], "end")), remap(ws(words[i + 1], "start"))
+        run = _gap_run(db2, th2, min(e_i, s_n) - 0.08, max(e_i, s_n) + 0.08)
+        r["after_s"] = round((run[1] - run[0]) if run else 0.0, 3)
+    return out, rows, remap

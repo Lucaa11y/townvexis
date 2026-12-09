@@ -1367,7 +1367,7 @@ class Planner:
             "render": {"width": v["width"], "height": v["height"], "fps": v["fps"], "scale": r["scale"],
                        "engine": r["engine"], "eevee_samples": r["eevee_samples"], "device": r["device"],
                        "frame_format": r["frame_format"], "jpeg_quality": r["jpeg_quality"],
-                       "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0),
+                       "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0), "shadow_rays": r.get("shadow_rays", 4), "shadow_steps": r.get("shadow_steps", 16), "shadow_jitter": r.get("shadow_jitter", True), "shadow_filter": r.get("shadow_filter", 1.0), "eevee_overrides": r.get("eevee_overrides", {}),
                        "exposure": r.get("exposure", 0.15)},
             "face_dir": str(self.face_dir),
             "locations": [self.locs[n] for n in self.loc_order],
