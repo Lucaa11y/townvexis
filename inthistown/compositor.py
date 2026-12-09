@@ -489,7 +489,7 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
               progress=None, preview=False) -> dict:
     cfg = load_config()
     v = cfg["video"]
-    W, H, fps = v["width"], v["height"], v["fps"]
+    W, H, fps = v["width"], v["height"], int(plan.get("fps") or v["fps"])     # the plan's frame rate wins
     if preview:
         W, H = W // 2, H // 2
     F = plan["frames"]

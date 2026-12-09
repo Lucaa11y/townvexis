@@ -209,3 +209,8 @@ Menschen), Musikrechte (Content ID, siehe KNOWN_ISSUES.md).
 * Musikrechte klären, bevor ein Video hochgeladen wird.
 * Echte Requisiten (Blumen, Pfefferglas) statt generischem Item.
 * GitHub: Das Anlegen des Repos ist aus dieser Umgebung nicht möglich (HTTP 403); Git ist lokal.
+
+### 2026-12-09 ocean_sky_v1 finished
+50.2 s, 1080x1920, **30 FPS** (Luca, render time: 1507 instead of 3013 frames; per story `"fps": 30`,
+plan.json carries fps for compositor/QA). QA 37 pass / 2 warn / 1 fail (speckle false positive, see
+KNOWN_ISSUES) / 4 human. Package: `TownVexis/output/2026-12-09_1800_in_this_world_ocean_is_above_the_sky_v1`.

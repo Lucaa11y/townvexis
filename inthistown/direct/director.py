@@ -464,7 +464,7 @@ class Director:
         anim = {"chars": chars, "camera": cam, "env": env, "loc_index": li, "loc_index2": li2, "loc_mix": mix,
                 "objs": objs}
         plan = {"overlays": overlays, "sfx": sorted(self.sfx_events, key=lambda e: e["t"]), "shots": shots,
-                "timing": timing, "duration": self.duration, "frames": self.F, "issues": self.issues,
+                "timing": timing, "duration": self.duration, "frames": self.F, "fps": self.fps, "issues": self.issues,
                 "cast": self.cast, "punches": [], "dynamics": self._dynamics(shots, overlays),
                 "interactions": interactions, "directed": True}
         return {"scene": scene, "anim": anim, **plan}

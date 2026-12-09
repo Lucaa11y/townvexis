@@ -91,3 +91,7 @@
 * Git ist nur lokal (kein Remote). Speichern auf dem PC des Nutzers per Remote Control war nicht
   möglich (kein Ordner sichtbar); alles liegt im Container unter `/home/user/inthistown`.
 * Claude kann nicht hören: Stimme, Mix und SFX sind nur gemessen (LUFS, Abstand, ASR), nicht gehört.
+
+### Speckle-QA: false positive on rope nets (2026-12-09)
+`tools/speckle_check.py` grain metric flags fine repeated lines (rope nets in ocean_sky, 0.8-1.2 %) as noise.
+Checked by eye at full res: nets and window strips, no black dots. Open: line-aware grain metric.

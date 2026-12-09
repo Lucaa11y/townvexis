@@ -266,6 +266,7 @@ class Production:
         for k in ("directed", "interactions"):
             if k in res:
                 plan[k] = res[k]
+        plan["fps"] = int(res.get("fps") or cfg["video"]["fps"])     # per-story frame rate (compositor/QA)
         self.jsave("plan.json", plan)
         # a new plan means old frames are invalid
         if (self.dir / "frames").exists() and self.state["steps"].get("plan") not in (None, h):

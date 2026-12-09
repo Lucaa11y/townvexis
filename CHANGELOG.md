@@ -125,3 +125,6 @@ Action-Animation, Schnittrhythmus, Vorschaubogen. Details: `docs/REVISION.md`.
 
 ## V1
 Erste Version: Story-Kits, Kokoro-TTS, Blender-Render, Mix, Untertitel, QA, Web-App.
+
+- 2026-12-09: per-story frame rate (`"fps"` in the story JSON, `config.for_story`), plan.json stores fps,
+  compositor uses the plan's fps.

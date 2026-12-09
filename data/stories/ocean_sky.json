@@ -1,6 +1,7 @@
 {
  "id": "ocean_sky",
  "format": "world",
+ "fps": 30,
  "theme": "surreal world",
  "categories": [
   "surreal",

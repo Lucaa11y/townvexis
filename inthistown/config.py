@@ -45,12 +45,15 @@ def for_story(cfg: dict, story: dict | None) -> dict:
     from [formats.<format>] (config/default.toml).  /world: 45-55 s target, 60 s hard maximum;
     /town keeps the shorter [video] defaults."""
     fmt = (story or {}).get("format", "town")
-    over = cfg.get("formats", {}).get(fmt)
-    if not over:
+    over = cfg.get("formats", {}).get(fmt) or {}
+    fps = (story or {}).get("fps") or over.get("fps")       # per story / per format frame rate (e.g. 30)
+    if not over and not fps:
         return cfg
     out = copy.deepcopy(cfg)
     out["video"].update({k: v for k, v in over.items() if k in ("min_seconds", "max_seconds", "target_seconds",
                                                                 "target_range")})
+    if fps:
+        out["video"]["fps"] = int(fps)
     out["format"] = fmt
     return out
 
