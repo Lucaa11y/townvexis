@@ -705,7 +705,7 @@ def direct(D):
     D.sfx(t_raise + 0.5, "baby_cry", -4)
     D.ui("notify", t_raise - 0.1, T_END, anchor=lambda t: baby.head(t) + np.array([0, 0, 1.2]),
          lines=["NEW QUEST", "RAISE YOUR DAD", "TIME LEFT: 18 YEARS"], reveal=[0.0, 0.25, t_himself - t_raise + 0.1],
-         lift=0.0, scale=0.85)
+         lift=2.6, scale=0.85)
     D.sfx(t_raise - 0.1, "notify")
     D.sfx(t_himself, "ui_pop", -3)
     D.sfx(S9, "amb_room", dur=T_END - S9 + 0.1)

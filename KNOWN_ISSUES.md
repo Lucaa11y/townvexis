@@ -79,3 +79,16 @@
 * Git ist nur lokal (kein Remote). Speichern auf dem PC des Nutzers per Remote Control war nicht
   möglich (kein Ordner sichtbar); alles liegt im Container unter `/home/user/inthistown`.
 * Claude kann nicht hören: Stimme, Mix und SFX sind nur gemessen (LUFS, Abstand, ASR), nicht gehört.
+
+## V6.1 (2026-12-09, upgrade_parents_v1)
+* Blender/Vulkan on the GTX 1650 crashes now and then (VK_ERROR_DEVICE_LOST, exit 3221225477) and can leave
+  black frames; the pipeline resumes, but black frames must be found by eye or with a brightness scan,
+  deleted, and re-rendered (drop `steps.render` from `state.json`, then `resume`).
+* A render dies when the Claude session on the PC goes offline (token limit); `resume` continues.
+* ASR subtitle-sync check warns at a 0.15 s median offset (Kokoro word-end lag); captions are frame-exact
+  to the TTS word times.
+* `caption_cover` in the planner only checks the shot subject; other faces are checked by QA afterwards.
+* Game UI is pushed out of the caption band automatically (`ui_game.CAPTION_KEEPOUT`), which can move it
+  over a face: give big object-anchored boxes a `lift` so they sit above the band.
+* Leftover empty folder `C:\output\upgrade_parents_v1\preview\frames` (relative-path preview bug, fixed);
+  delete it by hand.

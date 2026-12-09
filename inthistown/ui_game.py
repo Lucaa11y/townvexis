@@ -962,6 +962,39 @@ def w_dialog(L, ov, t, age, out):
 WIDGETS.update({"points": w_points, "stat_panel": w_stat_panel, "dialog": w_dialog})
 
 
+# V6.1 single-word captions: the caption never moves, so game UI is pushed out of this band (px, y0..y1).
+# Set by the compositor in single-word mode; None = no keep-out (chunk captions place themselves).
+CAPTION_KEEPOUT: tuple | None = None
+
+
+def _keepout_shift(bxs) -> int:
+    """Vertical shift (px) that moves a widget's boxes out of CAPTION_KEEPOUT: up if the widget's centre
+    is above the band centre, else down. 0 when it does not touch the band."""
+    bxs = [b for b in bxs if len(b) >= 4]
+    if not bxs:
+        return 0
+    y0, y1 = CAPTION_KEEPOUT
+    top, bot = min(b[1] for b in bxs), max(b[3] for b in bxs)
+    if bot <= y0 or top >= y1:
+        return 0
+    return int(round(y0 - bot)) if (top + bot) / 2 < (y0 + y1) / 2 else int(round(y1 - top))
+
+
+def _inside_shift(bxs, width: int, margin: int = 24) -> int:
+    """Horizontal shift (px) that keeps an object-anchored widget fully inside the frame."""
+    bxs = [b for b in bxs if len(b) >= 4]
+    if not bxs:
+        return 0
+    l, r = min(b[0] for b in bxs), max(b[2] for b in bxs)
+    if r - l > width - 2 * margin:
+        return 0
+    if l < margin:
+        return int(round(margin - l))
+    if r > width - margin:
+        return int(round(width - margin - r))
+    return 0
+
+
 def draw_ui(canvas: Image.Image, overlays: list, t: float) -> list:
     """Draw all active ui_* overlays (in list order) onto canvas. Returns drawn boxes."""
     boxes = []
@@ -978,14 +1011,26 @@ def draw_ui(canvas: Image.Image, overlays: list, t: float) -> list:
         age = t - ov["t0"]
         left = ov["t1"] - t
         alpha = min(1.0, age / 0.08, left / 0.15) if ov.get("fade", True) else 1.0
-        if alpha >= 0.999:
+        if alpha >= 0.999 and not CAPTION_KEEPOUT:
             fn(L, ov, t, age, boxes)
-        else:
-            tmp = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            fn(tmp, ov, t, age, boxes)
+            continue
+        tmp = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        n0 = len(boxes)
+        fn(tmp, ov, t, age, boxes)
+        dy = _keepout_shift(boxes[n0:]) if CAPTION_KEEPOUT else 0
+        dx = _inside_shift(boxes[n0:], canvas.size[0]) if CAPTION_KEEPOUT else 0
+        if dy or dx:
+            moved = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+            moved.paste(tmp, (dx, dy))
+            tmp = moved
+            for i in range(n0, len(boxes)):
+                b = boxes[i]
+                boxes[i] = (b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy) + tuple(b[4:])
+        if alpha < 0.999:
             a = np.array(tmp)
             a[..., 3] = (a[..., 3] * max(0.0, alpha)).astype(np.uint8)
-            L.alpha_composite(Image.fromarray(a))
+            tmp = Image.fromarray(a)
+        L.alpha_composite(tmp)
     canvas.alpha_composite(L)
     return boxes
 

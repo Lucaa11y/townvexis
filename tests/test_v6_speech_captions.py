@@ -137,3 +137,16 @@ def test_town_retention_windows():
     assert WE.retention_check(st, fmt="town")["ok"]
     st["retention"][3]["t"] = 27.0                    # the big surprise must land between 15 and 25 s
     assert not WE.retention_check(st, fmt="town")["ok"]
+
+
+def test_ui_pushed_out_of_caption_band():
+    from PIL import Image
+    from inthistown import ui_game
+    ov = {"type": "ui_tag", "t0": 0.0, "t1": 2.0, "text": "COOKING MAX", "f0": 0,
+          "track": [(540.0, 960.0, 120.0, True)] * 200}
+    ui_game.CAPTION_KEEPOUT = (850, 1070)
+    try:
+        boxes = ui_game.draw_ui(Image.new("RGBA", (1080, 1920)), [ov], 1.0)
+    finally:
+        ui_game.CAPTION_KEEPOUT = None
+    assert boxes and all(b[3] <= 850 or b[1] >= 1070 for b in boxes)

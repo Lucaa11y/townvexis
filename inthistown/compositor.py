@@ -506,7 +506,9 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
     sc = cfg["subtitles"]
     single = sc.get("mode", "single_word") == "single_word"
     overlays = plan["overlays"]
+    from . import ui_game
     from .ui_game import draw_ui, grade
+    ui_game.CAPTION_KEEPOUT = tuple(sc.get("ui_keepout_px", (850, 1070))) if single else None
     ui_ovs = [o for o in overlays if o["type"].startswith("ui_")]
     grades = [o for o in overlays if o["type"] == "grade"]
     if single:
