@@ -1,0 +1,275 @@
+{
+ "id": "ocean_sky",
+ "format": "world",
+ "theme": "surreal world",
+ "categories": [
+  "surreal",
+  "civilization",
+  "nature",
+  "planetary transformation"
+ ],
+ "title": "The Ocean Is Above the Sky",
+ "logline": "In a world where the ocean hangs above the sky, cities live looking up - until the sky cracks, the ocean falls, and humans and sea creatures end up sharing one floating world.",
+ "rule": "the ocean is above the sky",
+ "rule_words": [
+  "ocean",
+  "sky",
+  "whales",
+  "sharks",
+  "saltwater",
+  "clouds",
+  "nets",
+  "waves",
+  "crack",
+  "falling",
+  "floated",
+  "sea"
+ ],
+ "pattern": "W13",
+ "patterns": [
+  "W13",
+  "W1",
+  "W14"
+ ],
+ "direction": "ocean_sky",
+ "user_script": true,
+ "user_idea": "In this world, the ocean is above the sky (Luca, Masterprompt V5 - binding)",
+ "clip_end": 3000,
+ "tail": 0.6,
+ "ending_type": "transformation into a shared world (humans and sea creatures live together)",
+ "world_dossier": {
+  "mechanics": "A complete ocean floats a few hundred metres above the clouds; its underside is a moving water surface. Fish, sharks and whales swim in it, and saltwater and the odd fish drip down.",
+  "people": "Humans have lived under the sky ocean for generations: nobody looks up any more, whale shadows are weather.",
+  "cities": "Dense cities built for looking up: tall towers with docks for flying boats, giant nets strung between towers, a funnel and a water tank on every roof.",
+  "society": "Sky fishermen are the most respected job; school kids carry steel umbrellas because sometimes a fish falls.",
+  "technology": "Wooden flying boats with propellers, rooftop water funnels, winches and sky nets that reach the surface above.",
+  "everyday": "Rain is salty, fish fall like hail, a whale shadow passing over your house is a normal Tuesday.",
+  "dangers": "Falling fish, and the day the sky breaks.",
+  "solutions": "When the ocean falls, cities turn into floating platforms, cars become rafts, bridges become floating roads.",
+  "absurd": "Whales end up working as buses and sharks as delivery drivers.",
+  "imbalance": "A crack rips across the sky and the whole ocean comes down; the sea creatures turn out to be friendly and both worlds merge into one floating water civilisation."
+ },
+ "world": [
+  "whales and sharks swim over every city",
+  "it rains saltwater instead of rain",
+  "every rooftop has a giant funnel and a tank",
+  "sky fishermen fly wooden boats up to the surface",
+  "giant nets hang between the towers",
+  "fish sometimes fall, kids carry steel umbrellas",
+  "whale shadows cross the streets like clouds",
+  "nobody looks up any more",
+  "a crack rips across the sky",
+  "cars tied into rafts, buildings bolted onto barrels",
+  "bridges become floating roads",
+  "whales carry people like buses",
+  "sharks deliver packages",
+  "kids learn to swim before they can walk"
+ ],
+ "swap_test": "Without an ocean above the sky there are no rooftop funnels, no sky fishermen, no falling fish, no crack, no falling ocean and no shared floating world - nothing of the plot is left.",
+ "visual_gags": [
+  "a whale shadow sliding over a dense city while nobody looks up",
+  "kids walking to school under steel umbrellas while a fish bounces off one",
+  "a sky fisherman's net coming down full of fish",
+  "a crack tearing across the water surface above the city",
+  "waterfalls taller than skyscrapers pouring into the avenues",
+  "a whale swimming down a flooded avenue with people sitting on its back",
+  "a shark in a delivery cap carrying a parcel",
+  "final wide shot: floating city islands, bridges, boats, whales, an empty clear sky"
+ ],
+ "cast": [
+  {
+   "id": "me"
+  },
+  {
+   "id": "mom"
+  },
+  {
+   "id": "dad"
+  },
+  {
+   "id": "teacher"
+  }
+ ],
+ "seed": 29,
+ "beats": [
+  {
+   "text": "In this world, the ocean is above the sky, so whales and sharks swim over every city.",
+   "phase": "hook",
+   "hl": [
+    "ocean",
+    "above",
+    "sky",
+    "whales",
+    "sharks"
+   ]
+  },
+  {
+   "text": "Instead of rain, saltwater drips from the clouds, so every rooftop has a giant funnel to catch it.",
+   "phase": "demo",
+   "hl": [
+    "saltwater",
+    "funnel"
+   ]
+  },
+  {
+   "text": "Sky fishermen fly wooden boats up to the surface and drop their nets straight into the waves.",
+   "phase": "demo",
+   "hl": [
+    "fishermen",
+    "boats",
+    "nets",
+    "waves"
+   ]
+  },
+  {
+   "text": "Sometimes a fish falls out, so kids walk to school with umbrellas made of steel.",
+   "phase": "consequence",
+   "hl": [
+    "fish",
+    "steel"
+   ]
+  },
+  {
+   "text": "And nobody looks up anymore, because a whale passing over your house is just a normal Tuesday.",
+   "phase": "consequence",
+   "hl": [
+    "nobody",
+    "whale",
+    "Tuesday"
+   ]
+  },
+  {
+   "text": "But one morning, a crack ripped across the entire sky.",
+   "phase": "event",
+   "hl": [
+    "crack",
+    "entire",
+    "sky"
+   ]
+  },
+  {
+   "text": "And the ocean started falling.",
+   "phase": "event",
+   "hl": [
+    "ocean",
+    "falling"
+   ]
+  },
+  {
+   "text": "Waterfalls taller than skyscrapers crashed into the streets, and every city had minutes to react.",
+   "phase": "escalation",
+   "hl": [
+    "waterfalls",
+    "skyscrapers",
+    "minutes"
+   ]
+  },
+  {
+   "text": "People tied cars into rafts, bolted houses onto barrels, and turned bridges into floating roads.",
+   "phase": "escalation",
+   "hl": [
+    "rafts",
+    "barrels",
+    "floating"
+   ]
+  },
+  {
+   "text": "Then something even stranger happened.",
+   "phase": "twist",
+   "hl": [
+    "stranger"
+   ]
+  },
+  {
+   "text": "The whales didn't attack anyone.",
+   "phase": "twist",
+   "hl": [
+    "whales",
+    "attack"
+   ]
+  },
+  {
+   "text": "They swam down the flooded avenues, carrying people on their backs like buses.",
+   "phase": "twist",
+   "hl": [
+    "carrying",
+    "buses"
+   ]
+  },
+  {
+   "text": "Within months, every city was floating, sharks became delivery drivers, and kids learned to swim before they could walk.",
+   "phase": "resolution",
+   "hl": [
+    "floating",
+    "delivery",
+    "swim"
+   ]
+  },
+  {
+   "text": "For the first time in history, humans and sea creatures shared the same home.",
+   "phase": "resolution",
+   "hl": [
+    "humans",
+    "sea",
+    "same",
+    "home"
+   ]
+  }
+ ],
+ "retention": [
+  {
+   "kind": "hook",
+   "t": 0.0,
+   "at_word": "In",
+   "what": "whales and sharks swim over a dense city (first frame, the water surface fills the sky)"
+  },
+  {
+   "kind": "first_consequence",
+   "t": 5.0,
+   "at_word": "Instead",
+   "what": "saltwater drips into rooftop funnels"
+  },
+  {
+   "kind": "development",
+   "t": 10.0,
+   "at_word": "Sky",
+   "what": "flying fishing boats rise to the surface and drop nets"
+  },
+  {
+   "kind": "rehook",
+   "t": 15.5,
+   "at_word": "Sometimes",
+   "what": "a fish falls and bounces off a kid's steel umbrella"
+  },
+  {
+   "kind": "big_moment",
+   "t": 22.5,
+   "at_word": "crack",
+   "what": "a crack rips across the whole sky ocean"
+  },
+  {
+   "kind": "new_question",
+   "t": 25.0,
+   "at_word": "falling",
+   "what": "the ocean falls - how does anyone survive?"
+  },
+  {
+   "kind": "escalation",
+   "t": 30.5,
+   "at_word": "People",
+   "what": "cars tied into rafts, houses on barrels, floating bridges"
+  },
+  {
+   "kind": "twist",
+   "t": 35.5,
+   "at_word": "whales",
+   "what": "the whales do not attack - they carry people like buses"
+  },
+  {
+   "kind": "resolution",
+   "t": 42.0,
+   "at_word": "Within",
+   "what": "floating cities, sharks as couriers, kids swimming, empty clear sky"
+  }
+ ]
+}

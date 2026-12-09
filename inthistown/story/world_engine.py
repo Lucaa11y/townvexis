@@ -70,11 +70,15 @@ WORLD_GENERIC_LIMIT = 1           # one marker is already one too many for a wor
 STRUCTURE = ["hook", "demo", "consequence", "event", "twist", "escalation", "resolution"]
 REQUIRED_PHASES = {"hook", "event", "twist", "resolution"}
 
-# sections 12-15: retention targets (both formats) - window (s) by which each moment must have happened
-RETENTION_TARGETS = {"hook": 2.0, "first_consequence": 8.0, "development": 14.0, "big_moment": 19.5,
-                     "new_question": 23.5, "resolution": 40.0}
-IDEAL_SECONDS = (25.0, 32.0)
-MAX_SECONDS = 40.0
+# Retention targets for WorldVexis (Masterprompt V5, 2026-12-09, binding for every /world video): longer
+# videos (45-55 s, max 60) with hook -> worldbuilding -> everyday -> trigger -> escalation -> twist -> new
+# world.  Window (s) by which each moment must have happened.
+RETENTION_TARGETS = {"hook": 2.0, "first_consequence": 8.0, "development": 14.0, "big_moment": 25.0,
+                     "new_question": 30.0, "twist": 45.0, "resolution": 58.0}
+REHOOK_MAX_GAP = 12.0             # a stronger moment at least every 8-12 s (no slump at 15-25 s / after 30 s)
+IDEAL_SECONDS = (45.0, 55.0)
+MIN_SECONDS = 40.0                # below 45 s only if the story stays complete; below 40 s it is too thin
+MAX_SECONDS = 60.0
 WORDS_PER_SECOND = 3.75           # Rapid-Fire voice (K4, 226 WPM measured on the PC), planning before TTS only
 
 
@@ -115,7 +119,11 @@ def retention_check(story: dict, words: list[dict] | None = None) -> dict:
         out.append({**m, "t": None if t is None else round(float(t), 2), "limit": lim, "ok": good})
     kinds = {m.get("kind") for m in plan}
     missing = [k for k in ("hook", "big_moment", "resolution") if k not in kinds]
-    return {"ok": ok and not missing, "moments": out, "missing": missing}
+    ts = sorted(m["t"] for m in out if m["t"] is not None)
+    gaps = [round(b - a, 2) for a, b in zip(ts, ts[1:])]
+    slump = [g for g in gaps if g > REHOOK_MAX_GAP]
+    return {"ok": ok and not missing and not slump, "moments": out, "missing": missing, "max_gap": max(gaps or [0]),
+            "slumps": slump}
 
 
 def world_story_gates(story: dict, used: list[dict] | None = None, words: list[dict] | None = None) -> dict:
@@ -144,10 +152,13 @@ def world_story_gates(story: dict, used: list[dict] | None = None, words: list[d
     sec = est_seconds(story)
     if sec > MAX_SECONDS - 1:
         probs.append(f"too long: ~{sec} s planned (max {MAX_SECONDS})")
+    if sec < MIN_SECONDS and not story.get("short_ok"):
+        probs.append(f"too short for /world: ~{sec} s planned (target {IDEAL_SECONDS[0]:.0f}-{IDEAL_SECONDS[1]:.0f} s)")
     rc = retention_check(story, words)
     if not rc["ok"]:
         bad = [f"{m['kind']} at {m['t']} s (limit {m['limit']})" for m in rc["moments"] if not m["ok"]]
-        probs.append("retention plan: " + ", ".join(bad + [f"missing {k}" for k in rc["missing"]]))
+        probs.append("retention plan: " + ", ".join(bad + [f"missing {k}" for k in rc["missing"]] +
+                                                     [f"{g} s without a rehook (max {REHOOK_MAX_GAP})" for g in rc["slumps"]]))
     if used:
         for u in used:
             if u.get("id") != story.get("id") and town._overlap(u.get("rule", "") or "", story.get("rule", "")) > 0.6:

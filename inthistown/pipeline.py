@@ -207,11 +207,17 @@ class Production:
         if story is not None and t.get("adaptive_pauses", True):
             kinds = R.classify_boundaries(story["beats"])
             if len(kinds) == len(words):
-                a, rows, remap = R.adapt_pauses(a, sr, words, kinds, t.get("pause_targets"))
+                a, rows, remap, snaps = R.adapt_pauses(a, sr, words, kinds, t.get("pause_targets"))
                 if report is not None:
                     report[:] = rows
                 for w in words:
                     w.start, w.end = remap(w.start), remap(w.end)
+                for i, (pe, ps) in snaps.items():          # word edges sit exactly on the real pause
+                    words[i].end = max(words[i].start + 0.05, pe)
+                    words[i + 1].start = ps
+                    words[i + 1].end = max(words[i + 1].end, ps + 0.05)
+                    if i + 2 < len(words):
+                        words[i + 1].end = min(words[i + 1].end, words[i + 2].start)
             else:
                 log.warning("adaptive pauses skipped: %d boundaries for %d words", len(kinds), len(words))
         a2, s2 = R.trim_edges(a, sr, tail=0.06, return_start=True)

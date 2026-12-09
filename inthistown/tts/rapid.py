@@ -387,7 +387,7 @@ def _gap_run(db: np.ndarray, th: float, t0: float, t1: float) -> tuple[float, fl
 
 
 def adapt_pauses(a: np.ndarray, sr: int, words: list, kinds: list[str | None], targets: dict | None = None,
-                 tol: float = 0.02) -> tuple[np.ndarray, list[dict], callable]:
+                 tol: float = 0.02) -> tuple:
     """Set the audible pause after every classified word to its target.  words: objects or dicts with
     start/end (s).  Returns (audio, report rows, remap(t) for word times)."""
     T = {**PAUSE_TARGETS, **(targets or {})}
@@ -454,11 +454,18 @@ def adapt_pauses(a: np.ndarray, sr: int, words: list, kinds: list[str | None], t
                 break
             d += e.delta if e.delta > 0 else -min(-e.delta, p - e.pos)
         return (p + d) / sr
-    # measure what the listener now hears
+    # measure what the listener now hears, and snap the word edges of every punctuated boundary to the
+    # real pause (Kokoro's duration-based word times drift by up to ~0.2 s around pauses: the caption word
+    # must appear exactly when it is spoken - CAPTION_STANDARD.md)
     db2 = _frames_db(out, sr)
     th2 = silence_threshold_db(out, sr)
+    snaps = {}
     for r, (i, kind) in zip(rows, [(i, k) for i, k in enumerate(kinds[:len(words) - 1]) if k]):
         e_i, s_n = remap(ws(words[i], "end")), remap(ws(words[i + 1], "start"))
-        run = _gap_run(db2, th2, min(e_i, s_n) - 0.08, max(e_i, s_n) + 0.08)
-        r["after_s"] = round((run[1] - run[0]) if run else 0.0, 3)
-    return out, rows, remap
+        run = _gap_run(db2, th2, min(e_i, s_n) - 0.3, max(e_i, s_n) + 0.3)
+        if run and run[1] - run[0] >= 0.05:
+            r["after_s"] = round(run[1] - run[0], 3)
+            snaps[i] = (run[0] + 0.01, run[1])
+        else:
+            r["after_s"] = 0.0
+    return out, rows, remap, snaps

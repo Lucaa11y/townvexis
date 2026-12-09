@@ -288,8 +288,9 @@ def build_static(parts, coll, tile=True):
         mat = material(part["c"], part.get("m", "plastic"), part.get("glow", 1.0), part.get("alpha", 1.0))
         key = (mat.name, int(part["p"][0] // STATIC_TILE), int(part["p"][1] // STATIC_TILE)) if tile else \
             (mat.name, 0, 0)
+        key = key + (bool(part.get("noshadow")),)
         groups.setdefault(key, (mat, []))[1].append(part)
-    for (mname, tx, ty), (mat, plist) in groups.items():
+    for (mname, tx, ty, nosh), (mat, plist) in groups.items():
         me = bpy.data.meshes.new(f"static_{mname}_{tx}_{ty}")
         acc = bmesh.new()
         for part in plist:
@@ -305,6 +306,8 @@ def build_static(parts, coll, tile=True):
         acc.free()
         ob = bpy.data.objects.new(me.name, me)
         ob.data.materials.append(mat)
+        if nosh:          # huge sky surfaces (sky ocean, cloud decks) must not shade the city below
+            ob.visible_shadow = False
         link(ob, coll)
         objs.append(ob)
     return objs

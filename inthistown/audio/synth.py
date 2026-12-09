@@ -842,6 +842,115 @@ SFX_WORLD = {"amb_wind": amb_wind, "loop_city_rumble": loop_city_rumble, "amb_da
              "gasp_crowd": sfx_gasp_crowd}
 
 
+# ------------------------------------------------------------------ ocean world (WorldVexis, 2026-12-09)
+def amb_sky_ocean():
+    """Loopable bed under the sky ocean: soft wind + slow, distant surf rolling far above."""
+    d = 8.0
+    t = _t(d)
+    surf = 0.5 + 0.5 * np.sin(2 * np.pi * 0.125 * t) ** 2
+    x = _lp_fast(_hp_fast(_noise(d, 301), 120), 900) * (0.35 + 0.65 * surf)
+    x += _lp_fast(_hp_fast(_noise(d, 302), 1500), 4200) * 0.18 * surf ** 3
+    x += _lp_fast(_noise(d, 303), 160) * 0.8
+    return _norm(_loop(x, 0.8), 0.55)
+
+
+def sfx_splash():
+    """Water splash / drop hitting a funnel: noisy burst with bubbly tail."""
+    d = 1.1
+    t = _t(d)
+    x = _hp_fast(_lp_fast(_noise(d, 304), 5000), 400) * _env(len(t), 0.003, 0.18)
+    bub = sum(np.sin(2 * np.pi * (600 + 500 * k) * t * (1 + 0.6 * t)) * np.exp(-(t - 0.05 * k).clip(0) * 9)
+              * (t > 0.05 * k) for k in range(4)) * 0.12
+    return _norm(x + bub, 0.85)
+
+
+def sfx_drip():
+    """Single drip ('plink')."""
+    t = _t(0.35)
+    f = 900 * (1 + 1.8 * np.exp(-t * 30))
+    return _norm(np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.001, 0.06), 0.6)
+
+
+def loop_sky_boat():
+    """Loopable flying-boat propellers: buzzing blade rate + wooden creak."""
+    d = 3.0
+    t = _t(d)
+    blade = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 24 * t))
+    x = _lp_fast(_noise(d, 305), 700) * (0.5 + 0.5 * blade) * 1.4
+    x += 0.15 * np.sin(2 * np.pi * 96 * t) + 0.08 * np.sin(2 * np.pi * 192 * t)
+    return _norm(_loop(np.tanh(x * 1.3), 0.3), 0.7)
+
+
+def sfx_net_crank():
+    """Net winch: ratchet clicks + rope stretch."""
+    d = 1.4
+    t = _t(d)
+    x = np.zeros(len(t))
+    k = _hp_fast(_noise(0.025, 306), 1500) * _env(int(0.025 * SR), 0.001, 0.008)
+    for c in np.arange(0.0, d - 0.05, 0.07):
+        i = int(c * SR)
+        x[i:i + len(k)] += k
+    x += _lp_fast(_noise(d, 307), 300) * 0.3 * np.minimum(1, t / 0.3)
+    return _norm(x, 0.7)
+
+
+def sfx_sky_crack():
+    """The sky cracks open: splintering ice/glass crackle over a huge sub tear."""
+    d = 3.2
+    t = _t(d)
+    crack = np.zeros(len(t))
+    rng = np.random.default_rng(308)
+    for c in np.sort(rng.uniform(0, 1.6, 40)):
+        i = int(c * SR)
+        n = int(0.03 * SR)
+        crack[i:i + n] += _hp_fast(_noise(0.03, int(c * 1000)), 2500) * _env(n, 0.0005, 0.01) * rng.uniform(0.4, 1)
+    tear = np.sin(2 * np.pi * np.cumsum(55 * np.exp(-t * 0.7) + 22) / SR) * np.minimum(1, t / 0.3) * np.exp(-t * 0.6)
+    tear += _lp_fast(_noise(d, 309), 260) * np.exp(-t * 0.8) * 1.2
+    return _norm(np.tanh(crack * 1.2 + tear * 1.4), 0.95)
+
+
+def loop_waterfall():
+    """Loopable roar of falling ocean water."""
+    d = 4.0
+    t = _t(d)
+    x = _lp_fast(_hp_fast(_noise(d, 310), 60), 2400) * (0.85 + 0.15 * np.sin(2 * np.pi * 0.7 * t))
+    x += _lp_fast(_noise(d, 311), 120) * 1.6
+    return _norm(_loop(np.tanh(x * 1.4), 0.4), 0.85)
+
+
+def sfx_whale_call():
+    """Whale song phrase: slow gliding low tone with harmonics."""
+    d = 2.6
+    t = _t(d)
+    f = 180 + 90 * np.sin(np.pi * t / d) + 40 * np.sin(2 * np.pi * 0.9 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    x = (np.sin(ph) + 0.35 * np.sin(2 * ph) + 0.12 * np.sin(3 * ph)) * np.sin(np.pi * t / d) ** 1.5
+    return _norm(_lp_fast(x, 1800), 0.6)
+
+
+def sfx_soft_reveal():
+    """Gentle reveal shimmer for discoveries."""
+    d = 1.8
+    t = _t(d)
+    x = sum(np.sin(2 * np.pi * f * t) * np.exp(-t * 2.0) for f in (659.3, 880.0, 987.8)) * 0.2
+    x += _shimmer(d, 312, 6000) * np.exp(-t * 2.4) * 0.25
+    return _norm(x * np.minimum(1, t / 0.08), 0.6)
+
+
+def sfx_calm_ending():
+    """Warm, calm closing chord (the new world)."""
+    d = 3.6
+    t = _t(d)
+    chord = sum(np.sin(2 * np.pi * f * t + k) for k, f in enumerate((130.8, 196.0, 261.6, 329.6, 392.0)))
+    chord *= np.minimum(1, t / 0.6) * np.exp(-np.maximum(0, t - 1.6) * 1.1) * 0.2
+    return _norm(_lp_fast(chord, 2500) + _shimmer(d, 313, 7000) * np.exp(-t * 1.5) * 0.1, 0.7)
+
+
+SFX_OCEAN = {"amb_sky_ocean": amb_sky_ocean, "splash": sfx_splash, "drip": sfx_drip, "loop_sky_boat": loop_sky_boat,
+             "net_crank": sfx_net_crank, "sky_crack": sfx_sky_crack, "loop_waterfall": loop_waterfall,
+             "whale_call": sfx_whale_call, "soft_reveal": sfx_soft_reveal, "calm_ending": sfx_calm_ending}
+
+
 SFX_V5 = {"ui_click": sfx_ui_click, "ui_pop": sfx_ui_pop, "ui_whoosh": sfx_ui_whoosh, "ui_open": sfx_ui_open,
           "access_denied": sfx_access_denied, "error_buzz": sfx_error_buzz, "comedy_boing": sfx_comedy_boing,
           "comedy_slide": sfx_comedy_slide, "sad_trombone": sfx_sad_trombone, "quest_complete": sfx_quest_complete,
@@ -865,9 +974,9 @@ SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "
        **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
        **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
        "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd,
-       **SFX_V5, **SFX_WORLD}
+       **SFX_V5, **SFX_WORLD, **SFX_OCEAN}
 
-SFX_VERSION = "6"
+SFX_VERSION = "7"
 
 
 def ensure_assets(root: Path):
