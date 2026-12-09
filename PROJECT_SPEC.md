@@ -6,8 +6,14 @@ Vollautomatische, lokale und kostenlose Produktion von YouTube Shorts im Stil �
 
 ## Ausgabeformat (verbindlich)
 * MP4 (H.264/AAC), 1080 × 1920, 60 FPS
-* höchstens 40 s, ideal 30–38 s; Text wird nie abgeschnitten (zu lang → Geschichte überarbeiten)
-* englische Erzählstimme (Kokoro, `am_michael:0.5+am_puck:0.5`, Tempo 1,15), synchrone Untertitel
+* In This Town: **35–45 s, absolut höchstens 50 s** (seit V6, 2026-12-09); kürzer nur, wenn die
+  Geschichte vollständig ist; kein Füllmaterial, keine Wiederholung, kein Intro/Outro, Ende direkt nach
+  dem letzten Wort. In This World: eigene Grenzen (`[formats.world]`, max. 40 s)
+* Text wird nie abgeschnitten (zu lang → Geschichte überarbeiten)
+* englische Erzählstimme K4 (Kokoro, `am_michael:0.5+am_puck:0.5`, Rapid-Profil, adaptive Mikropausen,
+  `docs/VOICE_PROFILE.md`)
+* Untertitel Town: **Single Word Centered Captions** – ein Wort, Mitte exakt bei (540, 960)
+  (`docs/CAPTION_STANDARD.md`)
 * deutsche Oberfläche, deutsche Berichte an den Nutzer
 * keine automatische Veröffentlichung, keine kostenpflichtigen APIs
 

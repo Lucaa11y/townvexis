@@ -37,7 +37,7 @@ class ObjState:
     def __init__(self, spec):
         self.spec = spec
         p, r = spec["pivot"], spec.get("rot", [0, 0, 0])
-        init = dict(x=p[0], y=p[1], z=p[2], rx=r[0], ry=r[1], rz=r[2], sx=1.0, sy=1.0, sz=1.0, vis=1.0, aux=0.0)
+        init = dict(x=p[0], y=p[1], z=p[2], rx=r[0], ry=r[1], rz=r[2], sx=1.0, sy=1.0, sz=1.0, vis=0.0 if spec.get("start_hidden") else 1.0, aux=0.0)
         self.curves = {k: Curve(v) for k, v in init.items()}
         self.fns = []        # (t0, t1, fn(t) -> dict of channels)
         self.parent = spec.get("parent")
@@ -328,7 +328,9 @@ class Director:
             f0 = int(round(s.t0 * self.fps))
             f1 = int(round((self.cam.shots[i + 1].t0 if i + 1 < len(self.cam.shots) else self.duration) * self.fps))
             f1 = min(f1, self.F)
-            vis = []
+            vis, cover = [], []
+            sc = self.cfg.get("subtitles", {})
+            cx, cy = W * sc.get("word_x_center", 0.5), H * sc.get("word_y_center", 0.5)
             for f in range(f0, f1, 6):
                 t = f / self.fps
                 subj = s.subject
@@ -339,11 +341,18 @@ class Director:
                                                     self.obj_point(subj, t))
                 pr = project(cam[f], p, W, H)
                 vis.append(1.0 if pr and 0.04 * W < pr[0] < 0.96 * W and 0.03 * H < pr[1] < 0.97 * H else 0.0)
+                # V6: the centred caption (one word, ~ +-330 x +-100 px) must not sit on the subject's face
+                is_actor = isinstance(subj, str) and subj in self.actors
+                cover.append(1.0 if (is_actor and pr and abs(pr[0] - cx) < 330 and abs(pr[1] - cy) < 100) else 0.0)
             beat = max([k for k, b in enumerate(bts) if b["t0"] <= s.t0 + 1e-6] or [0])
             shots.append({"f0": f0, "f1": f1, "kind": s.kind, "name": s.name,
                           "subject": s.subject if isinstance(s.subject, str) else (s.name or "point"),
                           "beat": beat, "subject_visible": round(float(np.mean(vis)) if vis else 1.0, 2),
+                          "caption_cover": round(float(np.mean(cover)) if cover else 0.0, 2),
                           "quality": 1.0})
+            if cover and np.mean(cover) > 0.5:
+                self.issues.append(f"shot {i} '{s.name}': subject's face under the centred caption "
+                                   f"({int(100 * np.mean(cover))} % of the shot)")
         return shots
 
     def _dynamics(self, shots, overlays):

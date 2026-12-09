@@ -30,8 +30,10 @@ from .scorer import score_story, similarity
 # narration length model, fitted on 180 real Kokoro syntheses of the production voice
 # (am_michael+am_puck, speed 1.15): mean abs. error 0.12 s per beat (tools: see docs/REVISION.md)
 DUR_COEF = {"letters": 0.0464, "words": 0.0495, "sents": 0.5327, "commas": 0.1438, "const": -0.1395}
-TARGET = (30.0, 37.5)  # seconds of narration (video adds a short tail; hard limit 40 s)
-HARD_MAX = 39.0
+# V6 (Luca 2026-12-09): In This Town aims at 35-45 s, absolute maximum 50 s ([formats.town] in
+# config/default.toml); the narration leaves room for the short video tail.
+TARGET = (33.0, 45.0)  # seconds of narration
+HARD_MAX = 49.0
 
 PHASES = ("hook", "rule", "conflict", "action", "twist", "ending")
 ADV = {"reveal", "escalate", "decision", "action", "consequence", "setup", "payoff"}
@@ -326,7 +328,7 @@ def critique(story, used=None):
     # timing windows of the retention structure (flexible, but the hard limit is binding)
     if total_s > HARD_MAX:
         issues.append(f"too long: ~{total_s:.1f}s of narration")
-    win = {"conflict": (3, 16), "action": (9, 24), "twist": (20, 34)}
+    win = {"conflict": (3, 18), "action": (9, 30), "twist": (15, 44)}
     for p, (lo, hi) in win.items():
         tp = first_t(p)
         if tp is None:

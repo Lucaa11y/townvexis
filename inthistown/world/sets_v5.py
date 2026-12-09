@@ -37,6 +37,8 @@ WORLDS = {
                 "sun": {"dir": [-55, 0, 145], "energy": 2.4, "color": "#fff0d0"}},
     "classroom": {"type": "flat", "top": "#eef6ff", "horizon": "#eef6ff", "strength": 0.42,
                   "sun": {"dir": [-50, 0, -60], "energy": 2.2, "color": "#fff3dc"}},
+    "bedroom": {"type": "flat", "top": "#f3f0ff", "horizon": "#f3f0ff", "strength": 0.40,
+                "sun": {"dir": [-50, 0, -70], "energy": 2.2, "color": "#fff3dc"}},
     "hospital": {"type": "flat", "top": "#f2fbff", "horizon": "#f2fbff", "strength": 0.32,
                  "sun": {"dir": [-48, 0, 150], "energy": 2.0, "color": "#ffffff"}},
 }
@@ -80,8 +82,13 @@ def _in_clear(x, y, m=2.0):
     return any(a0 - m <= x <= a1 + m and b0 - m <= y <= b1 + m for (a0, b0, a1, b1) in CAMERA_CLEAR)
 
 
-def town(seed=3):
-    """Dense town (STYLE_GUIDE "Dichte Stadt"): main road with buildings on both sides, a back street
+BILLBOARDS_BP = (("BATTLE PASS", "SEASON 1  -  LEVEL UP EVERYTHING"), ("PREMIUM PASS", "UNLOCK RICH PARENTS TODAY"),
+                 ("DOUBLE XP", "MOW LAWNS - EARN XP"))
+
+
+def town(seed=3, billboards=BILLBOARDS_BP):
+    """billboards: three (title, line2) texts of the theme billboards (story theme, V6).
+Dense town (STYLE_GUIDE "Dichte Stadt"): main road with buildings on both sides, a back street
     north and south, plaza, mowable house lots, the empty LV-100 lot (story), skyline rows behind.
     Story areas are registered in a CityPlan first; every other plot is filled by citygen."""
     r = random.Random(seed)
@@ -130,9 +137,10 @@ def town(seed=3):
         plan.keep_clear(*rc)
     plan.low_zone(-62, -96, -12, -14)                      # hook camera descends over this block (S1)
     # billboards (theme) on corners
-    parts += M.billboard(-118, 18, 30, "BATTLE PASS", "SEASON 1  -  LEVEL UP EVERYTHING", "#6c5ce7", h=10)
-    parts += M.billboard(-44, 72, -15, "PREMIUM PASS", "UNLOCK RICH PARENTS TODAY", "#e17055", h=16)
-    parts += M.billboard(108, 40, -20, "DOUBLE XP", "MOW LAWNS - EARN XP", "#00b894", h=12)
+    (b1, l1), (b2, l2), (b3, l3) = billboards
+    parts += M.billboard(-118, 18, 30, b1, l1, "#6c5ce7", h=10)
+    parts += M.billboard(-44, 72, -15, b2, l2, "#e17055", h=16)
+    parts += M.billboard(108, 40, -20, b3, l3, "#00b894", h=12)
     plan.occupy(-128, 12, -108, 24, "billboard")
     plan.occupy(-54, 66, -34, 78, "billboard")
     plan.occupy(98, 34, 118, 46, "billboard")
@@ -401,7 +409,7 @@ def home(ox=1000.0, oy=0.0):
 
 
 # ======================================================================= SCHOOL
-def classroom(ox=1400.0, oy=0.0):
+def classroom(ox=1400.0, oy=0.0, board="DAILY QUESTS"):
     parts, objects = [], []
     W, D, H = 46, 36, 15
     parts += _room(ox, oy, W, D, H, floor="#d9b98c", floor_m="wood", wall="#e3f2fd", trim="#ffffff",
@@ -411,7 +419,7 @@ def classroom(ox=1400.0, oy=0.0):
     p.box((24, 0.4, 9.0), (0, D / 2 - 0.3, 8.0), "#7a5230", "wood")
     p.box((22.8, 0.5, 7.8), (0, D / 2 - 0.45, 8.0), "#2e6b4f", "plastic", solid=False)
     p.box((22, 1.0, 0.3), (0, D / 2 - 0.9, 3.6), "#7a5230", "wood", solid=False)
-    p.text("DAILY QUESTS", 1.1, (0, D / 2 - 0.75, 11.0), "#ffffff", rot=(90, 0, 0), solid=False, glow=0.6)
+    p.text(board, 1.1, (0, D / 2 - 0.75, 11.0), "#ffffff", rot=(90, 0, 0), solid=False, glow=0.6)
     # windows on the left wall with daylight
     for k in range(3):
         wy = -10 + k * 10
@@ -502,4 +510,67 @@ def hospital(ox=1800.0, oy=0.0):
             "worlds": ["hospital"], "marks": marks}
 
 
-SETS = {"town": town, "home": home, "classroom": classroom, "hospital": hospital}
+# ======================================================================= KID BEDROOM (V6)
+def bedroom(ox=2200.0, oy=0.0):
+    """Kid bedroom that can turn into a study room and a nursery (world state of "upgrade_parents").
+    Gaming objects (setup, chair, shelf, posters), the bed and the toys are dynamic so a director can
+    dissolve them; study objects (board, desk, book towers) and the crib start hidden (vis 0)."""
+    from . import models_v6 as M6
+    parts, objects = [], []
+    W, D, H = 40, 30, 14
+    parts += _room(ox, oy, W, D, H, floor="#c8a273", floor_m="wood", wall="#cfe3ff", trim="#ffffff")
+    p = Prop(ox, oy)
+    # wallpaper stripes + rug + window (left wall) + ceiling lamp
+    for k in range(10):
+        p.box((1.2, 0.2, H - 1.4), (-17 + k * 3.8, D / 2 - 0.05, H / 2), "#bcd6fb", solid=False)
+    p.cyl(7.5, 0.08, (-1, -2, 0.05), "#ff9f43", "fabric", solid=False)
+    p.cyl(5.5, 0.1, (-1, -2, 0.06), "#feca57", "fabric", solid=False)
+    w = Prop(ox - W / 2 - 0.1, oy - 2, -90)
+    M.window(w, 0, 8.0, 0, 7.0, 6.0, "#ffffff", False, None)
+    parts += w.parts
+    p.cyl(1.8, 0.3, (0, 0, H - 0.15), "#fff3c4", "emit", glow=0.9, solid=False)      # flush ceiling lamp
+    # nightstand + lamp, wardrobe (right front), toy box, plant, football, skateboard
+    p.box((3.0, 3.0, 3.0), (-17.5, 13.0, 1.5), "#8d6e63", "wood", bevel=0.12)
+    p.cyl(0.5, 1.6, (-17.5, 13.0, 3.8), "#2d3436", solid=False)
+    p.cyl(1.0, 1.0, (-17.5, 13.0, 5.0), "#ffd166", "emit", glow=0.6, solid=False)
+    p.box((6.0, 3.0, 10.5), (16.5, -9.5, 5.25), "#e17055", "wood", bevel=0.15)
+    p.box((0.2, 0.25, 2.0), (16.3, -11.1, 5.2), "#ffffff", "metal", solid=False)
+    p.box((0.2, 0.25, 2.0), (16.9, -11.1, 5.2), "#ffffff", "metal", solid=False)
+    p.box((4.4, 3.0, 2.6), (-16.5, -10.5, 1.3), "#00b894", bevel=0.2)
+    p.box((4.6, 3.2, 0.5), (-16.5, -10.5, 2.75), "#55efc4", bevel=0.15)
+    p.cyl(1.0, 1.8, (17.8, 12.8, 0.9), "#c0763c")
+    for k in range(5):
+        p.sphere(0.95, (17.8 + math.cos(k * 1.3) * 0.7, 12.8 + math.sin(k * 1.3) * 0.7, 2.6 + k * 0.4),
+                 "#2f9e44", solid=False)
+    p.sphere(0.9, (-9.0, -9.0, 0.9), "#ffffff", solid=False)
+    p.box((1.6, 4.0, 0.3), (8.0, -10.5, 0.45), "#6c5ce7", solid=False, rot=(0, 0, 25))
+    parts += p.parts
+    # ---- gaming room (dynamic, can be deleted)
+    objects.append(M6.bed_obj("bed", ox - 12.5, oy + 7.5, 0, "#3b6fd8"))
+    objects.append(M6.gaming_setup("gaming", ox + 5.0, oy + 12.6, 0))
+    objects.append(M6.gaming_chair("gchair", ox + 5.0, oy + 8.0, 180))
+    objects.append(M6.game_shelf("games", ox + 18.4, oy + 4.0, -90))
+    for k, (x, txt, c) in enumerate(((-3.5, "GG", "#6c5ce7"), (12.5, "LV 99", "#e84393"))):
+        objects.append(M6.poster(f"poster{k}", ox + x, oy + D / 2 - 0.3, 9.0, txt, c, w=4.2, h=5.4, size=1.1))
+    # ---- study room (hidden until the strict upgrade)
+    objects.append(M6.chalkboard_obj("board", ox + 0.5, oy + D / 2 - 0.4, 8.2, "STUDY 24/7", w=17.0,
+                                     sub="NO GAMES. NO SLEEP."))
+    objects.append(M6.study_desk("sdesk", ox + 1.0, oy + 3.0, 0))
+    for k, (bx, by, hh) in enumerate(((-6.5, 6.5, 9.0), (8.5, 6.0, 11.0), (-17.0, -5.5, 7.0), (12.5, -1.5, 8.0),
+                                      (-4.0, 11.5, 12.0), (14.5, 10.5, 10.0))):
+        objects.append(M6.book_stack(f"books{k}", ox + bx, oy + by, hh, seed=11 + k, yaw=k * 17))
+    for oid in ["board", "sdesk"] + [f"books{k}" for k in range(6)]:
+        next(o for o in objects if o["id"] == oid)["start_hidden"] = True
+    # ---- nursery (hidden until the factory reset)
+    objects.append(M6.crib_obj("crib", ox - 12.0, oy + 3.0, 0))
+    objects[-1]["start_hidden"] = True
+    objects += M6.wall_clock("clock", ox + 12.5, oy + D / 2 - 0.3, 11.2, 1.8)
+    lights = [_area(ox, oy, H - 0.5, 20, 1300, "#fff4e2"), _area(ox - W / 2 + 2, oy - 2, 8, 10, 600, "#e8f4ff"),
+              _area(ox + 5, oy + 10, 7, 6, 160, "#b14bff")]
+    marks = {"center": [ox, oy, 0], "desk_seat": [ox + 1.0, oy + 5.0, 0], "crib": [ox - 12.0, oy + 3.0, 2.75],
+             "gaming": [ox + 5.0, oy + 12.6, 0], "games": [ox + 18.4, oy + 4.0, 0], "bed": [ox - 12.5, oy + 7.5, 0]}
+    return {"name": "bedroom", "origin": [ox, oy], "parts": parts, "objects": objects, "lights": lights,
+            "worlds": ["bedroom"], "marks": marks}
+
+
+SETS = {"town": town, "home": home, "classroom": classroom, "hospital": hospital, "bedroom": bedroom}

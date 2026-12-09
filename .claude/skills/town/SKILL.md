@@ -1,6 +1,6 @@
 ---
 name: town
-description: Produce one complete "In This Town" YouTube Short (1080x1920, 60 FPS, max 40 s) with the TownVexis generator in this project - Story-Engine V4 (trend research, 20+ absurd world rules, world simulation, 7 narrative patterns, anti-generic filter, exchangeability test, V4 scoring), story QA, render, review and fixes. Use for "/town" (the generator picks the best idea) and "/town <own video idea>" (develop that idea). Never uploads anything.
+description: Produce one complete "In This Town" YouTube Short (1080x1920, 60 FPS, 35-45 s, max 50 s) with the TownVexis generator in this project - Story-Engine V4 (trend research, 20+ absurd world rules, world simulation, 7 narrative patterns, anti-generic filter, exchangeability test, V4 scoring), story QA, render, review and fixes. Use for "/town" (the generator picks the best idea) and "/town <own video idea>" (develop that idea). Never uploads anything.
 ---
 
 # /town - full production of one In-This-Town Short
@@ -13,7 +13,17 @@ Binding rules (from CLAUDE.md / QUALITY_STANDARD.md):
 * never invent research results, view counts or test results; report only what was really run or read;
 * do not publish or upload anything; do not touch other projects (CurioVexis included);
 * no paid APIs; English narration, German answers to the user;
-* the finished video is at most 40 s (ideal 30-38 s), MP4 1080x1920 at 60 FPS.
+* the finished video is 35-45 s (absolute maximum 50 s; shorter is allowed when the story is complete,
+  never padding, filler, repetition, slow animations or long pauses), MP4 1080x1920 at native 60 FPS,
+  no intro/outro, the video ends right after the last word;
+* voice: K4 stays (`am_michael:0.5+am_puck:0.5`), adaptive micro-pauses (`docs/VOICE_PROFILE.md`):
+  comma 0.10 s, comma + transition 0.15 s, sentence end 0.15-0.20 s, big thought change 0.20-0.25 s,
+  punchline/reveal <= 0.30 s (mark the beat with `"reveal": true`), no extra pause at scene changes;
+* captions: Single Word Centered Captions (`docs/CAPTION_STANDARD.md`): one word at a time, centre of
+  the word exactly at (540, 960); frame faces, objects and game UI away from the centre (UI bands
+  y < 0.45 and 0.62-0.80), the caption never moves;
+* retention (`docs/RETENTION_STRATEGY.md`): hook <= 3 s, first consequence <= 8 s, big surprise
+  between 15 and 25 s, no gap > 8 s between retention moments.
 
 ## 1. Trend research (5-10 min)
 1. Run 2-4 web searches (standard mode), e.g. `"in this town" roblox story tiktok`, `viral shorts trend <month year>`,
@@ -74,7 +84,9 @@ top ideas (with `pattern`), so later runs can develop them.
 
 Script style: simple American English, starts with "In this town, ..." (or a fitting variant), short
 fast sentences, dry humour, no explanations, no filler, no long dialogue; several absurd consequences
-right after the hook; **max 40 s** (shorter is fine when it is punchier). Technical text limits: max
+right after the hook; **35-45 s, max 50 s** (shorter is fine when it is punchier; ~2.4 words/s incl.
+pauses, so 85-105 words). Give the story a `retention` list (kind, t, at_word, what) and mark punchline
+beats with `"reveal": true` (they get the longest pause before them). Technical text limits: max
 16 words per sentence, no word longer than 11 letters, max 2 commas. Every beat needs one visible
 action in `act` (morphs grow/shrink/bighead/float/land/normal, teleport, jump, run, freeze, dance,
 grab, give, pick_up, hug, collapse ...) and/or a UI widget (meter, status, warning, stamp, money,
@@ -104,7 +116,10 @@ Sync every event to word times (`D.find`). Produce with `produce --story data/st
 Before the full render, check test frames and short animation clips with
 `.venv/bin/python tools/director_preview.py output/<ID> --times ...` / `--range a b --every 4 --clip` and
 LOOK at them: face visible, hands on target (`plan_issues.txt`), UI does not cover faces or overlap
-other UI, no pole, tree or rooftop in front of the hero.
+other UI, no pole, tree or rooftop in front of the hero, no face under the centred caption
+(`plan_issues.txt` lists shots whose subject's face sits under it; move the camera target, never the
+caption). Reusable V6 widgets: `points` (HUD counter), `stat_panel` (upgrade screen with bars and a
+button), `dialog` (title, timed lines, locked/pressed buttons, stamp); example `upgrade_parents.py`.
 
 ### Dense city (binding for every outdoor scene, STYLE_GUIDE.md "Dichte Stadt")
 The town must look densely built from every camera: buildings on both sides of every street, sidewalks
@@ -115,7 +130,8 @@ studs), trees, parked cars, fences, pedestrians and traffic. Use `inthistown/wor
 (many buildings, people, UI), never a quickly read empty picture.
 
 ## 5. Review the real video (never skip, never invent results)
-1. `output/<ID>/qa.json`: every check; length <= 40 s; LUFS ~ -14; true peak <= -1 dBTP; music
+1. `output/<ID>/qa.json`: every check; length 35-45 s (max 50 s); micro-pauses within +-40 ms;
+   one caption word at a time, centred within 2 px, frame-exact; LUFS ~ -14; true peak <= -1 dBTP; music
    15-22 dB under the voice; WER; visual rhythm (small change <= 1.5 s, notable <= 3 s, highlight
    <= 6 s, first second).
 2. Look at `output/<ID>/contact_sheet.jpg` and extract extra frames where needed

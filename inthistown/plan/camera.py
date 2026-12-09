@@ -17,17 +17,19 @@ from .nav import ray_hits_box
 SENSOR_H = 36.0
 ASPECT = 9 / 16
 
+# V6: captions sit in the exact frame centre (CAPTION_STANDARD.md), so the aim point drops further below
+# the head: faces land in the upper part of the frame, not under the word (pre-V6 drops in brackets).
 SHOT = {   # distance, height offset vs head, lens, target drop below head
-    "close": (5.2, 0.1, 42, 0.35),
-    "medium": (9.5, 0.6, 35, 1.0),
+    "close": (5.2, 0.1, 42, 0.85),       # (0.35)
+    "medium": (9.5, 0.6, 35, 1.4),       # (1.0)
     "wide": (17.0, 3.5, 28, 1.8),
-    "ots": (7.5, 0.4, 38, 0.6),
-    "push": (11.0, 0.5, 36, 0.7),
+    "ots": (7.5, 0.4, 38, 0.9),          # (0.6)
+    "push": (11.0, 0.5, 36, 1.0),        # (0.7)
     "low": (8.0, -3.0, 30, 0.6),
     "high": (10.0, 7.0, 32, 1.2),
-    "dutch": (5.8, 0.2, 40, 0.4),
-    "track": (9.0, 1.0, 33, 1.0),
-    "reveal": (5.5, 0.4, 36, 0.5),
+    "dutch": (5.8, 0.2, 40, 0.8),        # (0.4)
+    "track": (9.0, 1.0, 33, 1.3),        # (1.0)
+    "reveal": (5.5, 0.4, 36, 0.9),       # (0.5)
 }
 
 

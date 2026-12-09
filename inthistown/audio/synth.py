@@ -835,6 +835,104 @@ def sfx_gasp_crowd():
     return _norm(x * np.exp(-np.maximum(0, t - 0.5) * 4), 0.6)
 
 
+# ------------------------------------------------------------------ V6 (upgrade_parents): kitchen, strict dad, baby
+def sfx_sizzle():
+    """Pan sizzle: crackling high noise with random fat pops (1.2 s)."""
+    d = 1.2
+    t = _t(d)
+    x = _hp_fast(_noise(d, 601), 2500) * (0.35 + 0.15 * np.sin(2 * np.pi * 9 * t))
+    rng = np.random.default_rng(602)
+    for _ in range(40):
+        i = int(rng.uniform(0, d - 0.02) * SR)
+        n = int(0.006 * SR)
+        x[i:i + n] += rng.uniform(-1, 1, n) * rng.uniform(0.6, 1.2)
+    x *= np.minimum(1, t / 0.05) * np.minimum(1, (d - t) / 0.3)
+    return _norm(x, 0.7)
+
+
+def sfx_pan_flip():
+    """Pan toss: short swish up + soft landing thud."""
+    t = _t(0.45)
+    sw = _lp_fast(_hp_fast(_noise(0.45, 611), 800), 5000) * np.exp(-((t - 0.12) / 0.07) ** 2)
+    thud = _tone(140, 0.45, 0.002, 0.06) * (t > 0.3)
+    return _norm(sw + 0.8 * np.roll(thud, int(0.3 * SR)), 0.8)
+
+
+def sfx_baby_cry():
+    """Synthetic cartoon baby cry "waaah" x2 (saw voice through moving vowel formants), 1.6 s."""
+    from scipy.signal import butter, lfilter
+    parts = []
+    for k, (st, d, f0) in enumerate(((0.0, 0.7, 470), (0.8, 0.8, 520))):
+        t = _t(d)
+        f = f0 * (1 + 0.18 * np.sin(np.pi * np.minimum(1, t / d)) + 0.03 * np.sin(2 * np.pi * 7.5 * t))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        v = 2 * ((ph / (2 * np.pi)) % 1) - 1
+        out = np.zeros_like(v)
+        for fc, g in ((1000, 1.0), (1700, 0.6), (3000, 0.25)):          # "aa" vowel formants
+            b, a = butter(2, [fc * 0.8 / (SR / 2), fc * 1.2 / (SR / 2)], "band")
+            out += g * lfilter(b, a, v)
+        env = np.minimum(1, t / 0.06) * np.minimum(1, (d - t) / 0.18)
+        parts.append((st, out * env))
+    return _norm(_place(1.7, parts), 0.75)
+
+
+def sfx_baby_giggle():
+    """Three quick rising "hee" syllables (0.6 s)."""
+    parts = [(k * 0.16, _lp_fast(_tone(700 + 90 * k, 0.12, 0.01, 0.05, "tri", vib=0.03), 3000)) for k in range(3)]
+    return _norm(_place(0.6, parts), 0.6)
+
+
+def sfx_strict_sting():
+    """Ominous low brass hit + thunder rumble for the strict-dad reveal (1.6 s)."""
+    t = _t(1.6)
+    x = np.zeros_like(t)
+    for f, g in ((55, 1.0), (82.4, 0.7), (110, 0.5), (116.5, 0.35)):
+        x += g * (2 * ((f * t) % 1) - 1)
+    x = _lp_fast(x, 900) * _env(len(t), 0.01, 0.7)
+    x += _lp_fast(_noise(1.6, 621), 300) * np.exp(-t * 1.6) * 0.9
+    return _norm(np.tanh(x * 1.5), 0.9)
+
+
+def sfx_delete():
+    """Digital delete: descending bit-crushed sweep + crunch (0.5 s)."""
+    t = _t(0.5)
+    f = 1400 * np.exp(-t * 6) + 120
+    s = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * 0.5
+    s = np.round(s * 4) / 4
+    s += _hp_fast(_noise(0.5, 631), 1500) * np.exp(-t * 9) * 0.5
+    return _norm(s * _env(len(t), 0.002, 0.2), 0.7)
+
+
+def sfx_chalk():
+    """Chalk scribble on a board (0.9 s)."""
+    d = 0.9
+    t = _t(d)
+    x = _lp_fast(_hp_fast(_noise(d, 641), 2000), 7000) * (0.5 + 0.5 * np.abs(np.sin(2 * np.pi * 6.5 * t)))
+    return _norm(x * np.minimum(1, t / 0.03) * np.minimum(1, (d - t) / 0.1), 0.5)
+
+
+def sfx_clock_fast():
+    """Clock ticking faster and faster (1.4 s)."""
+    parts, tt, gap = [], 0.0, 0.16
+    while tt < 1.35:
+        parts.append((tt, _tone(3200, 0.03, 0.0005, 0.006) + 0.5 * _tone(1800, 0.03, 0.0005, 0.01)))
+        tt += gap
+        gap = max(0.035, gap * 0.86)
+    return _norm(_place(1.4, parts), 0.6)
+
+
+def sfx_stamp():
+    """Rubber stamp slam (0.3 s)."""
+    t = _t(0.3)
+    x = _tone(95, 0.3, 0.001, 0.07) + _lp_fast(_noise(0.3, 651), 1800) * np.exp(-t * 40)
+    return _norm(np.tanh(x * 2), 0.85)
+
+
+SFX_V6 = {"loop_sizzle": sfx_sizzle, "pan_flip": sfx_pan_flip, "baby_cry": sfx_baby_cry, "baby_giggle": sfx_baby_giggle,
+          "strict_sting": sfx_strict_sting, "delete": sfx_delete, "chalk": sfx_chalk, "clock_fast": sfx_clock_fast,
+          "stamp": sfx_stamp}
+
+
 SFX_WORLD = {"amb_wind": amb_wind, "loop_city_rumble": loop_city_rumble, "amb_darkness": amb_darkness,
              "deep_impact": sfx_deep_impact, "loop_rover": loop_rover, "wall_cross": sfx_wall_cross,
              "reveal_swell": sfx_reveal_swell, "sun_flare": sfx_sun_flare, "bump_rattle": sfx_bump_rattle,
@@ -865,9 +963,9 @@ SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "
        **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
        **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
        "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd,
-       **SFX_V5, **SFX_WORLD}
+       **SFX_V5, **SFX_WORLD, **SFX_V6}
 
-SFX_VERSION = "6"
+SFX_VERSION = "7"
 
 
 def ensure_assets(root: Path):

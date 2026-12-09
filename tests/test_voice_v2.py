@@ -83,7 +83,7 @@ def test_rapid_post_remaps_word_times():
     # burst onsets in the raw take: 0.3, 1.55, 2.24, 2.99
     ws = [Word("one", 0.30, 1.1, ""), Word("two", 1.55, 2.15, ""), Word("three", 2.24, 2.74, ""),
           Word("four", 2.99, 3.69, "")]
-    out, ws = Pipeline._rapid_post(a, ws, {}, SR)
+    out, ws = Pipeline.__new__(Pipeline)._rapid_post(a, ws, {}, SR)
     assert ws[0].start < 0.02
     for w in ws[1:]:          # every remapped onset sits right after a quiet->loud edge
         i = int(w.start * SR)

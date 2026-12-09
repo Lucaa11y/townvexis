@@ -22,6 +22,25 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+_FORMAT = "town"
+FORMATS = ("town", "world")
+
+
+def set_format(fmt: str | None) -> str:
+    """Select the video format of the running production ("town" | "world").  Its [formats.<fmt>]
+    block overrides [video] (lengths) in every later load_config()."""
+    global _FORMAT, _CACHE
+    fmt = fmt if fmt in FORMATS else "town"
+    if fmt != _FORMAT:
+        _FORMAT = fmt
+        _CACHE = None
+    return fmt
+
+
+def get_format() -> str:
+    return _FORMAT
+
+
 def load_config(reload: bool = False) -> dict:
     global _CACHE
     if _CACHE is not None and not reload:
@@ -36,6 +55,13 @@ def load_config(reload: bool = False) -> dict:
     if extra and Path(extra).exists():
         with open(extra, "rb") as f:
             cfg = _merge(cfg, tomllib.load(f))
+    fmt = (cfg.get("formats") or {}).get(_FORMAT)
+    if fmt:
+        fmt = dict(fmt)
+        sub = fmt.pop("subtitles", None)          # per-format caption style ([formats.<fmt>.subtitles])
+        if sub:
+            cfg["subtitles"] = {**cfg.get("subtitles", {}), **sub}
+        cfg["video"] = {**cfg["video"], **fmt, "format": _FORMAT}
     _CACHE = cfg
     return cfg
 

@@ -11,6 +11,25 @@ target_seconds = 35.0
 crf = 18
 preset = "medium"
 
+# V6 format-specific lengths (Luca 2026-12-09).  The production's story "format" (town | world) picks
+# one block; its keys override [video] for that production (config.set_format).
+[formats.town]
+min_seconds = 25.0           # shorter is allowed when the story is complete (QA only warns)
+target_min_seconds = 35.0    # aim: 35-45 s
+target_max_seconds = 45.0
+target_seconds = 40.0
+max_seconds = 50.0           # absolute maximum, never exceeded
+
+[formats.world]              # In This World keeps its own limits (skill /world: ideal 25-32 s, max 40 s)
+min_seconds = 28.0           # unchanged from the pre-V6 [video] values
+target_min_seconds = 25.0
+target_max_seconds = 32.0
+target_seconds = 35.0
+max_seconds = 40.0
+
+[formats.world.subtitles]    # World keeps its pre-V6 caption groups; Town uses single centred words
+mode = "chunks"
+
 [render]
 # "auto": EEVEE (GPU if present). "eevee" | "workbench" | "cycles"
 engine = "eevee"
@@ -40,8 +59,14 @@ profile = "rapid"            # flow punctuation + stress markup + pause tighteni
 target_wpm = 225             # K2 style: ~225 words per minute through the model's own speed (no post speed-up)
 emphasis = true              # meaning-based misaki stress markup (function words unstressed)
 flow_punctuation = true      # inner sentence ends read as commas: no falling pitch at every period
-sentence_gap = 0.11          # pauses after tightening: clause/sentence breaks ...
-phrase_gap = 0.07            # ... and shorter phrase gaps (word edges protected, crossfaded)
+sentence_gap = 0.11          # (pause_mode "uniform" only) clause/sentence breaks ...
+phrase_gap = 0.07            # unpunctuated gaps longer than 0.12 s are shortened to this (both modes)
+# V6 adaptive micro-pauses (Luca 2026-12-09, binding for every future video, VOICE_PROFILE.md):
+# every word boundary gets the WHOLE audible pause its meaning asks for (cut or filled, never added on
+# top of what the engine already produced).  tts/pauses.py classifies the boundaries.
+pause_mode = "adaptive"      # adaptive | uniform (old K4 behaviour: everything 0.07 / 0.11 s)
+speech_wpm = 240             # adaptive: articulation rate (words/min without pauses) = K4's measured
+                             # 226 WPM / 0.94 speech share -> the words keep K4's tempo, pauses get longer
 continuous = true            # whole script in as few model calls as possible (one intonation)
 max_chunk_chars = 380        # ~ the Kokoro limit (510 phoneme tokens); beats are not chunk borders
 max_chunk_sentences = 12
@@ -51,6 +76,14 @@ comma_pause = 0.0
 comma_pause_max = 0.06
 sentence_pause = 0.08        # between two model calls
 beat_pause = 0.08
+
+[tts.pauses]                 # seconds of audible pause per boundary class (adaptive mode)
+comma = 0.10                 # normal comma
+comma_transition = 0.15      # comma/colon + linking word ("..., so kids earn points")
+sentence = 0.17              # sentence end (150-200 ms)
+shift = 0.22                 # sentence end + new thought ("But ...", "Then ...", "When ...") 200-250 ms
+reveal = 0.28                # before a punchline / reveal (beat "reveal": true or "..."), max ~0.3 s
+# scene changes add NO extra pause (a beat border is classified by its punctuation only)
 
 [audio]
 # Fixed background track used for EVERY video (no substitute music exists).
@@ -69,6 +102,19 @@ true_peak_db = -1.5
 sfx_gain_db = -8.0
 
 [subtitles]
+# V6 (Luca 2026-12-09, CAPTION_STANDARD.md, binding): Single Word Centered Captions.
+mode = "single_word"         # single_word | chunks (old 1-3 word groups, kept for reference only)
+word_x_center = 0.5          # centre of the VISIBLE word = (540, 960) at 1080x1920, never moves
+word_y_center = 0.5
+word_size = 124              # one size for every word ...
+min_size = 84                # ... only very long words shrink (down to this)
+max_width = 900              # px of visible word incl. outline
+word_outline = 11            # thick black outline (px at word_size)
+highlight_color = "#FFE13B"  # yellow for the beat's key words (hl), everything else white
+uppercase = true
+pop = true                   # subtle pop 0.88 -> 1.04 -> 1.0 in 120 ms (no rotation, no sliding)
+hold = 0.25                  # a word stays this long after it ends when a pause follows, then nothing
+# -- legacy word-group captions (mode = "chunks") --
 font = "assets/fonts/Inter-Black.otf"
 size = 92
 outline = 9

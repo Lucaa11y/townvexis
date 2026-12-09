@@ -22,7 +22,7 @@ Gilt für **In This Town** und **In This World**. Konfiguration: `config/default
 | Tempo | Ziel **225 WPM** über die Modellgeschwindigkeit (Kalibrierung: 1 Probelauf, dann skaliert); keine nachträgliche Beschleunigung |
 | Satzbau | innere Satzenden werden zu Kommas gelesen (`emphasis.flow_punctuation`): kein Absenken an jedem Punkt |
 | Betonung | `emphasis.analyze` → misaki-Markup: Funktionswörter `(-2)`, schwache Inhaltswörter `(-1)`; Fokus pro Satzteil (Kontrast > Story-Schlüsselwort > Überraschung > neue Info) |
-| Pausen | nach der Synthese gekürzt (`rapid.tighten`): Satz-/Teilsatzgrenzen 0,11 s, Phrasen 0,07 s; nur die Mitte einer Pause wird entfernt (30 ms Schutz an Wortkanten, 8 ms Crossfade); Pausen < 0,12 s bleiben unangetastet |
+| Pausen | **seit V6 adaptiv** (`pause_mode = "adaptive"`, `tts/pauses.py`, siehe unten); vorher `rapid.tighten` mit festen 0,11 s / 0,07 s |
 | Ränder | Sprache ab 0 s, Ende 0,06 s nach dem letzten hörbaren Frame; Video-`tail` 0,3 s |
 | Wortzeiten | jede Kürzung wird auf die Wortzeiten umgerechnet (`TightenReport.remap`) → Untertitel und Regie bleiben synchron |
 
@@ -30,7 +30,33 @@ Gilt für **In This Town** und **In This World**. Konfiguration: `config/default
 Pausen > 0,2 s: 0, längste Pause 0,12 s, Stille am Anfang/Ende 0,0 s, Tonhöhe 110,6 Hz, keine Übersteuerung.
 Voice-Lab-Messung K4: WER 0,025 (faster-whisper), Satzend-Absenkung 1,8 Halbtöne.
 
-## Zielwerte (Lucas Vorgabe)
+## Adaptive Mikropausen (V6, verbindlich seit 2026-12-09)
+Lucas Vorgabe: die K4-Stimme bleibt, nur der Rhythmus wird natürlicher. Jede Wortgrenze mit
+Satzzeichen bekommt eine Zielpause; der Wert ist die **ganze hörbare Pause** (es wird nie etwas auf
+eine vorhandene Pause aufgeschlagen, sondern auf den Zielwert gekürzt oder verlängert).
+
+| Grenze | Ziel | Erkennung (`pauses.classify`) |
+|---|---|---|
+| Komma | 0,10 s | `,` `;` Gedankenstrich |
+| Komma mit inhaltlichem Übergang | 0,15 s | Komma vor and/so/but/then/because/until/while/when/which/instead/including … ; `:` |
+| Satzende | 0,17 s (Rahmen 0,15–0,20) | `.` `!` `?` |
+| großer Gedankenwechsel | 0,22 s (Rahmen 0,20–0,25) | Satzende vor But/So/Then/When/Now/Suddenly/Instead/Until/Within/Finally … |
+| Pointe / Enthüllung | 0,28 s, höchstens 0,30 s | Beat mit `"reveal": true` in der Story (Pause **vor** dem Beat) oder `…` |
+| Szenenwechsel | keine Extra-Pause | Szenen schneiden auf Wörter, nicht auf Stille |
+
+Ablauf (`pipeline._rapid_post`): Ränder trimmen → für jede Grenze die längste stille Strecke im
+Kernbereich zwischen den Wörtern suchen (`_boundary_run`) → zu lang: Mitte herausschneiden (8 ms
+Crossfade, Wortkanten bleiben) / zu kurz: Stille an der leisesten Stelle einfügen (4-ms-Rampen) →
+Wortzeiten mit `PauseReport.remap` umrechnen → danach die echte Pause auf dem Ergebnis messen.
+Tempo: `speech_wpm = 240` kalibriert die **Artikulationsrate ohne Pausen** (K4 gemessen 226 WPM ÷
+0,94 Sprachanteil), damit die neuen Pausen das Video nicht verlangsamen. `words.json` enthält unter
+`pauses` jede Grenze mit Klasse, Ziel und Messung; QA prüft: ≥ 90 % der Grenzen innerhalb ±40 ms,
+längste Pause ≤ 0,33 s, Sprachanteil ≥ 0,85, Sprechbeginn bei 0 s.
+
+Erste echte Messung (upgrade_parents_v1, Lucas PC): 23 von 24 Grenzen innerhalb ±40 ms, längste
+Pause 0,29 s, 219 WPM über alles, Sprachanteil 0,879. Natürlichkeit kann Claude nicht hören.
+
+## Zielwerte (Lucas Vorgabe bis V5, für Pausen durch V6 ersetzt)
 * Satzübergänge 50–150 ms, Pausen zwischen Satzteilen < 100 ms, keine unbeabsichtigte Pause > 200 ms
 * Sprachanteil ≈ 95 %, Sprechbeginn bei 0 s, Videoende direkt nach dem letzten Wort
 * Keine langen dramatischen Pausen vor Enthüllungen, keine Stille zwischen Szenen

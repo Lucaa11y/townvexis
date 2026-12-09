@@ -663,6 +663,13 @@ class Rig:
                             (t * 0.6, -0.55, 1.9 - (1 - t * t) * 0.45), smooth=True)
             elif a in ("sunglasses_gold", "sunglasses"):
                 self._glasses(gold_rim=a == "sunglasses_gold")
+            elif a == "glasses_plain":                 # V6 strict dad: plain black reading glasses
+                self._glasses(sun=False)
+            elif a == "tie":                           # V6 strict dad: long necktie + white collar
+                tc = material(alt.get("tie", "#b3202a"))
+                self._m(bm_box(0.62, 0.08, 0.22, 0.03), material("#f5f6fa"), H, (0, -0.53, 1.93))
+                self._m(bm_box(0.24, 0.07, 0.2, 0.03), tc, H, (0, -0.57, 1.8))
+                self._m(bm_box(0.3, 0.06, 1.05, 0.05), tc, H, (0, -0.57, 1.18))
             elif a == "watch":
                 self._m(bm_box(1.0, 1.0, 0.18, 0.04), gold, self.sh_l, (0, 0, -1.42 * self.pr["arms"]))
             elif a == "earrings":
@@ -1106,6 +1113,11 @@ class Rig:
             ob = self._m(bm_cyl(0.07, 0.9, 6), material("#ffd23f"), P, (0, -0.25, -2.1), rot=(70, 0, 0))
         elif kind == "watch":
             ob = self._m(bm_cyl(0.3, 0.1, 18), material("#3dd5ff", "emit", 1.5), P, loc, rot=(90, 0, 0))
+        elif kind == "bottle":            # V6: baby bottle (milk, teat, ring)
+            ob = self._m(bm_cyl(0.22, 0.75, 16), material("#f8fbff", "glass"), P, (0, -0.35, -2.1))
+            self._m(bm_cyl(0.19, 0.55, 14), material("#fffdf2"), ob, (0, 0, -0.08))
+            self._m(bm_cyl(0.24, 0.12, 16), material("#7fd3ff"), ob, (0, 0, 0.42))
+            self._m(bm_cyl(0.1, 0.2, 10), material("#f3c98b"), ob, (0, 0, 0.58))
         else:  # generic glowing orb
             ob = self._m(bm_sphere(0.3), material("#fff23d", "emit", 2.0), P, (0, -0.35, -2.1), smooth=True)
         self.held[kind] = ob

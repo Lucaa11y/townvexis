@@ -442,8 +442,8 @@ QA_QUESTIONS = [
     ("Gibt es genuegend sichtbare Handlung?", "m", lambda sc, cr: cr["scores"]["action"] >= 80),
     ("Wird die Geschichte kontinuierlich interessanter?", "m", lambda sc, cr: cr["scores"]["tension"] >= 70),
     ("Ist das Ende logisch und ueberraschend?", "m", lambda sc, cr: cr["scores"]["ending"] >= 80 and sc["ending"] >= 7),
-    ("Kann die Geschichte innerhalb von 40 Sekunden verstanden werden?", "m",
-     lambda sc, cr: cr["est_seconds"] <= 39 and cr["scores"]["clarity"] >= 80),
+    ("Kann die Geschichte innerhalb von 50 Sekunden verstanden werden?", "m",
+     lambda sc, cr: cr["est_seconds"] <= 49 and cr["scores"]["clarity"] >= 80),
     # V4
     ("Praegt die Weltregel die ganze Gesellschaft (>= 10 Alltagsfolgen)?", "e",
      lambda sc, cr: sc.get("worldbuilding", 0) >= 6),

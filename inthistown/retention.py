@@ -28,7 +28,7 @@ STORE = ROOT / "data" / "retention"
 FIELDS = {"video_id", "format", "topic", "length_s", "published", "production", "avg_view_duration_s",
           "avg_percent_viewed", "stayed_to_watch", "swiped_away", "curve", "hook_type", "rehooks",
           "structure", "scene_plan", "voice", "cutting", "highlights", "notes", "views"}
-CURVE_KEYS = ["0", "3", "5", "10", "15", "20", "25", "30", "end"]
+CURVE_KEYS = ["0", "3", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "end"]   # V6: town up to 50 s
 
 
 def validate(d: dict) -> list[str]:

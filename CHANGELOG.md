@@ -1,5 +1,28 @@
 # Changelog
 
+## V6.1 – Sprache, Untertitel & Story-Update für In This Town (2026-12-09)
+Dauerhaft für jede `/town`-Produktion (nichts ist für ein Video fest eingebaut):
+* **Länge:** Town 35–45 s, absolut max. 50 s (`[formats.town]`, `config.set_format`); World behält
+  seine Grenzen (`[formats.world]`, max. 40 s) und seine Untertitelgruppen. QA prüft je Format.
+* **Adaptive Mikropausen** (`tts/pauses.py`, `pause_mode = "adaptive"`): Komma 0,10 s, Komma mit
+  Übergang 0,15 s, Satzende 0,17 s, Gedankenwechsel 0,22 s, Pointe ≤ 0,30 s (Beat `"reveal": true`),
+  Pausen werden auf den Zielwert gekürzt oder verlängert, Wortzeiten folgen; `speech_wpm` kalibriert
+  die Artikulationsrate. K4-Stimme unverändert. Messung in `words.json["pauses"]`, QA-Prüfungen.
+* **Single Word Centered Captions** (`docs/CAPTION_STANDARD.md`): ein Wort, Mitte exakt (540, 960),
+  Weiß/Gelb mit dicker Kontur, dezenter Pop; QA misst Wortzahl, Mittelpunkt, Timing, UI-Überlappung.
+  Regie meldet Shots, in denen das Gesicht des Subjekts unter dem Wort liegt (`caption_cover`);
+  Planer-Kameras zielen tiefer, damit Gesichter über dem Wort stehen.
+* **Retention Town:** Hook ≤ 3 s, erste Konsequenz ≤ 8 s, großer Moment 15–25 s, neue Frage ≤ 37 s,
+  max. 8 s Lücke (`world_engine.retention_targets("town")`, `check-story`); Critic-Zielbereich 33–45 s.
+* **Neue Bausteine:** UI-Widgets `points`, `stat_panel`, `dialog`; Set `bedroom` (Gaming-Zimmer, das zum
+  Klassenzimmer und zur Babyecke werden kann); `world/models_v6.py` (Dinner normal/5 Sterne, Cloche,
+  Pfanne + Steak, Kochmütze, Geschenke, Gaming-Setup, Spieleregal, Bargeld, Bücherstapel, Lernpult,
+  Tafel, Wanduhr mit Zeigern, Poster, Bett, Krippe, Hochstuhl); Figuren `dad_v6` (Strenge-Outfit mit
+  Brille und Krawatte), `dad_baby`, `kid_g`, `kid_h`; Requisite `bottle`; 9 SFX (Brutzeln, Pfannenwurf,
+  Babyweinen, Babykichern, Strenge-Sting, Löschen, Kreide, rasende Uhr, Stempel); Objekte mit
+  `start_hidden`; Stadt-Werbetafeln und Klassenzimmer-Tafel per Parameter.
+* Regie `upgrade_parents` (9 Szenen) und Story `data/stories/upgrade_parents.json`.
+
 ## V6 – In This World + Rapid-Fire Voice Engine V2 (2026-12-08)
 * **Neues Format „In This World“:** `story/world_engine.py` (Dossier, 17 Muster, 11 Kriterien,
   Anti-Generic, Retention-Zeitplan), `check-world`, Skill `/world`, Retention-DB nur mit echten Zahlen

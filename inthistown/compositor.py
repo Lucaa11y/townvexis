@@ -117,6 +117,109 @@ def render_chunk(chunk, cfg, W) -> Image.Image:
     return im
 
 
+# ------------------------------------------------------------------ V6 single-word centred captions
+# Luca 2026-12-09 (CAPTION_STANDARD.md, binding for every video): at most ONE spoken word on screen,
+# every word on its own (also "a", "the"), the centre of the VISIBLE word (text + outline) exactly at the
+# frame centre (540, 960), white with a thick black outline, yellow for key words, a subtle pop,
+# no rotation / sliding / crossfade.  The previous word is gone before the next one appears, and no
+# word appears before it is spoken.
+def caption_text(word: str, upper: bool = True) -> str:
+    """Display form of a spoken word: outer punctuation removed ("parents," -> PARENTS), inner
+    apostrophes, hyphens, $, % and digits kept."""
+    w = word.replace("“", "").replace("”", "").replace("’", "'")
+    w = re.sub(r"^[^\w$%\-]+", "", w)
+    w = re.sub(r"[^\w%$']+$", "", w)
+    w = w.strip("'") if w.count("'") == 1 and (w.startswith("'") or w.endswith("'")) else w
+    return (w.upper() if upper else w) or word
+
+
+def build_single_words(words: list[dict], timing: list[dict], cfg, fps: int, total_frames: int) -> list[dict]:
+    """One caption per spoken word, frame-exact and never overlapping.
+
+    f0 = the frame the word starts in (a word never appears before it is spoken; if two words would
+    start in the same frame the later one moves one frame on, so every word is shown >= 1 frame).
+    f1 = the next word's f0, or `hold` seconds after the word ends when a real pause follows
+    (then the screen is empty until the next word is spoken)."""
+    sc = cfg["subtitles"]
+    hold = float(sc.get("hold", 0.25))
+    # key words of each beat -> highlight
+    hl_of = []
+    for bt in timing:
+        n = len([w for w in bt["text"].split() if re.search(r"[A-Za-z0-9]", w)])
+        hl = {_norm_word(p) for h in bt.get("hl", []) for p in str(h).split()}
+        hl_of += [hl] * n
+    caps, prev = [], -1
+    for i, w in enumerate(words):
+        f0 = max(int(round(w["start"] * fps)), prev + 1)
+        caps.append({"i": i, "f0": f0, "word": w, "hl": hl_of[i] if i < len(hl_of) else set()})
+        prev = f0
+    for k, c in enumerate(caps):
+        nxt = caps[k + 1]["f0"] if k + 1 < len(caps) else total_frames
+        end_hold = int(round((c["word"]["end"] + hold) * fps))
+        c["f1"] = max(c["f0"] + 1, min(nxt, end_hold, total_frames))
+        c["t0"], c["t1"] = c["f0"] / fps, c["f1"] / fps
+        c["text"] = c["word"]["text"]
+        c["shown"] = caption_text(c["text"], sc.get("uppercase", True))
+        c["key"] = _norm_word(c["text"]) in c["hl"] or _norm_word(c["text"]).strip("$-") in c["hl"]
+        c["words"] = [c["word"]]
+    return caps
+
+
+def render_caption(text: str, key: bool, cfg, W: int):
+    """RGBA image of one caption word + the centre (x, y) of its visible text area (text + outline,
+    without the soft shadow halo, which is symmetric anyway) inside that image."""
+    sc = cfg["subtitles"]
+    size = int(sc.get("word_size", 124))
+    max_w = float(sc.get("max_width", W - 2 * 90))
+    min_size = int(sc.get("min_size", 84))
+    while True:
+        f = font(size)
+        stroke = max(6, int(round(sc.get("word_outline", 11) * size / sc.get("word_size", 124))))
+        l, t, r, b = f.getbbox(text, stroke_width=stroke)
+        if r - l <= max_w or size <= min_size:
+            break
+        size -= 4
+    pad = stroke + 30
+    im_w, im_h = int(r - l + 2 * pad), int(b - t + 2 * pad)
+    fill = _hex(sc.get("highlight_color", "#FFE13B")) if key else (255, 255, 255, 255)
+    txt = Image.new("RGBA", (im_w, im_h), (0, 0, 0, 0))
+    ImageDraw.Draw(txt).text((pad - l, pad - t), text, font=f, fill=fill, stroke_width=stroke,
+                             stroke_fill=(0, 0, 0, 255))
+    bbox = txt.getchannel("A").getbbox() or (0, 0, im_w, im_h)
+    halo = Image.new("RGBA", (im_w, im_h), (0, 0, 0, 0))
+    a = txt.getchannel("A").filter(ImageFilter.GaussianBlur(9)).point(lambda v: int(v * 0.55))
+    halo.putalpha(a)
+    halo.alpha_composite(txt)
+    cx, cy = (bbox[0] + bbox[2]) / 2.0, (bbox[1] + bbox[3]) / 2.0
+    return halo, (cx, cy), bbox, size
+
+
+def caption_pop(age: float, pop: bool = True) -> float:
+    """Subtle pop: 0.88 -> 1.04 in 60 ms -> 1.0 at 120 ms (no rotation, no sliding)."""
+    if not pop or age >= 0.12:
+        return 1.0
+    if age < 0.06:
+        return 0.88 + 0.16 * ease_out(age / 0.06)
+    return 1.04 - 0.04 * (age - 0.06) / 0.06
+
+
+def place_caption(img: Image.Image, centre: tuple, s: float, W: int, H: int, cfg):
+    """Scale about the visible-text centre and return (image, x, y, centre) so that centre lands on
+    (word_x_center * W, word_y_center * H) - the same point for every word, every frame."""
+    X, Y = caption_point(cfg, W, H)
+    cx, cy = centre
+    if abs(s - 1.0) > 0.004:
+        w0, h0 = img.size
+        img = img.resize((max(1, int(round(w0 * s))), max(1, int(round(h0 * s)))), Image.BILINEAR)
+        cx, cy = cx * img.width / w0, cy * img.height / h0
+    return img, int(round(X - cx)), int(round(Y - cy)), (cx, cy)
+
+
+def caption_point(cfg, W: int, H: int) -> tuple[float, float]:
+    sc = cfg["subtitles"]
+    return W * float(sc.get("word_x_center", 0.5)), H * float(sc.get("word_y_center", 0.5))
+
+
 # ------------------------------------------------------------------ widgets
 def _rounded(d, box, r, fill, outline=None, width=0):
     d.rounded_rectangle(box, r, fill=fill, outline=outline, width=width)
@@ -400,15 +503,27 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
         n = len([w for w in bt["text"].split() if re.search(r"[A-Za-z0-9]", w)])
         words_by_beat.append(words[idx: idx + n])
         idx += n
-    chunks = build_chunks(timing, words_by_beat, cfg)
     sc = cfg["subtitles"]
-    chunk_imgs = [render_chunk(c, cfg, v["width"]) for c in chunks]
+    single = sc.get("mode", "single_word") == "single_word"
     overlays = plan["overlays"]
-    # V5 game UI: subtitles are placed per chunk where they do not collide with the UI
     from .ui_game import draw_ui, grade
     ui_ovs = [o for o in overlays if o["type"].startswith("ui_")]
     grades = [o for o in overlays if o["type"] == "grade"]
-    chunk_y = _place_subtitles(chunks, chunk_imgs, ui_ovs, v, sc, fps) if ui_ovs else {}
+    if single:
+        # V6: one centred word at a time; the caption position never moves (UI must avoid it)
+        chunks = build_single_words(words, timing, cfg, fps, F)
+        cap_imgs = [render_caption(c["shown"], c["key"], cfg, v["width"]) for c in chunks]
+        word_at = -np.ones(F, np.int32)
+        for k, c in enumerate(chunks):
+            word_at[c["f0"]:min(F, c["f1"])] = k
+        chunk_y = {}
+    else:
+        chunks = build_chunks(timing, words_by_beat, cfg)
+        chunk_imgs = [render_chunk(c, cfg, v["width"]) for c in chunks]
+        # V5 game UI: subtitles are placed per chunk where they do not collide with the UI
+        chunk_y = _place_subtitles(chunks, chunk_imgs, ui_ovs, v, sc, fps) if ui_ovs else {}
+    cap_stats = {"frames_with_caption": 0, "max_words_visible": 0, "ui_overlap_frames": 0,
+                 "ui_overlap_max_px2": 0.0, "max_centre_err_px": 0.0}
     widgets = [o for o in overlays if o["type"] in ("money", "countdown", "warning", "status", "rarity", "stamp",
                                                     "meter")]
     screen = [o for o in overlays if o["type"] == "screen_fx"]
@@ -472,10 +587,38 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
             for ov in active:
                 lower = top_bar and ov["type"] in ("stamp", "warning", "rarity")
                 draw_widget(canvas, ov, t, WIDGET_STACK_DY * canvas.size[1] if lower else 0.0)
-            if ui_ovs:
-                draw_ui(canvas, ui_ovs, t)
-            # subtitles
-            for ci, c in enumerate(chunks):
+            ui_boxes = draw_ui(canvas, ui_ovs, t) if ui_ovs else []
+            if single:
+                k = int(word_at[f]) if f < F else -1
+                if k >= 0:
+                    c = chunks[k]
+                    img, centre, bbox, size = cap_imgs[k]
+                    age = t - c["t0"]
+                    sim, x, y, (cx, cy) = place_caption(img, centre, caption_pop(age, sc.get("pop", True)),
+                                                        v["width"], v["height"], cfg)
+                    canvas.alpha_composite(sim, (x, y))
+                    sx = sim.width / img.width
+                    vb = (x + bbox[0] * sx, y + bbox[1] * sx, x + bbox[2] * sx, y + bbox[3] * sx)
+                    PX, PY = caption_point(cfg, v["width"], v["height"])
+                    err = max(abs((vb[0] + vb[2]) / 2 - PX), abs((vb[1] + vb[3]) / 2 - PY))
+                    cap_stats["frames_with_caption"] += 1
+                    cap_stats["max_words_visible"] = max(cap_stats["max_words_visible"], 1)
+                    cap_stats["max_centre_err_px"] = round(max(cap_stats["max_centre_err_px"], err), 2)
+                    ov_px = 0.0
+                    for b in ui_boxes:
+                        ix = max(0.0, min(vb[2], b[2]) - max(vb[0], b[0]))
+                        iy = max(0.0, min(vb[3], b[3]) - max(vb[1], b[1]))
+                        ov_px = max(ov_px, ix * iy)
+                    if ov_px > 400:
+                        cap_stats["ui_overlap_frames"] += 1
+                        cap_stats["ui_overlap_max_px2"] = round(max(cap_stats["ui_overlap_max_px2"], ov_px), 1)
+                    if f == c["f0"]:
+                        sub_report.append({"i": k, "t0": c["t0"], "t1": c["t1"], "text": c["shown"],
+                                           "size": size, "x0": round(vb[0], 1), "x1": round(vb[2], 1),
+                                           "y0": round(vb[1], 1), "y1": round(vb[3], 1),
+                                           "cx": round((vb[0] + vb[2]) / 2, 1), "cy": round((vb[1] + vb[3]) / 2, 1)})
+            # subtitles (legacy word groups)
+            for ci, c in enumerate(chunks if not single else []):
                 if c["t0"] <= t < c["t1"]:
                     img = chunk_imgs[ci]
                     age = t - c["t0"]
@@ -504,7 +647,10 @@ def composite(frames_dir: Path, plan: dict, words: list[dict], audio_wav: Path, 
         proc.wait()
     if proc.returncode != 0:
         raise RuntimeError("ffmpeg encode failed")
-    return {"chunks": [{"t0": c["t0"], "t1": c["t1"], "text": " ".join(w["text"] for w in c["words"])}
+    return {"chunks": [{"t0": c["t0"], "t1": c["t1"], "text": " ".join(w["text"] for w in c["words"]),
+                        **({"f0": c["f0"], "f1": c["f1"], "shown": c["shown"], "key": c["key"],
+                            "start": c["word"]["start"], "end": c["word"]["end"]} if single else {})}
                        for c in chunks], "subtitle_layout": sub_report, "missing_frames": missing,
+            "caption_mode": "single_word" if single else "chunks", "caption_stats": cap_stats,
             "subtitle_ui_overlap": _SUB_UI_STATS.copy(),
             "render_size": list(Image.open(next(frames_dir.glob(f"*.{ext}"))).size) if F else None}

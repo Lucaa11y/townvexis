@@ -73,6 +73,16 @@ REQUIRED_PHASES = {"hook", "event", "twist", "resolution"}
 # sections 12-15: retention targets (both formats) - window (s) by which each moment must have happened
 RETENTION_TARGETS = {"hook": 2.0, "first_consequence": 8.0, "development": 14.0, "big_moment": 19.5,
                      "new_question": 23.5, "resolution": 40.0}
+# V6 (Luca 2026-12-09): In This Town runs 35-45 s (max 50 s); the extra time goes into more
+# consequences, so the windows stretch - and the big surprise must land between 15 and 25 s.
+RETENTION_TARGETS_TOWN = {"hook": 3.0, "first_consequence": 8.0, "development": 13.0, "big_moment": 25.0,
+                          "new_question": 37.0, "resolution": 50.0}
+RETENTION_EARLIEST = {"town": {"big_moment": 15.0}}
+MAX_GAP_TOWN = 8.0               # never more than 8 s between two planned retention moments (town)
+
+
+def retention_targets(fmt: str = "world") -> dict:
+    return RETENTION_TARGETS_TOWN if fmt == "town" else RETENTION_TARGETS
 IDEAL_SECONDS = (25.0, 32.0)
 MAX_SECONDS = 40.0
 WORDS_PER_SECOND = 3.75           # Rapid-Fire voice (K4, 226 WPM measured on the PC), planning before TTS only
@@ -97,10 +107,14 @@ def est_seconds(story: dict) -> float:
     return round(n / WORDS_PER_SECOND + 0.18 * len(story.get("beats", [])), 1)
 
 
-def retention_check(story: dict, words: list[dict] | None = None) -> dict:
+def retention_check(story: dict, words: list[dict] | None = None, fmt: str | None = None) -> dict:
     """Retention plan (story['retention']) against the targets.  Before TTS the planned times are used,
-    after TTS the moments are re-timed from the real word times (`at_word`)."""
+    after TTS the moments are re-timed from the real word times (`at_word`).  fmt: town | world
+    (default: the story's "format", else world)."""
     plan = story.get("retention") or []
+    fmt = fmt or story.get("format", "world")
+    targets = retention_targets(fmt)
+    earliest = RETENTION_EARLIEST.get(fmt, {})
     out, ok = [], True
     for m in plan:
         t = m.get("t")
@@ -109,13 +123,19 @@ def retention_check(story: dict, words: list[dict] | None = None) -> dict:
             hit = [w for w in words if re.sub(r"[^a-z0-9]", "", w["text"].lower()) == key]
             if hit:
                 t = hit[0]["start"]
-        lim = RETENTION_TARGETS.get(m.get("kind"))
-        good = t is not None and (lim is None or t <= lim)
+        lim = targets.get(m.get("kind"))
+        lo = earliest.get(m.get("kind"))
+        good = t is not None and (lim is None or t <= lim) and (lo is None or t >= lo)
         ok &= good
-        out.append({**m, "t": None if t is None else round(float(t), 2), "limit": lim, "ok": good})
+        out.append({**m, "t": None if t is None else round(float(t), 2), "limit": lim, "earliest": lo, "ok": good})
     kinds = {m.get("kind") for m in plan}
     missing = [k for k in ("hook", "big_moment", "resolution") if k not in kinds]
-    return {"ok": ok and not missing, "moments": out, "missing": missing}
+    gap = None
+    if fmt == "town":
+        ts = sorted(m["t"] for m in out if m["t"] is not None)
+        gap = round(max([b - a for a, b in zip(ts, ts[1:])] or [0.0]), 2)
+        ok &= gap <= MAX_GAP_TOWN
+    return {"ok": ok and not missing, "moments": out, "missing": missing, "max_gap_s": gap, "format": fmt}
 
 
 def world_story_gates(story: dict, used: list[dict] | None = None, words: list[dict] | None = None) -> dict:

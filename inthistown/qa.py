@@ -130,9 +130,14 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
     checks = []
     p = probe(mp4)
     dur = p.get("duration", 0)
-    checks.append(C("duration <= 40 s", "pass" if 0 < dur <= v["max_seconds"] + 0.05 else "fail", round(dur, 2)))
-    checks.append(C("duration >= 28 s", "pass" if dur >= v["min_seconds"] else "warn", round(dur, 2),
-                    "Short stories are allowed but the target is 30-40 s"))
+    fmt = v.get("format", story.get("format", "town"))
+    checks.append(C(f"duration <= {v['max_seconds']:g} s ({fmt})", "pass" if 0 < dur <= v["max_seconds"] + 0.05
+                    else "fail", round(dur, 2)))
+    lo_t, hi_t = v.get("target_min_seconds", v["min_seconds"]), v.get("target_max_seconds", v["max_seconds"])
+    checks.append(C(f"duration >= {v['min_seconds']:g} s", "pass" if dur >= v["min_seconds"] else "warn", round(dur, 2),
+                    f"Short stories are allowed but the target is {lo_t:g}-{hi_t:g} s"))
+    checks.append(C(f"duration in the target window {lo_t:g}-{hi_t:g} s", "pass" if lo_t <= dur <= hi_t + 0.3
+                    else "warn", round(dur, 2), "shorter is fine when the story is complete; never padded"))
     checks.append(C("resolution 1080x1920", "pass" if (p.get("width"), p.get("height")) == (v["width"], v["height"])
                     else "fail", f"{p.get('width')}x{p.get('height')}"))
     checks.append(C("framerate 60 fps", "pass" if abs(p.get("fps", 0) - v["fps"]) < 0.01 else "fail", p.get("fps")))
@@ -219,17 +224,66 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
             checks.append(C("speech intelligible (ASR)", "warn", None, f"ASR unavailable: {ex}"))
     else:
         checks.append(C("speech intelligible", "human", None, "ASR check disabled"))
+    # ---- V6 adaptive micro-pauses (measured on the narration, words.json "pauses")
+    wj = prod_dir / "words.json"
+    wd = json.loads(wj.read_text(encoding="utf-8")) if wj.exists() else {}
+    vm, pz = wd.get("voice_measure") or {}, (wd.get("pauses") or {}).get("summary")
+    if pz:
+        share = pz["within_40ms"] / max(1, pz["punctuated"])
+        checks.append(C("micro-pauses match their class (+-40 ms)", "pass" if share >= 0.9 else "warn",
+                        f"{pz['within_40ms']}/{pz['punctuated']}",
+                        "medians: " + ", ".join(f"{k} {v_:.2f}s" for k, v_ in sorted(pz["median_by_class"].items()))))
+    if vm:
+        checks.append(C("no pause longer than ~0.3 s inside the narration", "pass" if vm.get("longest_pause", 0) <= 0.33
+                        else "warn", vm.get("longest_pause")))
+        checks.append(C("narration nearly continuous (speech share)", "pass" if vm.get("coverage", 0) >= 0.85 else "warn",
+                        vm.get("coverage"), f"{vm.get('wpm')} WPM overall"))
+        checks.append(C("speech starts at 0 s", "pass" if vm.get("lead_silence", 1) <= 0.05 else "warn",
+                        vm.get("lead_silence")))
     sub_words = " ".join(c["text"] for c in comp["chunks"]).split()
     script_words = [w for w in script.split() if re.search(r"[A-Za-z0-9]", w)]
     checks.append(C("subtitles contain the exact script", "pass" if sub_words == script_words else "fail",
                     f"{len(sub_words)}/{len(script_words)} words"))
     ov = [i for i in range(len(comp["chunks"]) - 1) if comp["chunks"][i]["t1"] > comp["chunks"][i + 1]["t0"] + 1e-3]
     checks.append(C("no overlapping subtitles", "pass" if not ov else "fail", len(ov)))
-    sm = cfg["subtitles"]["safe_margin_x"]
-    cut = [s for s in comp["subtitle_layout"] if s["x0"] < sm - 30 or s["x1"] > v["width"] - 30]
-    checks.append(C("subtitles inside safe area", "pass" if not cut else "fail", len(cut)))
-    checks.append(C("subtitle position clear of YouTube UI", "pass" if cfg["subtitles"]["y_center"] <= 0.72 else "warn",
-                    cfg["subtitles"]["y_center"]))
+    if comp.get("caption_mode") == "single_word":
+        # V6 CAPTION_STANDARD.md: one word at a time, every spoken word, exactly centred, frame-exact
+        caps = comp["chunks"]
+        multi = [c for c in caps if len(c["text"].split()) != 1 or " " in c.get("shown", "")]
+        checks.append(C("captions: exactly one word per caption", "pass" if not multi else "fail", len(multi)))
+        st = comp.get("caption_stats", {})
+        checks.append(C("captions: never more than one word visible", "pass" if st.get("max_words_visible", 0) <= 1
+                        and not ov else "fail", st.get("max_words_visible")))
+        shown = [c for c in caps if c["f1"] - c["f0"] >= 1]
+        checks.append(C("captions: every spoken word shown", "pass" if len(shown) == len(words) == len(caps) else "fail",
+                        f"{len(shown)}/{len(words)}"))
+        err = st.get("max_centre_err_px")
+        lay = comp.get("subtitle_layout", [])
+        PX, PY = v["width"] * cfg["subtitles"].get("word_x_center", 0.5), v["height"] * cfg["subtitles"].get("word_y_center", 0.5)
+        lay_err = max([max(abs(r["cx"] - PX), abs(r["cy"] - PY)) for r in lay] or [0.0])
+        checks.append(C(f"captions: visible word centred at ({PX:.0f}, {PY:.0f})",
+                        "pass" if err is not None and err <= 2.0 and lay_err <= 2.0 else "fail",
+                        round(max(err or 0.0, lay_err), 2), "max distance (px) of the visible word centre"))
+        fps = v["fps"]
+        early = [c["text"] for c in caps if c["f0"] < round(c["start"] * fps) - 0.01]
+        late = [c["text"] for c in caps if c["f0"] - c["start"] * fps > 2.5]
+        checks.append(C("captions: frame-exact with the word times (never before it is spoken)",
+                        "pass" if not early and not late else "fail", f"early {len(early)}, late > 2 frames {len(late)}",
+                        ", ".join((early + late)[:6])))
+        cut = [r for r in lay if r["x0"] < 40 or r["x1"] > v["width"] - 40]
+        checks.append(C("captions inside the frame (40 px margin)", "pass" if not cut else "fail", len(cut)))
+        uo = st.get("ui_overlap_frames", 0)
+        fr = max(1, st.get("frames_with_caption", 1))
+        checks.append(C("game UI clear of the centred caption", "pass" if uo / fr <= 0.05 else "warn",
+                        f"{uo} of {fr} caption frames", "UI must move, the caption position never moves"))
+        cov = [f"{i}:{s_.get('caption_cover')}" for i, s_ in enumerate(plan["shots"]) if s_.get("caption_cover", 0) > 0.5]
+        checks.append(C("faces not under the centred caption", "pass" if not cov else "warn", len(cov), " ".join(cov)))
+    else:
+        sm = cfg["subtitles"]["safe_margin_x"]
+        cut = [s for s in comp["subtitle_layout"] if s["x0"] < sm - 30 or s["x1"] > v["width"] - 30]
+        checks.append(C("subtitles inside safe area", "pass" if not cut else "fail", len(cut)))
+        checks.append(C("subtitle position clear of YouTube UI", "pass" if cfg["subtitles"]["y_center"] <= 0.72
+                        else "warn", cfg["subtitles"]["y_center"]))
     # ---- story
     from .story.scorer import similarity
     full = script

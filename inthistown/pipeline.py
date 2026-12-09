@@ -130,7 +130,9 @@ class Production:
                [b["text"] for b in story["beats"]],     # beat split changes pauses
                {k: t.get(k) for k in ("profile", "target_wpm", "emphasis", "flow_punctuation", "sentence_gap",
                                       "phrase_gap")} if rapid else None,
-               _code_hash("tts/rapid.py", "tts/emphasis.py", "tts/kokoro_engine.py") if rapid else None)
+               _code_hash("tts/rapid.py", "tts/emphasis.py", "tts/kokoro_engine.py", "tts/pauses.py") if rapid else None,
+               {k: t.get(k) for k in ("pause_mode", "pauses", "speech_wpm")} if rapid else None,
+               [bool(b.get("reveal")) for b in story["beats"]])
         if self.done("tts", h) and (self.dir / "voice.wav").exists():
             return self.jload("words.json")
         self.report("tts", 0.1, "synthesising narration")
@@ -161,14 +163,22 @@ class Production:
                                    stop_pause_min=t.get("stop_pause_min", 0.0),
                                    ellipsis_pause=t.get("ellipsis_pause"), markup=markup)
             if rapid:
-                a, ws = self._rapid_post(a, ws, t, SR)
+                a, ws = self._rapid_post(a, ws, t, SR, story)
             return a, ws
 
-        if rapid and t.get("target_wpm"):
-            from .tts.rapid import wpm
+        adaptive = rapid and t.get("pause_mode") == "adaptive"
+        if rapid and (t.get("target_wpm") or t.get("speech_wpm")):
+            from .tts.rapid import wpm, count_words
             audio, words = synth(speed)
-            got = wpm(text, len(audio) / SR)
-            speed = round(float(np.clip(speed * t["target_wpm"] / got, 0.8, 1.8)), 3)
+            if adaptive and t.get("speech_wpm"):
+                # V6: calibrate the ARTICULATION rate (speech without the shaped pauses), so longer
+                # meaningful pauses never make the words themselves faster (K4 tempo stays the same)
+                paused = sum(b.get("after_s", 0.0) for b in self._pause_report.boundaries if "target_s" in b)
+                got = 60.0 * count_words(text) / max(1e-3, len(audio) / SR - paused)
+                speed = round(float(np.clip(speed * t["speech_wpm"] / got, 0.8, 1.8)), 3)
+            else:
+                got = wpm(text, len(audio) / SR)
+                speed = round(float(np.clip(speed * t["target_wpm"] / got, 0.8, 1.8)), 3)
         for attempt in range(4):
             audio, words = synth(speed)
             dur = len(audio) / SR
@@ -187,22 +197,49 @@ class Production:
             from .tts.rapid import measure
             data["voice_measure"] = measure(audio, SR, text)
             data["markup"] = markup
+            if adaptive:
+                data["pauses"] = {"summary": self._pause_report.summary(),
+                                  "boundaries": self._pause_report.boundaries}
         self.jsave("words.json", data)
         self.mark("tts", h)
         return data
 
-    @staticmethod
-    def _rapid_post(audio, words, t, sr):
-        """trim lead-in -> tighten pauses -> trim tail; word times follow every cut."""
+    _pause_report = None
+
+    def _rapid_post(self, audio, words, t, sr, story=None):
+        """trim lead-in -> pauses -> trim tail; word times follow every cut.
+
+        pause_mode "adaptive" (V6, default): every word boundary gets the pause its meaning asks for
+        (tts/pauses.py: comma 0.10, comma + transition 0.15, sentence 0.17, thought change 0.22,
+        reveal 0.28 s - the WHOLE audible pause); otherwise the old uniform tightening."""
         from .tts import rapid as R
         a, start = R.trim_edges(audio, sr, tail=0.06, return_start=True)
-        a, rep = R.tighten(a, sr, t.get("sentence_gap", 0.11), t.get("phrase_gap", 0.07))
-        a = R.trim_edges(a, sr, tail=0.06)
-        end = len(a) / sr
         for w in words:
-            w.start = round(max(0.0, min(end, rep.remap(max(0.0, w.start - start)))), 4)
-            w.end = round(max(w.start + 0.05, min(end, rep.remap(max(0.0, w.end - start)))), 4)
-        return R.level(a), words
+            w.start, w.end = max(0.0, w.start - start), max(0.0, w.end - start)
+        if t.get("pause_mode") == "adaptive":
+            from .tts import pauses as P
+            reveal = P.reveal_starts(story["beats"]) if story else set()
+            classes = P.classify([w.text for w in words], reveal)
+            a, rep = P.shape(a, sr, words, classes, t.get("pauses"), t.get("phrase_gap", 0.07))
+            self._pause_report = rep
+            fix = []
+            for e in rep.boundaries:      # a fill inserted between two words belongs to neither word
+                if "ins_at" in e:
+                    fix.append((e["i"], e["ins_at"]))
+        else:
+            a, rep = R.tighten(a, sr, t.get("sentence_gap", 0.11), t.get("phrase_gap", 0.07))
+            fix = []
+        a2, s2 = R.trim_edges(a, sr, tail=0.06, return_start=True)
+        end = len(a2) / sr
+        for w in words:
+            w.start = round(max(0.0, min(end, rep.remap(w.start) - s2)), 4)
+            w.end = round(max(w.start + 0.05, min(end, rep.remap(w.end) - s2)), 4)
+        for i, t_ins in fix:
+            if i + 1 < len(words):
+                after = rep.remap(t_ins) - s2           # end of the inserted silence
+                words[i + 1].start = round(max(words[i + 1].start, after), 4)
+                words[i].end = round(min(words[i].end, words[i + 1].start), 4)
+        return R.level(a2), words
 
     def step_plan(self, story, words):
         cfg = load_config()
@@ -415,11 +452,13 @@ class Production:
     # ---------------------------------------------------------------- run
     def run(self, story: dict | None = None):
         setup_logging()
-        cfg = load_config()
         if story is None:
             story = self.jload("story.json")
         else:
             self.jsave("story.json", story)
+        from .config import set_format
+        set_format(story.get("format", "town"))       # V6: format-specific lengths ([formats.*])
+        cfg = load_config()
         db.upsert_production(self.pid, story_id=story["id"], status="running", step="story", progress=0.0,
                              error=None)
         try:
@@ -483,6 +522,8 @@ class Production:
         """New camera for the given shots; only their frames are re-rendered."""
         plan = self.jload("plan.json")
         story = self.jload("story.json")
+        from .config import set_format
+        set_format(story.get("format", "town"))
         words = self.jload("words.json")
         ov = self.state.setdefault("camera_overrides", {})
         alt = ["medium", "wide", "close", "low", "ots", "high"]

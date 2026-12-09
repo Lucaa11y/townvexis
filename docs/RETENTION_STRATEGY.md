@@ -1,6 +1,24 @@
 # Retention-Strategie (In This World / In This Town)
 
-## Zeitplan (Masterplan V2.0)
+## In This Town ab V6 (2026-12-09): 35–45 s, absolut max. 50 s
+Längere Geschichten mit mehr Eskalationsstufen statt Füllmaterial. `world_engine.RETENTION_TARGETS_TOWN`,
+geprüft von `check-story`, wenn die Story ein `retention`-Feld hat:
+
+| Moment | spätestens | frühestens |
+|---|---|---|
+| Hook (Regel + Bild) | 3 s | – |
+| erste Konsequenz | 8 s | – |
+| Entwicklung | 13 s | – |
+| großer Moment / Überraschung | 25 s | **15 s** |
+| neue Frage / Wendung | 37 s | – |
+| Auflösung, Pointe | 50 s (Videoende direkt nach dem letzten Wort) | – |
+
+Zusätzlich: höchstens **8 s** zwischen zwei Retention-Momenten (`MAX_GAP_TOWN`), damit die Mitte
+nicht durchhängt. Szenenplan der Referenz upgrade_parents: Hook 0–3, Punkte 3–8, Kochen 8–13,
+Einkommen 13–18, MAX ALL 18–23, strenger Vater 23–31, Downgrade 31–37, Reset 37–42, Baby 42–45.
+`story/critic.py` bewertet Town-Geschichten mit Zielbereich 33–45 s (Obergrenze 49 s geschätzt).
+
+## In This World: Zeitplan (Masterplan V2.0, unverändert)
 | Moment | spätestens | Code |
 |---|---|---|
 | Hook (Weltregel + Bild) | 2 s | `RETENTION_TARGETS["hook"]` |

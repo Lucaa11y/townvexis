@@ -21,6 +21,9 @@ Widgets (overlay "type" = "ui_" + name), see draw_ui():
   reset        level counter rolling 100 -> 1 with rewards being re-locked
   notify       anchored quest notification above a head ("LEVEL 1 / NEW QUEST / ...")
   tag          anchored pill label
+  points       top HUD counter with rolling number and +N chips (V6)
+  stat_panel   upgrade screen: stat rows with filling bars, danger row, pressable button (V6)
+  dialog       generic game dialog: title, timed lines, buttons (locked / pressed), stamp (V6)
 draw_ui() returns the bounding box it drew (for subtitle collision avoidance).
 """
 from __future__ import annotations
@@ -775,6 +778,188 @@ WIDGETS = {"level_badge": w_level_badge, "lock_tag": w_lock_tag, "xp_pop": w_xp_
            "level_up": w_level_up, "bp_panel": w_bp_panel, "purchase": w_purchase, "quest_board": w_quest_board,
            "toast": w_toast, "reward": w_reward, "countdown": w_countdown, "season": w_season, "reset": w_reset,
            "notify": w_notify, "tag": w_tag}
+
+
+# ------------------------------------------------------------------ V6 widgets (generic)
+def _fmt(v, fmt="{:,}"):
+    return fmt.format(int(round(v)))
+
+
+def w_points(L, ov, t, age, out):
+    """Top HUD counter: icon + title + rolling number driven by keys [(t, value)]; a flash and a
+    '+N' chip on every increase listed in gains [(t, '+250')]."""
+    W, H = L.size
+    v = keyed(ov.get("keys", [(0, 0)]), t)
+    y0 = H * ov.get("y", 0.075) - (1 - ease_out(age / 0.3)) * 140
+    col = tuple(ov.get("color", MINT))
+    w = ov.get("w", 620)
+    x0, x1 = W / 2 - w / 2, W / 2 + w / 2
+    gains = [g for g in ov.get("gains", []) if 0 <= t - g[0] < 0.7]
+    pulse = 1 + (0.06 * math.sin(min(1, (t - gains[-1][0]) / 0.3) * math.pi) if gains else 0)
+    h = 112 * pulse
+    box = (x0, y0, x1, y0 + h)
+    panel(L, box, 34, (col, CYAN), alpha=228, glow=60 if gains else 0)
+    d = ImageDraw.Draw(L)
+    icon(d, ov.get("icon", "star"), x0 + 64, y0 + h / 2, 30, col)
+    d.text((x0 + 112, y0 + 12), ov.get("title", "POINTS"), font=F(28), fill=(190, 205, 255, 255))
+    d.text((x0 + 112, y0 + 42), ov.get("fmt", "{:,}").format(int(round(v))), font=F(56), fill=WHITE + (255,))
+    for (tg, txt) in gains:
+        k = (t - tg) / 0.7
+        cx, cy = x1 - 110, y0 + h / 2 - 40 * k
+        glow_text(L, cx, cy, txt, 46, col + (255,), glow=int(160 * (1 - k)))
+    out.append(box)
+
+
+def w_stat_panel(L, ov, t, age, out):
+    """Upgrade screen: title + rows {label, icon, keys [(t, value)], max, color, danger} with filling
+    bars and level numbers, plus an optional button {text, press_t, color} that is pressed at press_t.
+    A row with danger=True turns red and shakes once its value passes 80 % of max."""
+    W, H = L.size
+    s = (back(age / 0.32, 2.2) if age < 0.32 else 1.0) * ov.get("scale", 1.0)
+    rows = ov.get("rows", [])
+    btn = ov.get("button")
+    rh = 86 * s
+    head = 112 * s
+    h = head + rh * len(rows) + (130 * s if btn else 24 * s)
+    w = 900 * s
+    cx = W / 2
+    y0 = H * ov.get("y", 0.1)
+    box = (cx - w / 2, y0, cx + w / 2, y0 + h)
+    edge = tuple(tuple(c) for c in ov.get("edge", (CYAN, VIOLET)))
+    panel(L, box, 38 * s, edge, alpha=235, glow=70)
+    d = ImageDraw.Draw(L)
+    text_c(d, cx, y0 + 46 * s, ov.get("title", "UPGRADES"), int(50 * s), WHITE)
+    if ov.get("subtitle"):
+        text_c(d, cx, y0 + 88 * s, ov["subtitle"], int(26 * s), (190, 205, 255, 255))
+    for i, r in enumerate(rows):
+        ry = y0 + head + rh * (i + 0.5)
+        mx = r.get("max", 100)
+        v = keyed(r.get("keys", [(0, 0)]), t)
+        frac = v / max(1e-6, mx)
+        col = tuple(r.get("color", MINT))
+        danger = r.get("danger") and frac > 0.8
+        jit = 6 * math.sin(t * 70) * s if danger else 0
+        if danger:
+            col = RED
+        rx0 = box[0] + 40 * s + jit
+        icon(d, r.get("icon", "star"), rx0 + 26 * s, ry, 22 * s, col)
+        d.text((rx0 + 66 * s, ry - 22 * s), r.get("label", ""), font=F(int(36 * s)), fill=WHITE + (255,))
+        bx0, bx1 = box[0] + 380 * s + jit, box[2] - 170 * s + jit
+        bar(L, (bx0, ry - 16 * s, bx1, ry + 16 * s), frac, col, RED if danger else CYAN)
+        num = "MAX" if frac >= 0.999 else f"{int(round(v))}"
+        tc = (RED if danger else (GOLD if frac >= 0.999 else WHITE)) + (255,)
+        text_c(ImageDraw.Draw(L), box[2] - 90 * s + jit, ry, num, int(40 * s), tc)
+        # flash on increase
+        ks = r.get("keys", [])
+        ups = [b for a, b in zip(ks, ks[1:]) if b[1] > a[1] and 0 <= t - b[0] < 0.35]
+        if ups:
+            g = Image.new("RGBA", L.size, (0, 0, 0, 0))
+            ImageDraw.Draw(g).rounded_rectangle((box[0] + 20 * s, ry - rh / 2 + 6 * s, box[2] - 20 * s,
+                                                 ry + rh / 2 - 6 * s), int(20 * s), fill=col + (90,))
+            L.alpha_composite(g.filter(ImageFilter.GaussianBlur(10)))
+    if btn:
+        press = btn.get("press_t", 1e9)
+        bp = 1.0
+        if 0 <= t - press < 0.2:
+            bp = 1 - 0.12 * math.sin((t - press) / 0.2 * math.pi)
+        bw, bh = 520 * s * bp, 96 * s * bp
+        by = box[3] - 72 * s
+        bc = tuple(btn.get("color", GOLD))
+        done = t >= press + 0.1
+        grad_rect(L, (cx - bw / 2, by - bh / 2, cx + bw / 2, by + bh / 2), bh / 2, bc, ORANGE if bc == GOLD else CYAN)
+        text_c(ImageDraw.Draw(L), cx, by, btn.get("done_text", btn["text"]) if done else btn["text"],
+               int(46 * s), NAVY + (255,))
+        if 0 <= t - press < 0.45:
+            k = (t - press) / 0.45
+            rr = 40 + 170 * k
+            ImageDraw.Draw(L).ellipse((cx + 140 * s - rr, by - rr, cx + 140 * s + rr, by + rr),
+                                      outline=WHITE + (int(220 * (1 - k)),), width=8)
+    out.append(box)
+
+
+def w_dialog(L, ov, t, age, out):
+    """Game dialog: title, lines {text, t, color, size, big} revealed over time, buttons
+    {text, t, press_t, color, locked, sub} and a stamp {text, t, color}; shakes at shake [t, ...]."""
+    W, H = L.size
+    s = (back(age / 0.3, 2.3) if age < 0.3 else 1.0) * ov.get("scale", 1.0)
+    shk = [ts for ts in ov.get("shake", []) if 0 <= t - ts < 0.4]
+    jx = 14 * math.sin((t - shk[-1]) * 80) * (1 - (t - shk[-1]) / 0.4) if shk else 0
+    lines = ov.get("lines", [])
+    btns = ov.get("buttons", [])
+    w = ov.get("w", 900) * s
+    lh = [(r.get("size", 44) + 26) * s for r in lines]
+    h = (112 * s if ov.get("title") else 30 * s) + sum(lh) + len(btns) * 118 * s + 30 * s
+    cx = W / 2 + jx
+    y0 = H * ov.get("y", 0.12)
+    box = (cx - w / 2, y0, cx + w / 2, y0 + h)
+    edge = tuple(tuple(c) for c in ov.get("edge", (RED, VIOLET)))
+    panel(L, box, 40 * s, edge, alpha=238, glow=90)
+    d = ImageDraw.Draw(L)
+    y = y0 + 30 * s
+    if ov.get("title"):
+        ic = ov.get("icon")
+        if ic:
+            icon(d, ic, box[0] + 70 * s, y0 + 56 * s, 28 * s, edge[0])
+        glow_text(L, cx, y0 + 56 * s, ov["title"], int(54 * s), edge[0], glow=110)
+        y = y0 + 112 * s
+    for r, hh in zip(lines, lh):
+        if t >= r.get("t", 0):
+            a = clamp01((t - r.get("t", 0)) / 0.12)
+            sz = int(r.get("size", 44) * s * (1 + 0.25 * (1 - ease_out((t - r.get("t", 0)) / 0.2))))
+            col = tuple(r.get("color", WHITE))
+            if r.get("big"):
+                glow_text(L, cx, y + hh / 2, r["text"], sz, col, glow=int(150 * a))
+            else:
+                text_c(ImageDraw.Draw(L), cx, y + hh / 2, r["text"], sz, col[:3] + (int(255 * a),))
+        y += hh
+    for b in btns:
+        if t < b.get("t", 0):
+            y += 118 * s
+            continue
+        press = b.get("press_t", 1e9)
+        k = back((t - b.get("t", 0)) / 0.25, 2.0) if t - b.get("t", 0) < 0.25 else 1.0
+        bp = 1 - 0.12 * math.sin((t - press) / 0.2 * math.pi) if 0 <= t - press < 0.2 else 1.0
+        bw, bh = (w - 120 * s) * k * bp, 96 * s * k * bp
+        by = y + 59 * s
+        bc = tuple(b.get("color", MINT))
+        if b.get("locked"):
+            ImageDraw.Draw(L).rounded_rectangle((cx - bw / 2, by - bh / 2, cx + bw / 2, by + bh / 2), int(bh / 2),
+                                                fill=(70, 74, 96, 255))
+            icon(ImageDraw.Draw(L), "lock", cx - bw / 2 + 56 * s, by, 22 * s, (200, 200, 210))
+            text_c(ImageDraw.Draw(L), cx + 20 * s, by, b["text"], int(40 * s * k), (200, 200, 210, 255))
+        else:
+            if t >= press + 0.08:
+                g = Image.new("RGBA", L.size, (0, 0, 0, 0))
+                ImageDraw.Draw(g).rounded_rectangle((cx - bw / 2 - 10, by - bh / 2 - 10, cx + bw / 2 + 10,
+                                                     by + bh / 2 + 10), int(bh / 2 + 10), fill=bc + (160,))
+                L.alpha_composite(g.filter(ImageFilter.GaussianBlur(14)))
+            grad_rect(L, (cx - bw / 2, by - bh / 2, cx + bw / 2, by + bh / 2), bh / 2, bc,
+                      tuple(b.get("color2", CYAN)))
+            text_c(ImageDraw.Draw(L), cx, by, b["text"], int(42 * s * k), NAVY + (255,))
+        if 0 <= t - press < 0.45:
+            kk = (t - press) / 0.45
+            rr = 40 + 170 * kk
+            ImageDraw.Draw(L).ellipse((cx + bw / 4 - rr, by - rr, cx + bw / 4 + rr, by + rr),
+                                      outline=WHITE + (int(220 * (1 - kk)),), width=8)
+        y += 118 * s
+    st = ov.get("stamp")
+    if st and t >= st["t"]:
+        k = clamp01((t - st["t"]) / 0.18)
+        sz = int(st.get("size", 92) * (2.2 - 1.2 * ease_out(k)))
+        col = tuple(st.get("color", RED))
+        g = Image.new("RGBA", L.size, (0, 0, 0, 0))
+        gd = ImageDraw.Draw(g)
+        tw = F(sz).getlength(st["text"])
+        sy = y0 + h * st.get("at", 0.5)
+        gd.rounded_rectangle((cx - tw / 2 - 30, sy - sz * 0.75, cx + tw / 2 + 30, sy + sz * 0.75), 18,
+                             outline=col + (255,), width=10)
+        text_c(gd, cx, sy, st["text"], sz, col + (255,))
+        g = g.rotate(st.get("angle", 12), center=(cx, sy), resample=Image.BICUBIC)
+        L.alpha_composite(g)
+    out.append(box)
+
+
+WIDGETS.update({"points": w_points, "stat_panel": w_stat_panel, "dialog": w_dialog})
 
 
 def draw_ui(canvas: Image.Image, overlays: list, t: float) -> list:

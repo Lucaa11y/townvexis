@@ -46,7 +46,7 @@ Bedeutung? Fortschritt? Verständlich? Animierbar?). Satz ≤ 16 Wörter, kein W
 | Gibt es genügend sichtbare Handlung? | Action ≥ 80 |
 | Wird die Geschichte kontinuierlich interessanter? | Spannung ≥ 70 |
 | Ist das Ende logisch und überraschend? | Ende ≥ 80 und redaktionell ≥ 7 |
-| In 40 Sekunden verständlich? | geschätzte Länge ≤ 39 s und Verständlichkeit ≥ 80 |
+| In 35–45 s erzählt (Town, max. 50 s)? | geschätzte Länge ≤ 49 s, Ziel 33–45 s, Verständlichkeit ≥ 80 |
 | Prägt die Weltregel die ganze Gesellschaft? | Weltaufbau ≥ 6 (≥ 10 Alltagsfolgen dokumentiert) |
 | Genug visuelle Gags? | Visuelle Gags ≥ 7 (redaktionell) |
 
@@ -58,15 +58,20 @@ Ein Nein bedeutet: Der nächste Finalist wird gewählt (ersetzen). Bei `/town` w
 Figur nicht abgeschnitten, Handlung des Satzes sichtbar.
 
 ## 5. Video (`qa.py`)
-* Dauer ≤ 40 s, 1080×1920, 60 FPS, H.264/AAC
+* Dauer je Format (`[formats]`): **Town 35–45 s, absolut ≤ 50 s** (kürzer nur, wenn die Geschichte
+  vollständig ist); World ≤ 40 s; 1080×1920, native 60 FPS, H.264/AAC, kein Intro/Outro
 * keine schwarzen oder eingefrorenen Bilder; Kamera nicht in Objekten
 * Hauptfigur sichtbar und unverdeckt (gemessen über die ganze Einstellung); Vordergrund-Requisiten
 * keine schwebenden oder kollidierenden Figuren (außer gewolltem `float`)
 * Bildrhythmus: kleine Änderung ≤ 1,5 s, deutliche ≤ 3 s, **großes Highlight ≤ 6 s**,
   **Ereignis in der ersten Sekunde**; keine Einstellung > 4,5 s
-* Stimme (VOICE_PROFILE.md, Rapid-Fire): Sprechbeginn bei 0 s, keine unbeabsichtigte Pause > 0,2 s,
-  Satzübergänge 50–150 ms, Sprachanteil ≈ 95 %, ~225 WPM über die Modellgeschwindigkeit, Video endet
-  ≤ 0,3 s nach dem letzten Wort; gemessen in `words.json["voice_measure"]`, angehört von Luca
+* Stimme (VOICE_PROFILE.md, K4 + adaptive Mikropausen seit V6): Sprechbeginn bei 0 s, ≥ 90 % der
+  Satzzeichen-Grenzen innerhalb ±40 ms ihres Ziels (Komma 0,10 / Übergang 0,15 / Satz 0,17 /
+  Gedankenwechsel 0,22 / Pointe 0,28 s), längste Pause ≤ 0,33 s, Sprachanteil ≥ 0,85, Video endet
+  ≤ 0,3 s nach dem letzten Wort; gemessen in `words.json["pauses"]` und `["voice_measure"]`,
+  Natürlichkeit und Betonung hört Luca
+* Untertitel (CAPTION_STANDARD.md, Town): genau ein Wort sichtbar, jedes Wort gezeigt, Wortmitte
+  ≤ 2 px von (540, 960), bildgenau (nie früh, ≤ 2,5 Bilder spät), keine Gesichter/UI unter dem Wort
 * Lautheit −14 LUFS (±1), True Peak ≤ −1 dBTP, Musik 15–22 dB unter der Stimme (auf den Spuren
   gemessen), SFX nie lauter als die Stimme
 * Spracherkennung (WER) direkt und über simulierten Handylautsprecher, Untertitel-Versatz

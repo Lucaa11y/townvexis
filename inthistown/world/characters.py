@@ -143,6 +143,25 @@ CAST.update({
                       shirt_style="doctor", shirt="#f5f6fa", pants="#2c3e50", acc=["stethoscope", "glasses"],
                       face="classic", shoes="#2d3436"),
 })
+# V6 "upgrade your parents": the same dad, whose alternative outfit is the STRICTNESS 100 look (dark
+# shirt + tie, glasses pop in during the upgrade sweep), and the factory-reset dad as a baby (dad's
+# hair colour, mustache and polo colour -> recognisable).
+CAST["dad_v6"] = dict(CAST["dad"], name="Dad",
+                      alt=dict(shirt="#2b3440", pants="#1f2630", shoes="#111111", acc=["glasses_plain", "tie"],
+                               tie="#b3202a"))
+CAST["dad_baby"] = dict(name="Baby Dad", age="baby", gender="m", skin="#f1c27d", hair="tuft", hair_color="#3b2414",
+                        shirt_style="onesie", shirt="#e17055", shirt2="#ffd23f", pants="#e17055", hat=None,
+                        acc=["mustache", "bib"], face="baby", shoes="#e17055", shoe_style="plain", pants_style="plain",
+                        bib="#ffffff", proportions=dict(torso=0.66, legs=0.45, arms=0.62, head=1.55, width=0.92))
+# kids who earn points in scene 2 / the street (individual looks)
+CAST.update({
+    "kid_g": dict(name="Mia", age="kid", gender="f", skin="#f1c27d", hair="ponytail", hair_color="#b5452b",
+                  shirt_style="tshirt", shirt="#55efc4", pants="#2d3436", acc=[], face="freckles", shoes="#ffffff",
+                  print="star", print_color="#ffffff"),
+    "kid_h": dict(name="Sam", age="kid", gender="m", skin="#8d5524", hair="buzz", hair_color="#1b1b1b",
+                  shirt_style="stripes", shirt="#fdcb6e", pants="#1e3799", hat="cap", hat_color="#d63031", acc=[],
+                  face="grin", shoes="#2d3436"),
+})
 CAST["teacher"].update(shirt_style="sweater", shirt="#6c8ebf", trim="#ffffff", acc=["glasses", "mustache"],
                        pants="#5d5d5d", shoes="#6d4c41", print="stripe", print_color="#f5f6fa")
 

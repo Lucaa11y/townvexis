@@ -143,6 +143,15 @@ def main(argv=None):
         if rej:
             print("   - V4 FAILED:", rej)
             ok = False
+        if st.get("retention"):          # V6: town retention windows (35-45 s, surprise 15-25 s)
+            from .story import world_engine as WE
+            rc = WE.retention_check(st, fmt=st.get("format", "town"))
+            for mo in rc["moments"]:
+                print(f"  [{'x' if mo['ok'] else ' '}] {mo['kind']:<18} {mo['t']} s (limit {mo['limit']}"
+                      f"{', from ' + str(mo['earliest']) if mo.get('earliest') else ''}) {mo.get('what', '')}")
+            if not rc["ok"]:
+                print("   - RETENTION FAILED:", rc["missing"] or f"max gap {rc['max_gap_s']} s")
+                ok = False
         for d in G._develop(st, random.Random(0)):
             G._normalize_cast(d)
             cr = critic.critique(d, used)

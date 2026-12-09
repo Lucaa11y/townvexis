@@ -1,7 +1,17 @@
 # TownVexis – "In This Town" Shorts generator (notes for Claude)
 
 Local, free pipeline: story → Kokoro TTS → 3D (Blender bpy, EEVEE) → mix → subtitles → QA → MP4
-(1080×1920, 60 FPS, ≤ 40 s). German UI and German answers to the user; English narration.
+(1080×1920, 60 FPS; Town 35–45 s, absolute max 50 s; World max 40 s). German UI and German answers
+to the user; English narration.
+
+## Speech, captions & length (V6.1, binding for every /town since 2026-12-09)
+* Length per format in `config/default.toml [formats.<fmt>]` (`config.set_format`); Town 35–45 s,
+  max 50 s, no padding; the video ends right after the last word.
+* Voice K4 unchanged; adaptive micro-pauses (`tts/pauses.py`, `docs/VOICE_PROFILE.md`): comma 0.10,
+  comma+transition 0.15, sentence 0.17, thought change 0.22, punchline <= 0.30 s (`"reveal": true` beat).
+* Single Word Centered Captions (`docs/CAPTION_STANDARD.md`): one word, centre exactly (540, 960);
+  cameras keep faces/UI away from the centre (plan issue `caption_cover`), the caption never moves.
+* Retention Town (`docs/RETENTION_STRATEGY.md`): hook <= 3 s, surprise between 15 and 25 s, gap <= 8 s.
 
 ## Binding rules (from the user)
 * Deliver working code, no concept-only answers, no non-functional placeholders.
