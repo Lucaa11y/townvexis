@@ -163,7 +163,7 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
                     "-".join(f"{x:.0f}" for x in v.get("target_range", [30, 40])) + " s"))
     checks.append(C("resolution 1080x1920", "pass" if (p.get("width"), p.get("height")) == (v["width"], v["height"])
                     else "fail", f"{p.get('width')}x{p.get('height')}"))
-    checks.append(C("framerate 60 fps", "pass" if abs(p.get("fps", 0) - v["fps"]) < 0.01 else "fail", p.get("fps")))
+    checks.append(C(f"framerate {v['fps']} fps", "pass" if abs(p.get("fps", 0) - v["fps"]) < 0.01 else "fail", p.get("fps")))
     checks.append(C("H.264 + AAC in MP4", "pass" if p.get("vcodec") == "h264" and p.get("acodec") == "aac" else "fail",
                     f"{p.get('vcodec')}/{p.get('acodec')}"))
     # ---- frames

@@ -30,7 +30,7 @@ voll, zusätzliche Engines liegen auf `E:\TownVexis-engines`.
   Wörter gelb. Die Kamera hält Gesichter aus der Bildmitte.
 * Grafik-Maßstab: `TownVexis\assets\vorlagen\in_this_town_battle_pass_v2_rapid_fire.mp4`. Stilisierte
   Roblox-Welt, keine Fotorealistik, **keine großen leeren Flächen**, jede Welt mit eigener Identität.
-* 1080 × 1920, native 60 FPS, kein Intro/Outro, Sounddesign synchron.
+* 1080 × 1920, native 30 FPS, kein Intro/Outro, Sounddesign synchron.
 * Vor jedem finalen Render: ein Testbild pro Shot ansehen (`tools/director_preview.py`), nach dem Render
   `qa.json`, Kontaktbogen, Einzelbilder, `tools/speckle_check.py` (schwarze Punkte).
 

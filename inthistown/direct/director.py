@@ -10,7 +10,7 @@ reusable API of this class:
   D.sfx(t, name)        sound events (audio/synth.py library)
   D.emit(...)           particle emitters (XP gems, coins, sparkles, clippings, pixels)
   D.mood(t, set_world)  lighting mood / time-lapse blends
-Everything is evaluated per frame at the real frame rate (60 fps, no frame doubling).
+Everything is evaluated per frame at the real frame rate (config [video] fps, 30 since 2026-12-09; no frame doubling).
 """
 from __future__ import annotations
 

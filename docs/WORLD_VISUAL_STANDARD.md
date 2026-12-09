@@ -2,7 +2,7 @@
 
 Maßstab: `TownVexis\assets\vorlagen\in_this_town_battle_pass_v2_rapid_fire.mp4`
 (Kontaktbogen: `docs/reference/battle_pass_v2/contact_sheet.jpg`). Stilisierte Roblox-Optik, keine
-Fotorealistik, klassische Roblox-Gesichter, 1080 × 1920, native 60 FPS.
+Fotorealistik, klassische Roblox-Gesichter, 1080 × 1920, native 30 FPS.
 
 ## 1. Keine großen leeren Flächen (höchste Priorität)
 * Jede Welt hat eine eigene Identität (Architektur, Farben, Requisiten, Himmel), nicht nur eine

@@ -58,7 +58,7 @@ Ein Nein bedeutet: Der nächste Finalist wird gewählt (ersetzen). Bei `/town` w
 Figur nicht abgeschnitten, Handlung des Satzes sichtbar.
 
 ## 5. Video (`qa.py`)
-* Dauer je Format (`[formats.*]`): /town 28–40 s, /world 45–55 s (max. 60 s); 1080×1920, 60 FPS, H.264/AAC
+* Dauer je Format (`[formats.*]`): /town 28–40 s, /world 45–55 s (max. 60 s); 1080×1920, 30 FPS, H.264/AAC
 * Captions (V5): genau ein Wort, zentriert ± 2 px, ≥ 2 Frames, eigener Zeitstempel, kein UI und kein
   Gesicht im Caption-Band (`caption_checks`, `docs/CAPTION_STANDARD.md`)
 * keine schwarzen Pixel-Punkte: `tools/speckle_check.py` (jedes 10. Bild, Warnung > 0,4 %, Fehler > 0,8 %)

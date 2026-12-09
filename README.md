@@ -4,7 +4,7 @@ Erzeugt vollautomatisch YouTube Shorts im „In This Town“-Roblox-Story-Format
 Geschichte → englische KI-Stimme mit Wort-Zeitstempeln → 3D-Szenen mit Roblox-artigen Figuren →
 Animation & Kamera → Musik/Effekte → Untertitel → Qualitätskontrolle → YouTube-Titel/Beschreibung.
 
-* **Format:** MP4 (H.264/AAC), 1080 × 1920 (9:16), 60 FPS, 28–40 s (nie länger als 40 s)
+* **Format:** MP4 (H.264/AAC), 1080 × 1920 (9:16), 30 FPS, 28–40 s (nie länger als 40 s)
 * **Alles lokal & kostenlos:** Blender (bpy), Kokoro-TTS, faster-whisper, FFmpeg – keine Cloud-API, keine laufenden Kosten
 * **Keine automatische Veröffentlichung.** Das Programm bereitet Video + Metadaten vor; hochladen tust du selbst.
 

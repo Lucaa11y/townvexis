@@ -1,6 +1,6 @@
 ---
 name: world
-description: Produce one complete "In This World" YouTube Short (1080x1920, 60 FPS, 45-55 s, hard max 60 s) with the TownVexis generator - surreal worlds, alternative civilisations, apocalypses, zombies, fictional wars, giant creatures; world dossier, 20+ world concepts, 17 patterns, retention plan, directed film, render, review. Use for "/world" (Claude picks the best world) and "/world <own idea>" (develop that idea). Never uploads anything.
+description: Produce one complete "In This World" YouTube Short (1080x1920, 30 FPS, 45-55 s, hard max 60 s) with the TownVexis generator - surreal worlds, alternative civilisations, apocalypses, zombies, fictional wars, giant creatures; world dossier, 20+ world concepts, 17 patterns, retention plan, directed film, render, review. Use for "/world" (Claude picks the best world) and "/world <own idea>" (develop that idea). Never uploads anything.
 ---
 
 # /world - full production of one In-This-World Short
@@ -14,7 +14,7 @@ Binding rules (CLAUDE.md, QUALITY_STANDARD.md):
 * never invent research results, trends, view counts or test results - report only what was really run;
 * never upload or publish; no paid APIs; do not touch CurioVexis; no website, no dashboard;
 * American English narration (voice K4, never changed - only the micro-pauses), German answers to the user;
-* MP4 1080x1920, native 60 FPS, 45-55 s, hard max 60 s; no intro, no outro, no watermark;
+* MP4 1080x1920, native 30 FPS, 45-55 s, hard max 60 s; no intro, no outro, no watermark;
 * single-word centered captions (one word, X 540 / Y 960); the camera keeps faces out of the centre band;
 * no large empty areas, own world identity, battle-pass visual level
   (benchmark `TownVexis/assets/vorlagen/in_this_town_battle_pass_v2_rapid_fire.mp4`).

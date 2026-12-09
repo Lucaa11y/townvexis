@@ -128,3 +128,4 @@ Erste Version: Story-Kits, Kokoro-TTS, Blender-Render, Mix, Untertitel, QA, Web-
 
 - 2026-12-09: per-story frame rate (`"fps"` in the story JSON, `config.for_story`), plan.json stores fps,
   compositor uses the plan's fps.
+- 2026-12-09: 30 FPS is the default for /town and /world (Luca). Camera smoothing and drift are now frame-rate independent.

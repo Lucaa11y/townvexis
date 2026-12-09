@@ -1162,17 +1162,17 @@ class Planner:
                         if kind == "track":
                             sm = track.copy()
                             for i in range(1, n):
-                                sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * 0.12
+                                sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * (1 - 0.88 ** (60 / self.fps))   # 0.12/frame @60
                             follow = sm
                         elif kind in ("close", "medium", "push", "dutch", "low", "ots"):
                             sm = track.copy()
                             for i in range(1, n):
-                                sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * 0.08
+                                sm[i] = sm[i - 1] + (track[i] - sm[i - 1]) * (1 - 0.92 ** (60 / self.fps))   # 0.08/frame @60
                             follow = sm
                         drop = SHOT.get(kind, SHOT["medium"])[3] - lf
                         if follow is not None:
                             follow = follow - np.array([0, 0, drop])
-                        cpos, ctgt = shot_motion(kind, p, target, n, self.rng, follow)
+                        cpos, ctgt = shot_motion(kind, p, target, n, self.rng, follow, self.fps)
                         for i in range(n):      # keep inside room bounds for every frame
                             cpos[i] = solver.clamp(list(cpos[i]))
                         # visibility over the WHOLE shot: props and the other characters where they are

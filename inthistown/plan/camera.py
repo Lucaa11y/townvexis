@@ -189,7 +189,7 @@ class CameraSolver:
         return best
 
 
-def shot_motion(kind, cam0, target, n, rng, subj_track=None):
+def shot_motion(kind, cam0, target, n, rng, subj_track=None, fps=60):
     """Per-frame camera positions/targets for one shot.
 
     subj_track: array [n, 3] of subject head positions to follow (moving subjects).
@@ -221,8 +221,8 @@ def shot_motion(kind, cam0, target, n, rng, subj_track=None):
             c = tgt + off * (1.0 - 0.12 * e)
         else:
             c = tgt + off * (1.0 - 0.08 * e)
-        drift = np.array([math.sin(i / 60 * 0.7 + ph[0]), math.sin(i / 60 * 0.53 + ph[1]),
-                          math.sin(i / 60 * 0.61 + ph[2])]) * 0.06
+        drift = np.array([math.sin(i / fps * 0.7 + ph[0]), math.sin(i / fps * 0.53 + ph[1]),
+                          math.sin(i / fps * 0.61 + ph[2])]) * 0.06
         out_c[i] = c + drift
         out_t[i] = tgt + drift * 0.5
     return out_c, out_t

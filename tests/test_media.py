@@ -123,7 +123,7 @@ def test_web_api_basics():
     c = TestClient(app)
     assert c.get("/").status_code == 200
     s = c.get("/api/status").json()
-    assert s["video"]["fps"] == 60
+    assert s["video"]["fps"] == 30
     st = c.post("/api/story/preview", json={"theme": "money"}).json()
     assert st["beats"][0]["text"].startswith("In this town")
     lib = c.get("/api/library").json()
