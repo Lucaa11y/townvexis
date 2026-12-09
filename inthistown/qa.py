@@ -77,6 +77,38 @@ def loudness(mp4):
     return (float(I[-1]) if I else None), (float(P[-1]) if P else None)
 
 
+SPECKLE_FAIL = 600      # single-pixel dark specks per megapixel (raw render) - see speckle_density
+SPECKLE_WARN = 300
+
+
+def speckle_density(img) -> float:
+    """Black-pixel artifacts: pixels darker than ALL 8 neighbours by > 30 luma, per megapixel of the raw
+    render.  Stochastic EEVEE shadows at 1 sample (the 2026-12-09 bug) gave 300-750 in town shots and
+    5,000-8,700 in interiors; clean renders measure 0-20 (thin window frames aliasing up to ~190)."""
+    a = np.asarray(img.convert("L") if hasattr(img, "convert") else img, np.float32)
+    if a.shape[0] < 3 or a.shape[1] < 3:
+        return 0.0
+    c = a[1:-1, 1:-1]
+    mn = np.full_like(c, 1e9)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                mn = np.minimum(mn, a[1 + dy:a.shape[0] - 1 + dy, 1 + dx:a.shape[1] - 1 + dx])
+    return float((c < mn - 30).sum() / (a.size / 1e6))
+
+
+def speckle_scan(frames_dir: Path, n: int = 40) -> dict:
+    files = sorted(frames_dir.glob("*.jpg")) or sorted(frames_dir.glob("*.png"))
+    if not files:
+        return {"max": 0.0, "median": 0.0, "worst": [], "checked": 0}
+    pick = files[::max(1, len(files) // n)]
+    vals = [(int(fp.stem), speckle_density(Image.open(fp))) for fp in pick]
+    vs = [v for _, v in vals]
+    worst = sorted(vals, key=lambda x: -x[1])[:5]
+    return {"max": round(max(vs), 1), "median": round(float(np.median(vs)), 1),
+            "worst": [(f, round(v)) for f, v in worst], "checked": len(vals)}
+
+
 def frame_checks(frames_dir: Path, shots: list[dict], step: int = 6) -> dict:
     """Per-frame image analysis on rendered 3D frames (before overlays).
 
@@ -149,6 +181,12 @@ def run_qa(prod_dir: Path, plan: dict, story: dict, words: list[dict], comp: dic
     checks.append(C("no camera-in-geometry frames", "pass" if not fc["uniform"] else "fail", len(fc["uniform"]),
                     f"frames {fc['uniform'][:10]} shots {fc['bad_shots']}"))
     checks.append(C("no missing textures (magenta)", "pass" if not fc["magenta"] else "fail", len(fc["magenta"])))
+    sp = speckle_scan(prod_dir / "frames")
+    fc["speckle"] = sp
+    checks.append(C("no black-pixel artifacts (speckle per MP)",
+                    "fail" if sp["max"] > SPECKLE_FAIL else "warn" if sp["max"] > SPECKLE_WARN else "pass",
+                    sp["max"], f"median {sp['median']}, worst frames {sp['worst']} (render/blender_scene.py "
+                    "deterministic_shadows; fail > %d)" % SPECKLE_FAIL))
     checks.append(C("all frames rendered", "pass" if comp.get("missing_frames", 0) == 0 else "fail",
                     comp.get("missing_frames")))
     # ---- camera / characters (from the planner's geometric checks)

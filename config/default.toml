@@ -20,6 +20,7 @@ scale = 1.0
 eevee_samples = 8
 raytrace = true        # EEVEE screen-space raytracing (off = faster)
 shadow_scale = 1.0
+shadow_mode = "auto"          # auto: deterministic (clean) shadows below 8 samples - black-pixel fix, see render/blender_scene.py
 exposure = 0.15
 workers = 1                  # parallel Blender render processes (2 helps on many-core CPUs)
 device = "auto"              # auto | cpu | gpu

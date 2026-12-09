@@ -73,7 +73,7 @@ def _base_spec(loc: dict, cast: list[dict]) -> dict:
     return {"render": {"width": v["width"], "height": v["height"], "fps": v["fps"], "scale": min(0.5, r["scale"]),
                        "engine": r["engine"], "eevee_samples": max(2, r["eevee_samples"]), "device": r["device"],
                        "frame_format": "JPEG", "jpeg_quality": 90, "raytrace": False,
-                       "shadow_scale": r.get("shadow_scale", 1.0), "exposure": r.get("exposure", 0.15)},
+                       "shadow_scale": r.get("shadow_scale", 1.0), "shadow_mode": r.get("shadow_mode", "auto"), "exposure": r.get("exposure", 0.15)},
             "locations": [loc],
             "characters": [{"id": c["id"], "look": c["look"], "held_items": []} for c in cast], "fx": []}
 

@@ -1,5 +1,11 @@
 # Bekannte Einschränkungen (ehrlich, Stand V3)
 
+## Rendering (Stand 2026-12-09)
+* Schwarze Pixel-Artefakte behoben (docs/RENDER_ARTIFACTS.md). Im Clean-Modus (CPU, 1 Sample) sind Schatten
+  hart; Flächenlichter in Innenräumen werfen keine Schatten mehr (nur Sonne/Punktlichter). Weiche Schatten
+  gibt es mit >= 8 Samples (GPU-PC, `shadow_mode = "auto"`). battle_pass_v1/v2 wurden vor dem Fix gerendert.
+* Feine Linien (Fensterrahmen) zeigen bei 1 Sample leichtes Aliasing (kein Anti-Aliasing) – kein Artefakt.
+
 ## V5 / Battle Pass (Stand 2026-12-08)
 * Die Original-Referenzvideos des Nutzers liegen nicht im Container; verglichen wurde nur mit unseren
   eigenen Videos in `docs/reference/`.

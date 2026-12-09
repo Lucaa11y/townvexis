@@ -58,6 +58,7 @@ Ein Nein bedeutet: Der nächste Finalist wird gewählt (ersetzen). Bei `/town` w
 Figur nicht abgeschnitten, Handlung des Satzes sichtbar.
 
 ## 5. Video (`qa.py`)
+* **Keine schwarzen Pixel-Artefakte** (seit 2026-12-09): Check "no black-pixel artifacts (speckle per MP)" – fail > 600 Einzelpixel-Punkte/MP in den Roh-Renderbildern; Ursache und Fix: `docs/RENDER_ARTIFACTS.md`.
 * Dauer ≤ 40 s, 1080×1920, 60 FPS, H.264/AAC
 * keine schwarzen oder eingefrorenen Bilder; Kamera nicht in Objekten
 * Hauptfigur sichtbar und unverdeckt (gemessen über die ganze Einstellung); Vordergrund-Requisiten

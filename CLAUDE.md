@@ -96,6 +96,10 @@ cut, forced alignment (`tts/align.py`). Subtitles: ONE word per spoken word (`ma
 sentence-wise mode ([tts] speed 1.15 etc.) only runs with `[tts.rapid] default = false`. Measure with
 `tools/voice_pauses.py`. Claude cannot hear: always send the take as MP3 to the user before/while rendering.
 
+**Rendering artifacts (fixed 2026-12-09):** black dots = stochastic EEVEE soft shadows at 1 sample. Fixed
+in the renderer (`[render] shadow_mode = "auto"`, `deterministic_shadows`), QA check "no black-pixel
+artifacts" (fail > 600 specks/MP). Do not raise samples or add a denoise filter instead. `docs/RENDER_ARTIFACTS.md`.
+
 **Render time:** CPU only (4 cores, no GPU), ~30 frames/min (V4 planner scenes) and ~13 frames/min for the
 dense V5 town at scale 0.67 (static batching in `build_static`) -> ~2.5 h for 2015 frames; partial
 re-renders scale with changed frames. Ideas the user liked but did NOT build yet: audio-first preview,

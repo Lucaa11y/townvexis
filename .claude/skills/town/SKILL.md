@@ -123,6 +123,8 @@ as comma-joined clauses. Subtitles show one word per spoken word. Send the voice
 1. `output/<ID>/qa.json`: every check; length <= 40 s; LUFS ~ -14; true peak <= -1 dBTP; music
    15-22 dB under the voice; WER; visual rhythm (small change <= 1.5 s, notable <= 3 s, highlight
    <= 6 s, first second).
+   Black-pixel check: `qa.json` "no black-pixel artifacts (speckle per MP)" must pass (fail > 600);
+   additionally look at 2-3 consecutive full-resolution frames of an interior and a shadowed street shot.
 2. Look at `output/<ID>/contact_sheet.jpg` and extract extra frames where needed
    (`ffmpeg -ss <t> -i final.mp4 -frames:v 1 x.jpg`).
 3. Faces: `.venv/bin/python tools/face_check.py output/<ID>` -> `output/<ID>/face_check.jpg`

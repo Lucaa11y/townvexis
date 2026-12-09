@@ -1,6 +1,15 @@
 # Changelog
 
 
+
+## 2026-12-09 - Rendering bugfix: black pixel artifacts
+* Cause: EEVEE soft shadows are stochastic per sample (area-light shadow tracing, sun angle, shadow filter
+  jitter, half-res shadow maps); with 1 sample on the CPU machine they became dot fields (up to 11,476
+  single-pixel specks/MP). Fix in the renderer: `[render] shadow_mode = "auto"` -> deterministic shadows
+  below 8 samples (`render/blender_scene.py deterministic_shadows`). After: max 166, median 3.
+* New QA check "no black-pixel artifacts (speckle per MP)" for every /town and /world video, test
+  `tests/test_speckle.py`, documentation `docs/RENDER_ARTIFACTS.md`.
+
 ## 2026-12-08 - Battle Pass V2 "Rapid-Fire" (voice & pacing rework)
 * New standard voice (VOICE_PROFILE.md, `[tts.rapid]`): Kokoro K1 timbre (michael+puck) + K2 delivery
   (225 WPM by model speed, stress markup from the story's `"stress"` list), one take, pause tightening,

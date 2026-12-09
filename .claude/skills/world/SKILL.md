@@ -92,6 +92,8 @@ cannot download it). Voice = standard rapid-fire voice from `VOICE_PROFILE.md` /
 3. `.venv/bin/python -m inthistown produce --story data/stories/<id>.json --pid <id>_v1`.
 
 ## 8. Review the real video (never skip, never invent)
+* Black-pixel check: `qa.json` "no black-pixel artifacts (speckle per MP)" must pass (renderer fix in
+  `render/blender_scene.py deterministic_shadows`, docs/RENDER_ARTIFACTS.md).
 `qa.json`, `contact_sheet.jpg`, single frames of every shot, `tools/voice_pauses.py`, face check.
 Checklist: QUALITY_STANDARD.md "World". Fix, re-render changed shots, check again (max 3 rounds,
 document what is left in KNOWN_ISSUES.md).

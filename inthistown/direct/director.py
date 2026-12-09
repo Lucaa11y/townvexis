@@ -390,7 +390,7 @@ class Director:
         scene = {"render": {"width": v["width"], "height": v["height"], "fps": v["fps"], "scale": r["scale"],
                             "engine": r["engine"], "eevee_samples": r["eevee_samples"], "device": r["device"],
                             "frame_format": r["frame_format"], "jpeg_quality": r["jpeg_quality"],
-                            "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0),
+                            "raytrace": r.get("raytrace", True), "shadow_scale": r.get("shadow_scale", 1.0), "shadow_mode": r.get("shadow_mode", "auto"),
                             "exposure": r.get("exposure", 0.15)},
                  "clip_end": float(self.story.get("clip_end", 900.0)),
                  "face_dir": str(self.face_dir), "locations": locations,

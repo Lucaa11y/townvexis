@@ -1579,9 +1579,9 @@ def setup_render(cfg):
         e = sc.eevee
         e.taa_render_samples = cfg.get("eevee_samples", 8)
         rt = cfg.get("raytrace", True)
-        for attr, val in (("use_shadows", True), ("use_raytracing", rt), ("shadow_resolution_scale", cfg.get("shadow_scale", 1.0)), ("shadow_ray_count", 1),
-                          ("shadow_step_count", 4), ("use_fast_gi", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
-                          ("horizon_quality", 0.5), ("use_gtao", True), ("gtao_distance", 1.5)):
+        for attr, val in (("use_shadows", True), ("use_raytracing", rt), ("shadow_resolution_scale", cfg.get("shadow_scale", 1.0)), ("shadow_ray_count", cfg.get("shadow_rays", 1)),
+                          ("shadow_step_count", cfg.get("shadow_steps", 4)), ("use_fast_gi", cfg.get("fast_gi", True)), ("fast_gi_method", "GLOBAL_ILLUMINATION"),
+                          ("horizon_quality", 0.5), ("use_gtao", cfg.get("gtao", True)), ("gtao_distance", 1.5)):
             try:
                 setattr(e, attr, val)
             except Exception:
@@ -1673,8 +1673,50 @@ def build(scene_spec, face_dir):
     acc_ld.energy = 0
     acc = bpy.data.objects.new("Accent", acc_ld)
     link(acc)
+    deterministic_shadows(scene_spec["render"])
     return dict(rigs=rigs, fxs=fxs, cam=cam, sun=sun, bg=bg, locs=loc_info, accent=acc, dyn=dyn,
                 emitters=emitters)
+
+
+def clean_shadow_mode(cfg) -> bool:
+    """Black-pixel fix (2026-12-09). EEVEE (Blender 4.2+/5.x) renders soft shadows STOCHASTICALLY: every
+    TAA sample jitters the shadow filter (light.shadow_filter_radius), the shadow-tracing rays of lights
+    with a size (sun angle, point radius, area size) and the virtual shadow-map lookups. With few render
+    samples (CPU build: eevee_samples = 1) nothing is averaged, so every penumbra, contact shadow and
+    shadow edge turns into a field of single dark pixels that changes from frame to frame ("black dots").
+    Clean mode = deterministic shadows: no filter jitter, no shadow tracing (zero light size for
+    shadows), full shadow-map resolution and a bigger page pool, so each pixel is lit or shadowed exactly.
+    'auto' uses it below 8 samples; with >= 8 samples (GPU) the soft shadows average out."""
+    mode = cfg.get("shadow_mode", "auto")
+    return mode == "clean" or (mode == "auto" and int(cfg.get("eevee_samples", 8)) < 8)
+
+
+def deterministic_shadows(cfg):
+    if bpy.context.scene.render.engine != "BLENDER_EEVEE" or not clean_shadow_mode(cfg):
+        return
+    e = bpy.context.scene.eevee
+    for attr, val in (("shadow_resolution_scale", max(1.0, float(cfg.get("shadow_scale", 1.0)))),
+                      ("shadow_pool_size", "1024"), ("shadow_ray_count", 1), ("shadow_step_count", 1)):
+        try:
+            setattr(e, attr, val)
+        except Exception:
+            pass
+    for ld in bpy.data.lights:
+        for attr, val in (("shadow_filter_radius", 0.0), ("use_shadow_jitter", False)):
+            try:
+                setattr(ld, attr, val)
+            except Exception:
+                pass
+        if ld.type == "SUN":
+            ld.angle = 0.0
+        elif ld.type in ("POINT", "SPOT"):
+            ld.shadow_soft_size = 0.0
+        elif ld.type == "AREA":
+            # Area lights (room fill lights of every interior) trace their shadows over the whole lamp
+            # surface with random rays: at 1 sample this covered nursery/kitchen/classroom frames with
+            # grain (measured 5,087 single-pixel specks per megapixel in the nursery close-up -> 1).
+            # They stay as soft fill light without shadows; sun and point lights still cast (hard) shadows.
+            ld.use_shadow = False
 
 
 def _lerp_world(wa, wb, k):
