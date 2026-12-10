@@ -71,6 +71,7 @@ class Production:
     def __init__(self, pid: str):
         self.pid = pid
         self.dir = path(load_config()["paths"]["output_dir"]) / pid
+        self.fps = load_config()["video"]["fps"]
         self.dir.mkdir(parents=True, exist_ok=True)
         self.state_file = self.dir / "state.json"
         self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {"steps": {}}
@@ -390,7 +391,7 @@ class Production:
             if fp.exists():
                 sheet.paste(Image.open(fp).convert("RGB").resize((tw, th)), (x, y + 30))
             d.text((x + 4, y + 2), f"#{i} b{s['beat']} {s['kind']} {s['subject']}", fill=(255, 220, 0))
-            d.text((x + 4, y + 15), f"{s['f0'] / 60:.1f}-{s['f1'] / 60:.1f}s", fill=(200, 200, 200))
+            d.text((x + 4, y + 15), f"{s['f0'] / self.fps:.1f}-{s['f1'] / self.fps:.1f}s", fill=(200, 200, 200))
         sheet.save(self.dir / "shots_preview.jpg", quality=88)
         self.mark("preview", h)
 

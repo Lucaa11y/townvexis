@@ -1,6 +1,6 @@
 ---
 name: town
-description: Produce one complete "In This Town" YouTube Short (1080x1920, 60 FPS, 35-45 s, max 50 s) with the TownVexis generator in this project - Story-Engine V4 (trend research, 20+ absurd world rules, world simulation, 7 narrative patterns, anti-generic filter, exchangeability test, V4 scoring), story QA, render, review and fixes. Use for "/town" (the generator picks the best idea) and "/town <own video idea>" (develop that idea). Never uploads anything.
+description: Produce one complete "In This Town" YouTube Short (1080x1920, 30 FPS, 35-45 s, max 50 s) with the TownVexis generator in this project - Story-Engine V4 (trend research, 20+ absurd world rules, world simulation, 7 narrative patterns, anti-generic filter, exchangeability test, V4 scoring), story QA, render, review and fixes. Use for "/town" (the generator picks the best idea) and "/town <own video idea>" (develop that idea). Never uploads anything.
 ---
 
 # /town - full production of one In-This-Town Short
@@ -14,7 +14,7 @@ Binding rules (from CLAUDE.md / QUALITY_STANDARD.md):
 * do not publish or upload anything; do not touch other projects (CurioVexis included);
 * no paid APIs; English narration, German answers to the user;
 * the finished video is 35-45 s (absolute maximum 50 s; shorter is allowed when the story is complete,
-  never padding, filler, repetition, slow animations or long pauses), MP4 1080x1920 at native 60 FPS,
+  never padding, filler, repetition, slow animations or long pauses), MP4 1080x1920 at native 30 FPS (Luca 2026-12-10; faster render, no frame doubling),
   no intro/outro, the video ends right after the last word;
 * voice: K4 stays (`am_michael:0.5+am_puck:0.5`), adaptive micro-pauses (`docs/VOICE_PROFILE.md`):
   comma 0.10 s, comma + transition 0.15 s, sentence end 0.15-0.20 s, big thought change 0.20-0.25 s,

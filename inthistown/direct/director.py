@@ -10,7 +10,7 @@ reusable API of this class:
   D.sfx(t, name)        sound events (audio/synth.py library)
   D.emit(...)           particle emitters (XP gems, coins, sparkles, clippings, pixels)
   D.mood(t, set_world)  lighting mood / time-lapse blends
-Everything is evaluated per frame at the real frame rate (60 fps, no frame doubling).
+Everything is evaluated per frame at the real frame rate (config [video] fps, no frame doubling).
 """
 from __future__ import annotations
 
@@ -196,6 +196,7 @@ class Director:
             f0 = int(t0 * self.fps)
             f1 = int((t1 + kw.get("life", 0.8)) * self.fps)
             e["f0"] = f0
+            e["fps"] = self.fps
             e["track"] = [[round(float(v), 3) for v in track(f / self.fps)] for f in range(f0, f1 + 1)]
         else:
             e["pos"] = [round(float(v), 3) for v in pos]
@@ -317,6 +318,7 @@ class Director:
                         tr.append([round(pr[0], 1), round(pr[1], 1), round(px_per_stud(cam[f], pr[2], H), 2), 1])
                 ov["track"] = tr
                 ov["f0"] = f0
+                ov["fps"] = self.fps
             out.append(ov)
         return out
 

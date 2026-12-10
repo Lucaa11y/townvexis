@@ -77,7 +77,7 @@ def _scene_at(prod: Path, t0: float, t1: float) -> list[str]:
             a, b1 = b.get("t0", 0), b.get("t1", 0)
             if a < t1 and b1 > t0:
                 out.append(f"beat {a:.1f}-{b1:.1f}s: {b.get('text', '')}")
-        fps = 60
+        fps = p.get("fps") or (p["frames"] / p["duration"] if p.get("frames") and p.get("duration") else 60)
         for s in p.get("shots", []):
             a, b1 = s.get("f0", 0) / fps, s.get("f1", 0) / fps
             if a < t1 and b1 > t0:

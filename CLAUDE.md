@@ -1,7 +1,7 @@
 # TownVexis – "In This Town" / "In This World" Shorts generator (notes for Claude)
 
 Local, free pipeline: story → Kokoro TTS → 3D (Blender, EEVEE) → mix → subtitles → QA → MP4 1080×1920,
-60 FPS. Town 35–45 s (max 50 s), World ideal 25–32 s (max 60 s). German answers, English narration.
+30 FPS (native, Luca 2026-12-10). Town 35–45 s (max 50 s), World ideal 25–32 s (max 60 s). German answers, English narration.
 
 ## Token efficiency (Luca, permanent since 2026-12-09; every /town, /world and new chat)
 * Work directly; no intros, repetition or long explanations; short progress notes.

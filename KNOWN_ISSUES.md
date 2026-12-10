@@ -99,3 +99,10 @@
 * Laptop lid_shut hand contact misses by 0.35 studs (preview tool limit 0.35).
 * check-story does not know the V7 widgets (notify, toast, dialog, map, banner, spectator) and still reports
   them as "engine cannot show"; planner-vocabulary critic items do not apply to directed stories.
+
+## 30 FPS switch (2026-12-10, Luca)
+* `config [video] fps = 30`; director, UI anchor tracks, planner camera drift, retention, QA and shot preview read
+  the configured rate. Old 60 fps productions stay as they are.
+* Legacy planner (not the V5 director): authored story `four_oclock` now plans one shot with the teacher visible in
+  only 54 % (limit 70 %) at 30 fps, so `tests/test_planner.py::test_all_authored_stories_plan_clean` fails. Directed
+  films (`direction` in the story) are not affected. Open: make the planner's camera choice frame-rate independent.

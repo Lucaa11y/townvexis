@@ -4,7 +4,7 @@
 [video]
 width = 1080
 height = 1920
-fps = 60
+fps = 30                    # Luca 2026-12-10: native 30 FPS (renders twice as fast), no frame doubling
 min_seconds = 28.0
 max_seconds = 40.0          # hard limit, never exceeded
 target_seconds = 35.0

@@ -20,7 +20,7 @@
 | 14 | 3D render (Blender EEVEE, frame-exact, resumable, parallel workers) | `render/blender_scene.py`, `pipeline.render_frames` | `frames/*.jpg` |
 | 15 | Audio mix (voice, music ducking, SFX, loudnorm) | `audio/mixer.py`, `audio/synth.py` | `audio_mix.wav` |
 | 16 | Subtitles + 2D widgets + screen FX + transitions | `compositor.py` | |
-| 17 | Encoding (H.264 High, yuv420p, 60 fps, AAC 192k, faststart) | `compositor.composite` | `final.mp4` |
+| 17 | Encoding (H.264 High, yuv420p, 30 fps (since 2026-12-10, before 60), AAC 192k, faststart) | `compositor.composite` | `final.mp4` |
 | 18 | QA + automatic fixes (shot re-render) | `qa.py`, `qa_asr.py`, `pipeline.auto_fix` | `qa.json` |
 | 19 | YouTube metadata + policy notes | `metadata.py` | `metadata.json` |
 
@@ -62,7 +62,7 @@ human-review QA item. A web search did not identify the track or its licence. Se
 
 Per-frame cost is dominated by scene sync and shadow maps, not pixels. The shipped `default.toml`
 uses full quality (scale 1.0, 8 samples) for GPU machines; `config/user.toml` on the build
-machine lowers it. Every frame is still rendered at true 60 fps.
+machine lowers it. Every frame is still rendered at the true configured frame rate (30 fps since 2026-12-10).
 
 ## Known limitations (honest list)
 * **Story supply:** 28 hand-written story paths are built in. After they are used, new stories need

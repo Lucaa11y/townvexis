@@ -5,7 +5,7 @@ Vollautomatische, lokale und kostenlose Produktion von YouTube Shorts im Stil �
 (Roblox-Optik, absurde Weltregel, Ich-Erzähler).
 
 ## Ausgabeformat (verbindlich)
-* MP4 (H.264/AAC), 1080 × 1920, 60 FPS
+* MP4 (H.264/AAC), 1080 × 1920, 30 FPS (nativ, seit 2026-12-10)
 * In This Town: **35–45 s, absolut höchstens 50 s** (seit V6, 2026-12-09); kürzer nur, wenn die
   Geschichte vollständig ist; kein Füllmaterial, keine Wiederholung, kein Intro/Outro, Ende direkt nach
   dem letzten Wort. In This World: eigene Grenzen (`[formats.world]`, ideal 25–32 s, max. 60 s)

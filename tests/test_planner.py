@@ -30,7 +30,8 @@ def test_plan_three_different_kits(tmp_path):
         words, dur = _fake_words(st)
         res = Planner(st, words, dur, cfg, fdir, seed=5).plan()
         F = res["frames"]
-        assert dur * 60 <= F <= cfg["video"]["max_seconds"] * 60   # voice fits, ending hold, never > 40 s
+        fps = cfg["video"]["fps"]
+        assert dur * fps <= F <= cfg["video"]["max_seconds"] * fps   # voice fits, ending hold, never > max
         anim = res["anim"]
         assert anim["camera"].shape == (F, 8) and anim["chars"].shape[1] == F
         assert not any("floating" in i for i in res["issues"]), res["issues"]

@@ -311,10 +311,11 @@ def keyed(keys, t, default=0.0):
     return keys[-1][1]
 
 
-def track_at(ov, t, fps=60):
+def track_at(ov, t, fps=None):
     tr = ov.get("track")
     if not tr:
         return None
+    fps = fps or ov.get("fps", 60)       # tracks are sampled at the production frame rate
     i = int(round(t * fps)) - ov.get("f0", 0)
     i = min(len(tr) - 1, max(0, i))
     x, y, pps, ok = tr[i]
