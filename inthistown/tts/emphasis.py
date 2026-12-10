@@ -110,6 +110,7 @@ def analyze(text: str, keywords: list[str] | None = None) -> Plan:
         stem = w[:-2] if w.endswith("'s") else w
         t = Tok(piece, w, clause)
         t.role = "function" if w in FUNCTION else "content"
+        t.key = (stem in keys) or (w in keys)      # story keyword: also a function word keeps its stress
         if w in TURN:
             after_turn = True
         if t.role == "content":
@@ -198,7 +199,7 @@ def _stress(toks: list[Tok]):
     for t in toks:
         if t.word in PRONOUNCE:
             continue
-        if t.role == "function" and not t.contrast:
+        if t.role == "function" and not t.contrast and not t.key:
             t.stress = -2
         elif t.weak and not t.focus:
             t.stress = -1

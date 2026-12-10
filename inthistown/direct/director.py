@@ -392,7 +392,8 @@ class Director:
             S = self.sets[set_name]
             entry = {"name": name, "world": copy.deepcopy(ALL_WORLDS[wk]), "origin": S["origin"],
                      "parts": [] if set_name in built else S["parts"],
-                     "lights": S["lights"] + (S.get("night_lights", []) if wk == "night" else [])}
+                     "lights": (S["lights_by_world"][wk] if wk in S.get("lights_by_world", {}) else
+                                S["lights"] + (S.get("night_lights", []) if wk == "night" else []))}
             built.add(set_name)
             locations.append(entry)
         obj_specs = [self.objects[o].spec for o in self.obj_order]

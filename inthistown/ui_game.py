@@ -24,6 +24,10 @@ Widgets (overlay "type" = "ui_" + name), see draw_ui():
   points       top HUD counter with rolling number and +N chips (V6)
   stat_panel   upgrade screen: stat rows with filling bars, danger row, pressable button (V6)
   dialog       generic game dialog: title, timed lines, buttons (locked / pressed), stamp (V6)
+  bubble       anchored comic speech bubble with speaker chip (V7)
+  toggle       settings switch OFF -> ON (V7)
+  map          minimap with animated route and pulsing pin (V7)
+  banner       full-width server alert banner (V7)
 draw_ui() returns the bounding box it drew (for subtitle collision avoidance).
 """
 from __future__ import annotations
@@ -265,6 +269,29 @@ def icon(d, name, cx, cy, s, col=WHITE):
         d.ellipse((cx - s * 0.22, cy + s * 0.5, cx + s * 0.22, cy + s * 0.95), fill=(120, 200, 255, 255))
     elif name == "xp":
         text_c(d, cx, cy, "XP", int(s * 1.2), c)
+    elif name == "eye":                       # V7 spectator symbol
+        d.ellipse((cx - s, cy - s * 0.55, cx + s, cy + s * 0.55), fill=c)
+        d.ellipse((cx - s * 0.42, cy - s * 0.42, cx + s * 0.42, cy + s * 0.42), fill=dark)
+        d.ellipse((cx - s * 0.16, cy - s * 0.3, cx + s * 0.06, cy - s * 0.08), fill=c)
+    elif name == "pizza":
+        d.polygon([(cx - s * 0.8, cy - s * 0.6), (cx + s * 0.8, cy - s * 0.6), (cx, cy + s * 0.9)], fill=(255, 200, 80, 255))
+        d.rounded_rectangle((cx - s * 0.9, cy - s * 0.85, cx + s * 0.9, cy - s * 0.5), s * 0.15, fill=(208, 138, 58, 255))
+        for (px, py) in ((-0.3, -0.25), (0.25, -0.2), (0.0, 0.25)):
+            d.ellipse((cx + (px - 0.15) * s, cy + (py - 0.15) * s, cx + (px + 0.15) * s, cy + (py + 0.15) * s),
+                      fill=(192, 57, 43, 255))
+    elif name == "pin":
+        d.ellipse((cx - s * 0.7, cy - s, cx + s * 0.7, cy + s * 0.4), fill=c)
+        d.polygon([(cx - s * 0.55, cy), (cx + s * 0.55, cy), (cx, cy + s)], fill=c)
+        d.ellipse((cx - s * 0.28, cy - s * 0.58, cx + s * 0.28, cy - s * 0.02), fill=dark)
+    elif name == "cash":
+        d.rounded_rectangle((cx - s, cy - s * 0.55, cx + s, cy + s * 0.55), s * 0.15, fill=(46, 204, 113, 255))
+        text_c(d, cx, cy, "$", int(s * 1.0), dark)
+    elif name == "grandma":
+        d.ellipse((cx - s * 0.75, cy - s * 0.7, cx + s * 0.75, cy + s * 0.8), fill=c)
+        d.ellipse((cx - s * 0.4, cy - s * 1.1, cx + s * 0.4, cy - s * 0.45), fill=(232, 232, 232, 255))
+        for sx in (-0.32, 0.32):
+            d.ellipse((cx + (sx - 0.2) * s, cy - s * 0.1, cx + (sx + 0.2) * s, cy + s * 0.3), outline=dark,
+                      width=max(2, int(s * 0.1)))
     else:
         d.ellipse((cx - s * 0.6, cy - s * 0.6, cx + s * 0.6, cy + s * 0.6), fill=c)
 
@@ -879,7 +906,7 @@ def w_stat_panel(L, ov, t, age, out):
 
 def w_dialog(L, ov, t, age, out):
     """Game dialog: title, lines {text, t, color, size, big} revealed over time, buttons
-    {text, t, press_t, color, locked, sub} and a stamp {text, t, color}; shakes at shake [t, ...]."""
+    {text, t, press_t, color, locked, sub} and a stamp {text, t, color, size, at, angle, fill}; shakes at shake [t, ...]."""
     W, H = L.size
     s = (back(age / 0.3, 2.3) if age < 0.3 else 1.0) * ov.get("scale", 1.0)
     shk = [ts for ts in ov.get("shake", []) if 0 <= t - ts < 0.4]
@@ -951,8 +978,9 @@ def w_dialog(L, ov, t, age, out):
         gd = ImageDraw.Draw(g)
         tw = F(sz).getlength(st["text"])
         sy = y0 + h * st.get("at", 0.5)
+        fill = tuple(st["fill"]) + (240,) if st.get("fill") else None     # solid plate: no text shows through
         gd.rounded_rectangle((cx - tw / 2 - 30, sy - sz * 0.75, cx + tw / 2 + 30, sy + sz * 0.75), 18,
-                             outline=col + (255,), width=10)
+                             fill=fill, outline=col + (255,), width=10)
         text_c(gd, cx, sy, st["text"], sz, col + (255,))
         g = g.rotate(st.get("angle", 12), center=(cx, sy), resample=Image.BICUBIC)
         L.alpha_composite(g)
@@ -960,6 +988,198 @@ def w_dialog(L, ov, t, age, out):
 
 
 WIDGETS.update({"points": w_points, "stat_panel": w_stat_panel, "dialog": w_dialog})
+
+
+# ------------------------------------------------------------------ V7 widgets (spectator story)
+def w_bubble(L, ov, t, age, out):
+    """Comic speech bubble anchored to a head: white, black outline, bold coloured text, tail to the
+    speaker; optional speaker chip (e.g. MOM + eye icon). Pops in, wobbles, shakes at shake [t]."""
+    a = track_at(ov, t)
+    if a is None:
+        return
+    x, y, pps = a
+    s = ov.get("scale", 1.0) * (back(age / 0.3, 2.8) if age < 0.3 else 1.0)
+    shk = [ts for ts in ov.get("shake", []) if 0 <= t - ts < 0.35]
+    jx = 12 * math.sin((t - shk[-1]) * 90) * (1 - (t - shk[-1]) / 0.35) if shk else 0
+    txt = ov.get("text", "")
+    fs = int(ov.get("size", 64) * s)
+    tw = F(fs).getlength(txt)
+    w, h = tw + 90 * s, fs * 1.7
+    side = ov.get("side", 1)                  # bubble right (1) or left (-1) of the anchor
+    cx = x + side * (w / 2 + 30 * s) * ov.get("offset", 0.35) + jx
+    cy = y - ov.get("lift", 2.2) * pps - h / 2 + 6 * math.sin(age * 5)
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    d = ImageDraw.Draw(L)
+    tip = (x + side * 10 * s, y - ov.get("lift", 2.2) * pps * 0.45)
+    base = [(cx - side * w * 0.12 - 22 * s, box[3] - 8), (cx - side * w * 0.12 + 22 * s, box[3] - 8)]
+    d.polygon([base[0], base[1], tip], fill=(0, 0, 0, 255))
+    d.rounded_rectangle((box[0] - 7, box[1] - 7, box[2] + 7, box[3] + 7), int(h / 2 + 7), fill=(0, 0, 0, 255))
+    d.polygon([(base[0][0] + 7, base[0][1]), (base[1][0] - 7, base[1][1]),
+               (tip[0] * 0.85 + (base[0][0] + base[1][0]) / 2 * 0.15, tip[1] * 0.85 + base[0][1] * 0.15)],
+              fill=(255, 255, 255, 255))
+    d.rounded_rectangle(box, int(h / 2), fill=(255, 255, 255, 255))
+    col = tuple(ov.get("color", RED))
+    text_c(d, cx, cy, txt, fs, col + (255,), stroke=(0, 0, 0, 255), sw=max(2, fs // 18))
+    if ov.get("speaker"):
+        sc = tuple(ov.get("speaker_color", CYAN))
+        sfs = int(30 * s)
+        sw_ = F(sfs).getlength(ov["speaker"]) + 74 * s
+        sb = (box[0] + 20 * s, box[1] - 44 * s, box[0] + 20 * s + sw_, box[1] + 4 * s)
+        d.rounded_rectangle(sb, int(24 * s), fill=NAVY + (255,), outline=sc + (255,), width=max(2, int(4 * s)))
+        icon(d, "eye", sb[0] + 30 * s, (sb[1] + sb[3]) / 2, 16 * s, sc)
+        text_c(d, (sb[0] + 50 * s + sb[2]) / 2, (sb[1] + sb[3]) / 2, ov["speaker"], sfs, WHITE + (255,))
+        box = (box[0], sb[1], box[2], box[3])
+    out.append(box)
+
+
+def w_toggle(L, ov, t, age, out):
+    """Settings switch: label + pill switch that flips OFF -> ON at press_t (glow, burst)."""
+    W, H = L.size
+    s = (back(age / 0.3, 2.4) if age < 0.3 else 1.0) * ov.get("scale", 1.0)
+    w, h = 900 * s, 170 * s
+    cx, cy = W / 2, H * ov.get("y", 0.2)
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    col = tuple(ov.get("color", VIOLET))
+    press = ov.get("press_t", 1e9)
+    on = clamp01((t - press) / 0.18)
+    panel(L, box, 44 * s, (col, CYAN), alpha=240, glow=int(60 + 120 * on))
+    d = ImageDraw.Draw(L)
+    d.text((box[0] + 50 * s, cy - 34 * s), ov.get("label", "MODE"), font=F(int(58 * s)), fill=WHITE + (255,),
+           stroke_width=2, stroke_fill=(0, 0, 0, 200))
+    pw, ph = 210 * s, 96 * s
+    px0 = box[2] - 50 * s - pw
+    pill = (px0, cy - ph / 2, px0 + pw, cy + ph / 2)
+    off_c, on_c = (70, 74, 96), col
+    pc = tuple(int(off_c[i] + (on_c[i] - off_c[i]) * on) for i in range(3))
+    if on > 0:
+        g = Image.new("RGBA", L.size, (0, 0, 0, 0))
+        ImageDraw.Draw(g).rounded_rectangle((pill[0] - 14, pill[1] - 14, pill[2] + 14, pill[3] + 14), int(ph / 2 + 14),
+                                            fill=col + (int(170 * on),))
+        L.alpha_composite(g.filter(ImageFilter.GaussianBlur(16)))
+    d = ImageDraw.Draw(L)
+    d.rounded_rectangle(pill, int(ph / 2), fill=pc + (255,))
+    kx = pill[0] + ph / 2 + (pw - ph) * ease_out(on)
+    d.ellipse((kx - ph / 2 + 8, cy - ph / 2 + 8, kx + ph / 2 - 8, cy + ph / 2 - 8), fill=WHITE + (255,))
+    st = "ON" if on >= 0.5 else "OFF"
+    text_c(d, pill[0] + (pw * 0.3 if on >= 0.5 else pw * 0.68), cy, st, int(36 * s), WHITE + (255,))
+    if 0 <= t - press < 0.45:
+        kk = (t - press) / 0.45
+        rr = 50 + 200 * kk
+        d.ellipse((kx - rr, cy - rr, kx + rr, cy + rr), outline=WHITE + (int(220 * (1 - kk)),), width=8)
+    out.append(box)
+
+
+def w_map(L, ov, t, age, out):
+    """Minimap: night town grid, YOU dot, a dashed route drawn by keys [(t, 0..1)] to a pulsing pin
+    with a label (e.g. NO SPECTATOR ZONE)."""
+    W, H = L.size
+    s = (back(age / 0.3, 2.0) if age < 0.3 else 1.0) * ov.get("scale", 1.0)
+    w, h = 880 * s, 640 * s
+    cx, cy = W / 2, H * ov.get("y", 0.22)
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    col = tuple(ov.get("color", (255, 61, 242)))
+    panel(L, box, 40 * s, (col, CYAN), fill=(10, 14, 34), alpha=245, glow=90)
+    d = ImageDraw.Draw(L)
+    ix0, iy0, ix1, iy1 = box[0] + 34 * s, box[1] + 100 * s, box[2] - 34 * s, box[3] - 34 * s
+    d.rounded_rectangle((ix0, iy0, ix1, iy1), int(20 * s), fill=(22, 30, 62, 255))
+    import random as _r
+    rr = _r.Random(4)
+    nx, ny = 6, 4
+    gw, gh = (ix1 - ix0) / nx, (iy1 - iy0) / ny
+    for i in range(nx):                                    # blocks between streets
+        for j in range(ny):
+            bx, by = ix0 + i * gw, iy0 + j * gh
+            c = rr.choice([(52, 64, 110), (60, 74, 125), (44, 56, 98), (70, 60, 120)])
+            d.rounded_rectangle((bx + 12 * s, by + 12 * s, bx + gw - 12 * s, by + gh - 12 * s), int(8 * s),
+                                fill=c + (255,))
+    title = ov.get("title", "SECRET MAP")
+    glow_text(L, cx, box[1] + 52 * s, title, int(48 * s), col, glow=90)
+    d = ImageDraw.Draw(L)
+    you = (ix0 + gw * 1.0, iy0 + gh * 3.0)
+    dst = (ix0 + gw * 5.0, iy0 + gh * 1.0)
+    path_ = [you, (ix0 + gw * 3.0, you[1]), (ix0 + gw * 3.0, dst[1]), dst]
+    prog = keyed(ov.get("keys", [(0, 0), (1, 1)]), t)
+    segs = [(a_, b_) for a_, b_ in zip(path_, path_[1:])]
+    lens = [math.hypot(b_[0] - a_[0], b_[1] - a_[1]) for a_, b_ in segs]
+    tot, acc = sum(lens), 0.0
+    lim = prog * tot
+    for (a_, b_), ln in zip(segs, lens):
+        if acc >= lim:
+            break
+        k = min(1.0, (lim - acc) / ln)
+        e = (a_[0] + (b_[0] - a_[0]) * k, a_[1] + (b_[1] - a_[1]) * k)
+        n = int(ln * k / (26 * s))
+        for q in range(n):
+            u0, u1 = q / max(1, ln * k / (26 * s)), (q + 0.55) / max(1, ln * k / (26 * s))
+            d.line([(a_[0] + (e[0] - a_[0]) * u0, a_[1] + (e[1] - a_[1]) * u0),
+                    (a_[0] + (e[0] - a_[0]) * min(1, u1), a_[1] + (e[1] - a_[1]) * min(1, u1))],
+                   fill=(255, 210, 63, 255), width=max(4, int(10 * s)))
+        acc += ln
+    d.ellipse((you[0] - 20 * s, you[1] - 20 * s, you[0] + 20 * s, you[1] + 20 * s), fill=CYAN + (255,),
+              outline=WHITE + (255,), width=4)
+    text_c(d, you[0], you[1] + 44 * s, "YOU", int(30 * s), WHITE + (255,))
+    pin_t = ov.get("pin_t", ov["t0"])
+    if t >= pin_t:
+        k = back((t - pin_t) / 0.3, 2.5) if t - pin_t < 0.3 else 1.0
+        pulse = (t - pin_t) % 0.8 / 0.8
+        rr_ = 30 * s + 70 * s * pulse
+        d.ellipse((dst[0] - rr_, dst[1] - rr_, dst[0] + rr_, dst[1] + rr_), outline=col + (int(255 * (1 - pulse)),),
+                  width=6)
+        icon(d, "pin", dst[0], dst[1] - 40 * s * k, 46 * s * k, col)
+        lab = ov.get("label", "NO SPECTATOR ZONE")
+        lfs = int(34 * s * k)
+        lw = F(lfs).getlength(lab) + 40 * s
+        lb = (dst[0] - lw * 0.75, dst[1] + 18 * s, dst[0] + lw * 0.25, dst[1] + 70 * s)
+        d.rounded_rectangle(lb, int(24 * s), fill=col + (255,))
+        text_c(d, (lb[0] + lb[2]) / 2, (lb[1] + lb[3]) / 2, lab, lfs, NAVY + (255,))
+    out.append(box)
+
+
+def w_banner(L, ov, t, age, out):
+    """Server-wide alert banner: full-width dark red band with flashing edges, icon, a huge first line
+    and a second line; glitch slices in the first 0.35 s, shakes at shake [t]."""
+    W, H = L.size
+    col = tuple(ov.get("color", RED))
+    k = ease_out(age / 0.22)
+    shk = [ts for ts in ov.get("shake", [ov["t0"]]) if 0 <= t - ts < 0.45]
+    jx = 18 * math.sin((t - shk[-1]) * 70) * (1 - (t - shk[-1]) / 0.45) if shk else 0
+    h = ov.get("h", 330) * k
+    cy = H * ov.get("y", 0.2)
+    box = (0, cy - h / 2, W, cy + h / 2)
+    g = Image.new("RGBA", L.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    gd.rectangle(box, fill=(40, 0, 10, 235))
+    flash = 0.5 + 0.5 * math.sin(age * 18)
+    for yy in (box[1], box[3] - 10):
+        gd.rectangle((0, yy, W, yy + 10), fill=col + (int(150 + 105 * flash),))
+    L.alpha_composite(g)
+    d = ImageDraw.Draw(L)
+    l1, l2 = ov.get("line1", "ALERT"), ov.get("line2", "")
+    fs1 = int(ov.get("size1", 120) * k)
+    tw = F(fs1).getlength(l1)
+    if tw > W - 140:
+        fs1 = int(fs1 * (W - 140) / tw)
+    glow_text(L, W / 2 + jx, cy - h * 0.16, l1, fs1, col, glow=200)
+    d = ImageDraw.Draw(L)
+    if l2:
+        text_c(d, W / 2 - jx * 0.5, cy + h * 0.26, l2, int(ov.get("size2", 58) * k), WHITE + (255,),
+               stroke=(0, 0, 0, 255), sw=3)
+    if ov.get("icon") and k > 0.5:
+        icon(d, ov["icon"], 90, cy - h * 0.16, 44 * k, col)
+        icon(d, ov["icon"], W - 90, cy - h * 0.16, 44 * k, col)
+    if age < 0.35:                                         # glitch slices
+        import random as _r
+        rr = _r.Random(int(age * 60))
+        arr = np.array(L)
+        for _ in range(5):
+            y0 = int(rr.uniform(box[1], box[3] - 20))
+            hh = int(rr.uniform(8, 30))
+            arr[y0:y0 + hh] = np.roll(arr[y0:y0 + hh], int(rr.uniform(-60, 60)), axis=1)
+        L.paste(Image.fromarray(arr))
+    out.append(box)
+
+
+WIDGETS.update({"bubble": w_bubble, "toggle": w_toggle, "map": w_map, "banner": w_banner})
 
 
 # V6.1 single-word captions: the caption never moves, so game UI is pushed out of this band (px, y0..y1).

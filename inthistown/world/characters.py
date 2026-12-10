@@ -216,3 +216,34 @@ def resolve_cast(cast: list[dict], story_seed: int) -> list[dict]:
         look["scale"] = AGE_SCALE.get(look.get("age", "adult"), 1.0) * c.get("scale", 1.0)
         out.append({**c, "look": look})
     return out
+
+# V7 "parents can spectate you": Jake (19, first-person narrator) and the spectator avatars.
+# "spectator": the renderer draws the character as a see-through ghost with a glowing rim in this colour
+# (blender_scene.Rig._ghostify); spectators keep their own clothes and faces so they stay recognisable.
+CAST.update({
+    "jake": dict(name="Jake", age="adult", gender="m", skin="#f1c27d", hair="swoop", hair_color="#5a3a1e",
+                 shirt_style="hoodie", shirt="#d63031", pants="#2d3436", acc=["headset"], face="classic",
+                 shoes="#f5f6fa", print="controller", print_color="#ffd23f"),
+    "mom_spec": dict(CAST["mom"], name="Mom (spectating)", spectator="#3dd5ff", alt=None),
+    "dad_spec": dict(CAST["dad"], name="Dad (spectating)", spectator="#3dd5ff", alt=None),
+    "grandma_spec": dict(CAST["town_c"], name="Grandma (spectating)", spectator="#ff3b5c",
+                         face="stern", shirt="#8e44ad"),
+    "teacher2": dict(name="Ms. Park", age="adult", gender="f", skin="#eac086", hair="bun", hair_color="#1b1b1b",
+                     shirt_style="sweater", shirt="#e17055", pants="#34495e", acc=["glasses"], face="lashes",
+                     shoes="#6d4c41", print="stripe", print_color="#ffeaa7"),
+    "chief": dict(name="Police Chief", age="adult", gender="m", skin="#a0663d", hair="buzz", hair_color="#1b1b1b",
+                  shirt_style="police", shirt="#1f3a68", pants="#1b2a44", hat="police_hat", acc=["mustache"],
+                  face="stern", shoes="#111111"),
+    "cop2": dict(name="Officer Lee", age="adult", gender="f", skin="#f5d0b0", hair="ponytail", hair_color="#3b2414",
+                 shirt_style="police", shirt="#1f3a68", pants="#1b2a44", hat="police_hat", acc=[], face="lashes",
+                 shoes="#111111"),
+    "boss_a": dict(name="Banker", age="adult", gender="m", skin="#eac086", hair="slick", hair_color="#3b2414",
+                   shirt_style="suit", shirt="#2c3e50", pants="#2c3e50", acc=["glasses"], face="smug",
+                   shoes="#111111"),
+    "boss_b": dict(name="Lawyer", age="adult", gender="f", skin="#8d5524", hair="bob", hair_color="#1b1b1b",
+                   shirt_style="suit", shirt="#6c5ce7", pants="#2d3436", acc=[], face="lashes", shoes="#111111"),
+    "bouncer": dict(name="Bouncer", age="adult", gender="m", skin="#5c3a21", hair="bald", hair_color="#1b1b1b",
+                    shirt_style="tshirt", shirt="#111114", pants="#1e1e1e", acc=["sunglasses", "chain"], face="stern",
+                    shoes="#111111", proportions=dict(width=1.15)),
+})
+CAST["mayor"].update(shoes="#111111", acc=["bowtie", "glasses"])

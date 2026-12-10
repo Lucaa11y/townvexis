@@ -1,0 +1,505 @@
+{
+ "id": "parents_spectate",
+ "format": "town",
+ "theme": "gaming",
+ "categories": [
+  "gaming",
+  "family",
+  "privacy",
+  "internet",
+  "comedy"
+ ],
+ "title": "In This Town, Your Parents Can Spectate You",
+ "logline": "In a town where parents can spectate their kids like a video game, 19-year-old Jake pays $500 to hide in a secret no-spectator bunker - full of teachers, cops and the mayor hiding from their own parents - until Grandma joins the server.",
+ "goal": "get one moment of privacy from spectating parents",
+ "rule": "parents can spectate their kids at any time like spectator mode in a game",
+ "rule_words": [
+  "spectate",
+  "spectator",
+  "spectating",
+  "joined",
+  "server",
+  "mode",
+  "privacy",
+  "zone",
+  "disable",
+  "hiding",
+  "notification",
+  "judging"
+ ],
+ "protagonist": {
+  "id": "jake",
+  "name": "Jake",
+  "age": 19,
+  "identity": "gamer in a red controller hoodie with a green headset"
+ },
+ "narration": "first_person",
+ "pattern": "C",
+ "patterns": [
+  "C",
+  "E",
+  "B"
+ ],
+ "direction": "parents_spectate",
+ "user_script": true,
+ "tail": 0.35,
+ "ending_type": "escalation reversal (the hideout of every adult is crashed by the one spectator above all parents)",
+ "mechanics": [
+  "notify",
+  "toast",
+  "dialog",
+  "stamp",
+  "map",
+  "banner",
+  "spectator"
+ ],
+ "tags": [
+  "gaming",
+  "spectator",
+  "parents",
+  "privacy",
+  "gooning",
+  "grandma",
+  "server",
+  "mayor",
+  "meme"
+ ],
+ "world": [
+  "parents can open spectator mode on their kids at any time, from anywhere",
+  "a spectating parent floats behind you as a see-through avatar",
+  "moms rate every food order before it is even placed",
+  "joining a kid's game server is a normal parenting move",
+  "parents get a notification the second something suspicious starts",
+  "spectator mode cannot be turned off by the kid",
+  "secret no-spectator zones exist and charge an entry fee",
+  "adults are still somebody's kids, so they are spectated too",
+  "teachers, police and the mayor hide from their own parents",
+  "grandparents outrank every parent on the server"
+ ],
+ "swap_test": "Without spectator mode nothing is left: no ghost mom at the pizza order, no double join at the worst moment, no no-spectator bunker, no adults hiding from their parents, no Grandma joining the server.",
+ "visual_gags": [
+  "a translucent mom floats behind the gamer with PARENT SPECTATOR MODE: ACTIVE",
+  "mom rates the pizza order 1/10",
+  "MOM JOINED THE SERVER - GET A JOB!",
+  "GOONING MODE: ON, then MOM and DAD IS SPECTATING within seconds",
+  "laptop slammed shut, both ghost parents right behind him",
+  "DISABLE SPECTATOR MODE - ACCESS DENIED",
+  "the ghost parents chase him through the night town",
+  "a $500 bouncer door to a NO SPECTATOR ZONE",
+  "teachers, the police chief and the mayor chilling in the bunker",
+  "a giant ghost grandma joins the server, the mayor sprints away"
+ ],
+ "cast": [
+  {
+   "id": "jake"
+  },
+  {
+   "id": "mom_spec"
+  },
+  {
+   "id": "dad_spec"
+  },
+  {
+   "id": "grandma_spec"
+  },
+  {
+   "id": "mayor"
+  }
+ ],
+ "seed": 21,
+ "pitch": {
+  "creativity": 9,
+  "originality": 9,
+  "absurdity": 9,
+  "humor": 10,
+  "tension": 8,
+  "trend": 9,
+  "hook": 9,
+  "action": 8,
+  "surprise": 9,
+  "ending": 10,
+  "worldbuilding": 9,
+  "visual_gags": 10
+ },
+ "retention": [
+  {
+   "kind": "hook",
+   "at_word": "spectate",
+   "t": 1.0,
+   "what": "translucent mom behind Jake, PARENT SPECTATOR MODE: ACTIVE"
+  },
+  {
+   "kind": "first_consequence",
+   "at_word": "pizza",
+   "t": 4.0,
+   "what": "mom judges the pizza order"
+  },
+  {
+   "kind": "development",
+   "at_word": "server",
+   "t": 7.5,
+   "what": "mom joins the game server: GET A JOB!"
+  },
+  {
+   "kind": "big_moment",
+   "at_word": "both",
+   "t": 15.5,
+   "what": "gooning mode on - both parents spectating, laptop slammed shut"
+  },
+  {
+   "kind": "escalation",
+   "at_word": "disable",
+   "t": 18.0,
+   "what": "DISABLE SPECTATOR MODE - ACCESS DENIED"
+  },
+  {
+   "kind": "escalation",
+   "at_word": "discovered",
+   "t": 20.0,
+   "what": "map with NO SPECTATOR ZONE pin"
+  },
+  {
+   "kind": "new_question",
+   "at_word": "underground",
+   "t": 20.5,
+   "what": "secret no-spectator zone on the map, run through town"
+  },
+  {
+   "kind": "escalation",
+   "at_word": "hundred",
+   "t": 24.0,
+   "what": "pays $500 to the bouncer, door opens"
+  },
+  {
+   "kind": "surprise",
+   "at_word": "mayor",
+   "t": 28.5,
+   "what": "teachers, police chief and mayor hiding in the bunker"
+  },
+  {
+   "kind": "twist",
+   "at_word": "grandma",
+   "t": 33.5,
+   "what": "GRANDMA HAS JOINED THE SERVER"
+  },
+  {
+   "kind": "resolution",
+   "at_word": "running",
+   "t": 36.0,
+   "what": "even the mayor runs"
+  }
+ ],
+ "beats": [
+  {
+   "text": "In this town, your parents can spectate you at any time.",
+   "phase": "hook",
+   "hl": [
+    "spectate",
+    "any"
+   ],
+   "loc": "bedroom",
+   "act": "jake:play; mom_spec:spectate",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "PARENT SPECTATOR MODE: ACTIVE"
+    }
+   ],
+   "why": "parents in this town can open spectator mode on their kids",
+   "link": "Jake is gaming in his room",
+   "stakes": "he is never alone",
+   "adv": "hook"
+  },
+  {
+   "text": "I couldn't even order a pizza without my mom judging my food choices.",
+   "phase": "rule",
+   "hl": [
+    "pizza",
+    "judging"
+   ],
+   "loc": "bedroom",
+   "act": "jake:phone; mom_spec:judge",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "MOM IS SPECTATING - FOOD RATING 1/10"
+    }
+   ],
+   "why": "spectator mode shows mom every order",
+   "link": "mom was already spectating",
+   "stakes": "he cannot even eat in peace",
+   "adv": "escalate"
+  },
+  {
+   "text": "Every time I started gaming, she joined my server and told me to get a job.",
+   "phase": "setup",
+   "hl": [
+    "server",
+    "job"
+   ],
+   "loc": "bedroom",
+   "act": "jake:play; mom_spec:join",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "MOM JOINED THE SERVER - GET A JOB!"
+    }
+   ],
+   "why": "spectating moms can join any server",
+   "link": "after food, she watches his gaming too",
+   "stakes": "his gaming time is ruined",
+   "adv": "escalate"
+  },
+  {
+   "text": "But one night, I decided to start gooning.",
+   "phase": "turn",
+   "hl": [
+    "gooning"
+   ],
+   "loc": "bedroom",
+   "act": "jake:look_around; jake:press",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "GOONING MODE: ON"
+    }
+   ],
+   "why": "he wants one private moment at night",
+   "link": "daytime spectating was unbearable",
+   "stakes": "his privacy",
+   "adv": "decision"
+  },
+  {
+   "text": "Not even three seconds later, both of my parents joined spectator mode.",
+   "phase": "twist",
+   "hl": [
+    "both",
+    "parents"
+   ],
+   "reveal": true,
+   "loc": "bedroom",
+   "act": "mom_spec:join; dad_spec:join; jake:shocked",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "MOM IS SPECTATING / DAD IS SPECTATING"
+    }
+   ],
+   "why": "parents get notified instantly",
+   "link": "he just switched on gooning mode",
+   "stakes": "the most embarrassing moment of his life",
+   "adv": "reveal"
+  },
+  {
+   "text": "I slammed my laptop shut and immediately started looking for a way to disable it.",
+   "phase": "escalation",
+   "hl": [
+    "slammed",
+    "disable"
+   ],
+   "loc": "bedroom",
+   "act": "jake:slam; jake:phone",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "DISABLE SPECTATOR MODE - ACCESS DENIED"
+    }
+   ],
+   "why": "kids cannot turn spectator mode off",
+   "link": "both parents are watching him",
+   "stakes": "he needs a way out",
+   "adv": "escalate"
+  },
+  {
+   "text": "That's when I discovered a secret underground zone where parents couldn't spectate you.",
+   "phase": "conflict",
+   "hl": [
+    "secret",
+    "underground"
+   ],
+   "loc": "city",
+   "act": "jake:run; mom_spec:follow; dad_spec:follow",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "NO SPECTATOR ZONE"
+    }
+   ],
+   "why": "the only spectator-free place is a secret zone",
+   "link": "disabling failed",
+   "stakes": "his privacy",
+   "adv": "decision"
+  },
+  {
+   "text": "I paid five hundred dollars to get inside.",
+   "phase": "action",
+   "hl": [
+    "five",
+    "hundred",
+    "dollars"
+   ],
+   "loc": "hideout",
+   "act": "jake:give; bouncer:take",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "ENTRY: $500 - PAID"
+    }
+   ],
+   "why": "privacy costs money in this town",
+   "link": "he ran to the zone",
+   "stakes": "five hundred dollars",
+   "adv": "action"
+  },
+  {
+   "text": "And somehow, my old teachers, the police chief, and even the mayor were hiding there.",
+   "phase": "twist",
+   "hl": [
+    "teachers",
+    "chief",
+    "mayor"
+   ],
+   "reveal": true,
+   "loc": "bunker",
+   "act": "teacher:play; chief:eat; mayor:relax",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "NO SPECTATORS - TEACHERS, POLICE CHIEF, MAYOR"
+    }
+   ],
+   "why": "adults are still somebody's kids",
+   "link": "he walks into the zone",
+   "stakes": "nobody is who he thought",
+   "adv": "reveal"
+  },
+  {
+   "text": "I finally had some privacy.",
+   "phase": "setup",
+   "hl": [
+    "privacy"
+   ],
+   "loc": "bunker",
+   "act": "jake:relax",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "SPECTATORS: 0"
+    }
+   ],
+   "why": "the zone blocks parent spectating",
+   "link": "everyone hides from their parents here",
+   "stakes": "finally privacy",
+   "adv": "setup"
+  },
+  {
+   "text": "Until a notification appeared.",
+   "phase": "turn",
+   "hl": [
+    "notification"
+   ],
+   "loc": "bunker",
+   "act": "jake:freeze",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "NEW NOTIFICATION"
+    }
+   ],
+   "why": "the server can still be joined from above",
+   "link": "he relaxed too early",
+   "stakes": "his privacy again",
+   "adv": "turn"
+  },
+  {
+   "text": "Grandma has joined the server.",
+   "phase": "twist",
+   "hl": [
+    "grandma",
+    "joined",
+    "server"
+   ],
+   "reveal": true,
+   "loc": "bunker",
+   "act": "grandma_spec:join; mayor:shocked",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "GRANDMA HAS JOINED THE SERVER"
+    }
+   ],
+   "why": "grandparents outrank every parent",
+   "link": "the notification appeared",
+   "stakes": "everyone is exposed",
+   "adv": "reveal"
+  },
+  {
+   "text": "Bro, even the mayor started running.",
+   "phase": "ending",
+   "hl": [
+    "bro",
+    "even",
+    "mayor"
+   ],
+   "loc": "bunker",
+   "act": "mayor:run; chief:run; jake:run",
+   "ui": [
+    {
+     "type": "notify",
+     "text": "EVERYBODY RUN"
+    }
+   ],
+   "why": "even adults fear their grandma",
+   "link": "grandma joined the server",
+   "stakes": "nobody is safe",
+   "adv": "payoff"
+  }
+ ],
+ "generic_ok": "police chief and mayor are not villains or arresting anyone: they are adults hiding from their own spectating parents (the rule's consequence)",
+ "hooks": [
+  [
+   {
+    "text": "In this town, your parents can spectate you at any time.",
+    "phase": "hook",
+    "hl": [
+     "spectate",
+     "any"
+    ],
+    "loc": "bedroom",
+    "act": "jake:play; mom_spec:spectate",
+    "ui": [
+     {
+      "type": "notify",
+      "text": "PARENT SPECTATOR MODE: ACTIVE"
+     }
+    ],
+    "why": "parents in this town can open spectator mode on their kids",
+    "link": "Jake is gaming in his room",
+    "stakes": "he is never alone",
+    "adv": "hook"
+   }
+  ],
+  [
+   {
+    "text": "In this town, your parents can spectate you at any time.",
+    "phase": "hook",
+    "hl": [
+     "spectate",
+     "any"
+    ],
+    "loc": "bedroom",
+    "act": "jake:play; mom_spec:spectate",
+    "ui": [
+     {
+      "type": "notify",
+      "text": "PARENT SPECTATOR MODE: ACTIVE"
+     }
+    ],
+    "why": "parents in this town can open spectator mode on their kids",
+    "link": "Jake is gaming in his room",
+    "stakes": "he is never alone",
+    "adv": "hook"
+   }
+  ]
+ ]
+}

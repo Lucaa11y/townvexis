@@ -41,6 +41,15 @@ WORLDS = {
                 "sun": {"dir": [-50, 0, -70], "energy": 2.2, "color": "#fff3dc"}},
     "hospital": {"type": "flat", "top": "#f2fbff", "horizon": "#f2fbff", "strength": 0.32,
                  "sun": {"dir": [-48, 0, 150], "energy": 2.0, "color": "#ffffff"}},
+    # V7: bedroom at night (moonlight through the window, the room lives from monitor / lamp glow)
+    "bedroom_night": {"type": "flat", "top": "#2a3470", "horizon": "#2a3470", "strength": 0.3,
+                      "sun": {"dir": [-50, 0, -70], "energy": 0.6, "color": "#9fb4ff"}},
+    # V7: readable night town (blue night sky, moon light, warm street lamps from the set's lights)
+    "night_city": {"type": "sky", "top": "#0a1238", "horizon": "#3b4590", "strength": 0.6,
+                   "sun": {"dir": [-58, 0, -25], "energy": 1.1, "color": "#aab9ff"}},
+    # V7: underground lounge (no daylight; warm + neon set lights)
+    "bunker": {"type": "flat", "top": "#5a4870", "horizon": "#5a4870", "strength": 0.55,
+               "sun": {"dir": [-60, 0, 30], "energy": 0.35, "color": "#ffd9b0"}},
 }
 
 
@@ -201,12 +210,16 @@ Dense town (STYLE_GUIDE "Dichte Stadt"): main road with buildings on both sides,
     objects.append(M.obj("lot_sign", (150, 24, 0), sign.parts))
     objects.append(mansion("mansion", *MANSION))
     lights = []
+    # V7: warm street-lamp pools for night moods (only lamps near the story street; the rest glow as emitters)
+    lamp_lights = [_point(x, 7.2, 12.4, 2600, "#ffcf8a", 0.8) for x in (-30.0, 0.0, 30.0, 60.0, 90.0, 120.0)]
+    lamp_lights += [_point(x + 15, -7.2, 12.4, 2200, "#ffcf8a", 0.8) for x in (-30.0, 0.0, 30.0, 60.0, 90.0)]
     marks = {
         "plaza": [-80, 34, 0], "lawn": [TOWN_LOTS[1] - 8.25, 26.25, 0], "mansion": [*MANSION, 0],
         "pool": [MANSION[0] + 26, MANSION[1] - 26, 0],
     }
     return {"name": "town", "origin": [0, 0], "parts": parts, "objects": objects, "lights": lights,
-            "worlds": ["day", "golden", "night"], "marks": marks}
+            "worlds": ["day", "golden", "night", "night_city"], "marks": marks,
+            "lights_by_world": {"night_city": lamp_lights}}
 
 
 def mansion(oid, x, y):
@@ -567,10 +580,91 @@ def bedroom(ox=2200.0, oy=0.0):
     objects += M6.wall_clock("clock", ox + 12.5, oy + D / 2 - 0.3, 11.2, 1.8)
     lights = [_area(ox, oy, H - 0.5, 20, 1300, "#fff4e2"), _area(ox - W / 2 + 2, oy - 2, 8, 10, 600, "#e8f4ff"),
               _area(ox + 5, oy + 10, 7, 6, 160, "#b14bff")]
+    night = [_area(ox + 5.0, oy + 9.0, 8.5, 6, 260, "#7fd3ff"),             # monitor glow over the desk
+             _area(ox - W / 2 + 2, oy - 2, 8, 9, 140, "#8fa8ff"),           # moonlight through the window
+             _point(ox - 17.5, oy + 13.0, 6.0, 160, "#ffb46b", 0.6),       # nightstand lamp
+             _area(ox + 5, oy + 10, 7, 6, 120, "#b14bff"),                 # RGB strip
+             _area(ox, oy - 8, 13.5, 18, 900, "#6f7fe8"),                  # moonlit fill (faces stay readable)
+             _area(ox - 12.5, oy - 1.0, 9.0, 8, 420, "#a99cff"),           # soft key on the bed (laptop / phone glow)
+             _point(ox - 12.5, oy + 4.0, 7.0, 500, "#9fb4ff", 0.8)]        # screen glow in front of the bed (faces)
     marks = {"center": [ox, oy, 0], "desk_seat": [ox + 1.0, oy + 5.0, 0], "crib": [ox - 12.0, oy + 3.0, 2.75],
              "gaming": [ox + 5.0, oy + 12.6, 0], "games": [ox + 18.4, oy + 4.0, 0], "bed": [ox - 12.5, oy + 7.5, 0]}
     return {"name": "bedroom", "origin": [ox, oy], "parts": parts, "objects": objects, "lights": lights,
-            "worlds": ["bedroom"], "marks": marks}
+            "worlds": ["bedroom", "bedroom_night"], "marks": marks, "lights_by_world": {"bedroom_night": night}}
 
 
-SETS = {"town": town, "home": home, "classroom": classroom, "hospital": hospital, "bedroom": bedroom}
+# ======================================================================= UNDERGROUND LOUNGE (V7)
+def bunker(ox=2600.0, oy=0.0):
+    """Secret underground lounge ("no spectator zone"): brick walls, neon, big screen with switchable
+    text (bigscreen_a -> bigscreen_b), sofas + wall TV (left), mayor's armchair (centre back), bar
+    (back right), pool table, arcade row (right wall), beanbags (front), exit doors left and right.
+    Open front (camera side, -y)."""
+    from . import models_v7 as M7
+    parts, objects = [], []
+    W, D, H = 60, 40, 17
+    parts += _room(ox, oy, W, D, H, floor="#4a3328", floor_m="wood", wall="#5c3b32", wall_m="brick", trim="#2a1d18")
+    p = Prop(ox, oy)
+    p.cyl(9.0, 0.08, (-17, -2, 0.05), "#6c5ce7", "fabric", solid=False)                      # rugs
+    p.box((20, 12, 0.08), (12, 0, 0.05), "#8e2b2b", "fabric", solid=False)
+    p.box((W, 0.3, 1.2), (0, D / 2 - 0.2, H - 3.2), "#1b1418", solid=False)                    # pipes / ducts
+    for k in range(3):
+        p.cyl(0.6, W, (0, D / 2 - 1.2 - k * 1.4, H - 1.2), "#7f8c8d", "metal", rot=(0, 90, 0), solid=False)
+    for k in range(12):                                                                        # string lights
+        x = -W / 2 + 3 + k * (W - 6) / 11
+        p.sphere(0.32, (x, D / 2 - 3.0, H - 2.6 - 0.8 * math.sin(k * 0.9) ** 2),
+                 ["#ffd23f", "#ff3df2", "#3dd5ff", "#55efc4"][k % 4], "emit", glow=3.0, solid=False)
+    for lx in (-14, 0, 14):                                                                     # pendant lamps
+        p.cyl(0.08, 3.0, (lx, -4, H - 1.5), "#2d3436", solid=False)
+        p.cyl(1.4, 1.0, (lx, -4, H - 3.4), "#ffcf70", "emit", glow=1.0, solid=False)
+    parts += p.parts
+    parts += M7.neon_sign(ox - 19.0, oy + D / 2 - 0.4, 11.5, "NO SPECTATOR ZONE", "#ff3df2", 1.2)
+    parts += M7.neon_sign(ox + 19.5, oy + D / 2 - 0.4, 12.2, "PARENTS: 0", "#3dd5ff", 1.0)
+    for k, (x, txt, c) in enumerate(((-26.0, "HIDE FROM MOM", "#e17055"), (24.0, "NO DADS", "#0984e3"))):
+        q = Prop(ox + x, oy + D / 2 - 0.35)
+        q.box((5.2, 0.2, 6.4), (0, 0, 7.5), c, solid=False, bevel=0.05)
+        q.text(txt, 0.55, (0, -0.15, 7.5), "#ffffff", rot=(90, 0, 0), solid=False, glow=0.8)
+        parts += q.parts
+    # big screen (switches content: a -> b)
+    objects.append(M7.screen_text("bigscreen_a", ox + 0.5, oy + D / 2 - 0.7, 9.0, 18.0, 7.2, "NO SPECTATORS",
+                                  sub="SAFE ZONE - PARENTS: 0", color="#3dd5ff", size=1.5))
+    objects.append(M7.screen_text("bigscreen_b", ox + 0.5, oy + D / 2 - 0.75, 9.0, 18.0, 7.2, "GRANDMA HAS JOINED",
+                                  sub="THE SERVER", bg="#2a0008", color="#ff3b5c", size=1.25, start_hidden=True))
+    # left: sofa corner facing the wall TV
+    parts += M7.tv_wall(ox - W / 2 + 0.3, oy - 2.0, 7.5, 13.0, 7.0, yaw=90, text="BOSS FIGHT")
+    parts += M7.sofa(ox - 17.0, oy - 2.0, -90, "#6c5ce7", 11.0)
+    parts += M7.sofa(ox - 21.0, oy + 9.5, 0, "#6c5ce7", 7.0)
+    parts += M7.coffee_table(ox - 23.5, oy - 2.0, 90)
+    # centre back: the mayor's armchair + side table
+    parts += M7.armchair(ox + 0.5, oy + 9.5, 0, "#8e2b2b")
+    parts += M7.coffee_table(ox + 0.5, oy + 4.6, 0, w=4.4, d=2.6)
+    # right back: bar; right: arcade row; centre right: pool table
+    parts += M7.bar_counter(ox + 15.0, oy + 13.0, 0, w=14.0)
+    for k, (c, sc, tt) in enumerate((("#e84393", "#3dd5ff", "SPACE BLAST"), ("#00b894", "#ffd23f", "NPC RUSH"),
+                                    ("#6c5ce7", "#ff7675", "MOM RUN"))):
+        parts += M7.arcade_cabinet(ox + W / 2 - 2.0, oy - 12.0 + k * 4.4, -90, c, sc, tt)
+    parts += M7.pool_table(ox + 11.0, oy - 3.0, 0)
+    for k, (bx, by, c) in enumerate(((-7.0, -11.0, "#ff7675"), (-2.5, -13.5, "#55efc4"), (3.5, -12.0, "#fdcb6e"))):
+        parts += M7.beanbag(ox + bx, oy + by, c)
+    parts += M7.exit_door(ox + W / 2 - 0.2, oy + 6.0, -90)
+    parts += M7.exit_door(ox - W / 2 + 0.2, oy + 12.0, 90)
+    parts += M7.snacks(ox + 9.0, oy + 12.0, 4.5, seed=3)
+    pl = Prop(ox, oy)
+    for (x, y) in ((-28.0, -17.0), (28.0, 17.5), (-8.0, 18.0)):                                 # plants
+        pl.cyl(1.0, 2.0, (x, y, 1.0), "#c0763c")
+        for k in range(5):
+            pl.sphere(1.0, (x + math.cos(k * 1.3) * 0.8, y + math.sin(k * 1.3) * 0.8, 2.8 + k * 0.45), "#2f9e44",
+                      solid=False)
+    parts += pl.parts
+    lights = [_area(ox, oy - 2, H - 0.6, 34, 6500, "#ffd9b0"), _area(ox - 18, oy, H - 1, 14, 1800, "#c4a4ff"),
+              _area(ox + 16, oy + 8, H - 1, 14, 2000, "#ffc4ec"), _area(ox, oy + 14, 12, 16, 900, "#9fe0ff"),
+              _area(ox, oy - 24, 10, 34, 2600, "#ffe6cc")]
+    marks = {"entry": [ox - 4.0, oy - 19.0, 0], "armchair": [ox + 0.5, oy + 9.5, 0], "bar": [ox + 15.0, oy + 13.0, 0],
+             "sofa": [ox - 17.0, oy - 2.0, 0], "pool": [ox + 11.0, oy - 3.0, 0], "beanbag": [ox - 2.5, oy - 13.5, 0],
+             "arcade": [ox + W / 2 - 2.0, oy - 12.0, 0], "exit_r": [ox + W / 2 - 1.0, oy + 6.0, 0],
+             "exit_l": [ox - W / 2 + 1.0, oy + 12.0, 0], "screen": [ox + 0.5, oy + D / 2 - 0.7, 9.0]}
+    return {"name": "bunker", "origin": [ox, oy], "parts": parts, "objects": objects, "lights": lights,
+            "worlds": ["bunker"], "marks": marks}
+
+
+SETS = {"town": town, "home": home, "classroom": classroom, "hospital": hospital, "bedroom": bedroom,
+        "bunker": bunker}

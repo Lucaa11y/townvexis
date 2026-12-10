@@ -325,6 +325,14 @@ def critique(story, used=None):
     # originality
     s["originality"] = base["originality"]
 
+    # first-person narration (binding default for In This Town since 2026-12-10)
+    if story.get("narration") == "first_person":
+        fp = sum(1 for t in texts if set(w.lower().strip(".,!?'") for w in t.split()) & {"i", "me", "my", "i'm", "mine"})
+        if not story.get("protagonist"):
+            issues.append("first-person story without a protagonist (name, age, trait)")
+        if fp < max(3, len(texts) // 3):
+            issues.append(f"first-person narration too weak: only {fp} sentences with I/me/my")
+
     # timing windows of the retention structure (flexible, but the hard limit is binding)
     if total_s > HARD_MAX:
         issues.append(f"too long: ~{total_s:.1f}s of narration")

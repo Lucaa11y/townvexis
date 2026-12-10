@@ -575,6 +575,77 @@ class Rig:
         self.held = {}
         self.map_eyes = self.face_mat.node_tree.nodes["MapEyes"]
         self.map_mouth = self.face_mat.node_tree.nodes["MapMouth"]
+        if L.get("spectator"):
+            self._ghostify(L["spectator"])
+
+    # -- V7: spectator avatar (see-through body, glowing rim in the spectator colour, no shadow)
+    def _ghostify(self, color, alpha=0.5):
+        cache = {}
+        col = hex2rgba(color)
+
+        def ghost(m):
+            if m.name in cache:
+                return cache[m.name]
+            g = m.copy()
+            g.name = f"{self.id}_ghost_{m.name}"
+            nt = g.node_tree
+            bsdf = nt.nodes.get("Principled BSDF")
+            # rim: facing ratio -> emission (silhouette edges glow, the body stays readable)
+            lw = _node(nt, "ShaderNodeLayerWeight", (-700, -600))
+            lw.inputs["Blend"].default_value = 0.42
+            pw = _node(nt, "ShaderNodeMath", (-500, -600))
+            pw.operation = "POWER"
+            pw.inputs[1].default_value = 1.6
+            nt.links.new(lw.outputs["Facing"], pw.inputs[0])
+            sc = _node(nt, "ShaderNodeMath", (-350, -600))
+            sc.operation = "MULTIPLY_ADD"
+            sc.inputs[1].default_value = 4.5
+            sc.inputs[2].default_value = 0.45
+            nt.links.new(pw.outputs[0], sc.inputs[0])
+            for ln in list(bsdf.inputs["Emission Strength"].links) + list(bsdf.inputs["Emission Color"].links):
+                nt.links.remove(ln)
+            bsdf.inputs["Emission Color"].default_value = col
+            nt.links.new(sc.outputs[0], bsdf.inputs["Emission Strength"])
+            # alpha: more opaque at the rim so the outline reads as a solid glowing contour
+            al = _node(nt, "ShaderNodeMath", (-350, -800))
+            al.operation = "MULTIPLY_ADD"
+            al.inputs[1].default_value = 0.45
+            al.inputs[2].default_value = alpha
+            nt.links.new(pw.outputs[0], al.inputs[0])
+            mn = _node(nt, "ShaderNodeMath", (-200, -800))
+            mn.operation = "MINIMUM"
+            mn.inputs[1].default_value = 0.95
+            nt.links.new(al.outputs[0], mn.inputs[0])
+            for ln in list(bsdf.inputs["Alpha"].links):
+                nt.links.remove(ln)
+            nt.links.new(mn.outputs[0], bsdf.inputs["Alpha"])
+            try:
+                g.surface_render_method = "BLENDED"
+            except Exception:
+                g.blend_method = "BLEND"
+            g.use_backface_culling = True
+            for attr in ("use_transparency_overlap", "show_transparent_back"):
+                try:
+                    setattr(g, attr, False)
+                except Exception:
+                    pass
+            try:
+                g.use_transparent_shadow = True
+            except Exception:
+                pass
+            cache[m.name] = g
+            return g
+
+        for ob in self.meshes:
+            for slot in ob.material_slots:
+                if slot.material is not None:
+                    slot.material = ghost(slot.material)
+            try:
+                ob.visible_shadow = False
+            except Exception:
+                pass
+        self.face_mat = ghost(self.face_mat)
+        self.head.material_slots[0].material = self.face_mat
 
     # -- V5: outfit transformation (a glowing band sweeps up the body and recolours the clothes)
     def _sweep_mat(self, part, col_a, col_b, kind):
@@ -1113,6 +1184,18 @@ class Rig:
             ob = self._m(bm_cyl(0.07, 0.9, 6), material("#ffd23f"), P, (0, -0.25, -2.1), rot=(70, 0, 0))
         elif kind == "watch":
             ob = self._m(bm_cyl(0.3, 0.1, 18), material("#3dd5ff", "emit", 1.5), P, loc, rot=(90, 0, 0))
+        elif kind == "controller":        # V7: gamepad held in front of the body
+            ob = self._m(bm_box(1.1, 0.5, 0.35, 0.15), material("#2d3436"), P, (0, -0.4, -2.1))
+            for sx in (-0.45, 0.45):
+                self._m(bm_box(0.4, 0.5, 0.45, 0.15), material("#2d3436"), ob, (sx, 0.05, -0.15))
+            self._m(bm_box(0.5, 0.06, 0.08, 0.0), material("#3dd5ff", "emit", 2.0), ob, (0, -0.27, 0.05))
+        elif kind == "pizza":             # V7: pizza slice (triangle: cheese, crust, pepperoni), held upright
+            ob = self._m(bm_cyl(0.85, 0.14, 3), material("#f6c453"), P, (0, -0.45, -2.35), rot=(90, 0, 90))
+            self._m(bm_box(1.45, 0.24, 0.26, 0.1), material("#d08a3a"), ob, (0.0, 0.0, 0.0))
+            ob.children[0].location = (-0.42, 0.0, 0.0)
+            ob.children[0].rotation_euler = Euler((0, 0, math.radians(90)), "XYZ")
+            for (px, py) in ((0.05, 0.25), (0.05, -0.25), (0.4, 0.0)):
+                self._m(bm_cyl(0.14, 0.05, 12), material("#c0392b"), ob, (px, py, 0.09))
         elif kind == "bottle":            # V6: baby bottle (milk, teat, ring)
             ob = self._m(bm_cyl(0.22, 0.75, 16), material("#f8fbff", "glass"), P, (0, -0.35, -2.1))
             self._m(bm_cyl(0.19, 0.55, 14), material("#fffdf2"), ob, (0, 0, -0.08))

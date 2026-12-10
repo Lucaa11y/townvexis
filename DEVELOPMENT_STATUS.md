@@ -31,6 +31,7 @@
 | 2026-12-07 | sneeze_teleport (V3) | Niesen teleportiert | – (Standardplot) | Held allein im Tresor | Supermarkt/Tresor | Junge |
 | 2026-12-07 | door_loading (V4) | Jede Tür hat einen Ladebildschirm | D Smart Loophole (+C) | Wortspiel/Umkehr („Windows-Update“) | Vorstadt/Haus | Junge, Familie |
 | 2026-12-08 | battle_pass (V5, Nutzer-Skript) | Alles hat einen Battle Pass | C Infinite Escalation (+A) | Reset-Umkehr (Season 2 → Tutorial als Baby) | Stadt/Villa/Krankenhaus | Junge |
+| 2026-12-10 | parents_spectate (V7, Nutzer-Skript, Ich-Erzählung) | Eltern können dich jederzeit spectaten | C Infinite Escalation (+E Brainrot) | Eskalation trifft alle (Oma joint, sogar der Bürgermeister rennt) | Kinderzimmer/Nachtstadt/Bunker-Lounge | Jake, 19, Gamer |
 
 ### Testvideo V4: „Every Door Has A Loading Screen“ (`output/20261207-185802-1d37`)
 Referenz: `docs/reference/in_this_town_door_loading_v1.mp4` (39,9 MB), Kontaktbogen, `qa.json` und

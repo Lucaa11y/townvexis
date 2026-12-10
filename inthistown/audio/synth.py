@@ -933,6 +933,129 @@ SFX_V6 = {"loop_sizzle": sfx_sizzle, "pan_flip": sfx_pan_flip, "baby_cry": sfx_b
           "stamp": sfx_stamp}
 
 
+# ---------------------------------------------------------------- V7 ("parents can spectate you")
+def loop_keyboard():
+    """Mechanical keyboard typing + mouse clicks (gaming), 3 s loop."""
+    d = 3.0
+    rng = np.random.default_rng(701)
+    parts, tt = [], 0.0
+    while tt < d - 0.08:
+        k = _hp_fast(_noise(0.05, int(rng.integers(9999))), 1800) * _env(int(0.05 * SR), 0.0005, 0.009)
+        k += _tone(rng.uniform(2400, 3400), 0.05, 0.0005, 0.006) * 0.3
+        parts.append((tt, k * rng.uniform(0.5, 1.0)))
+        tt += rng.choice([0.06, 0.08, 0.11, 0.07, 0.19])
+    x = _place(d, parts)
+    return _norm(_loop(x), 0.55)
+
+
+def sfx_mouse_click():
+    """Two-stage gaming mouse click (0.08 s)."""
+    x = _place(0.08, [(0.0, _tone(4200, 0.02, 0.0003, 0.004)), (0.018, _tone(2600, 0.03, 0.0003, 0.005) * 0.7)])
+    x += _place(0.08, [(0.0, _hp_fast(_noise(0.02, 703), 3000) * 0.4)])
+    return _norm(x, 0.6)
+
+
+def sfx_laptop_slam():
+    """Laptop lid slammed shut: plastic clack + low thud (0.4 s)."""
+    t = _t(0.4)
+    x = _tone(140, 0.4, 0.0005, 0.06) * 0.9
+    x += _lp_fast(_hp_fast(_noise(0.4, 711), 700), 5000) * np.exp(-t * 55)
+    x += _place(0.4, [(0.012, _tone(1900, 0.04, 0.0003, 0.01) * 0.4)])
+    return _norm(np.tanh(x * 2.2), 0.85)
+
+
+def sfx_spectator_join():
+    """Spectator joins: airy upward whoosh + two-note chime + glitter (0.8 s)."""
+    d = 0.8
+    t = _t(d)
+    w = _lp_fast(_hp_fast(_noise(d, 721), 500), 3500) * np.sin(np.pi * np.minimum(1, t / 0.45)) ** 2 * 0.6
+    ch = _place(d, [(0.18, _tone(988, 0.4, 0.002, 0.2, "tri") * 0.6), (0.3, _tone(1480, 0.45, 0.002, 0.25, "tri") * 0.6)])
+    return _norm(w + ch + _place(d, [(0.2, _shimmer(0.5, 722) * 0.5)]), 0.75)
+
+
+def sfx_meme_boom():
+    """Meme bass hit: deep distorted boom with a hard attack (1.2 s)."""
+    t = _t(1.2)
+    f = 70 * np.exp(-t * 2.2) + 38
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(len(t), 0.001, 0.55)
+    x += _lp_fast(_noise(1.2, 731), 400) * _env(len(t), 0.0005, 0.08) * 0.7
+    return _norm(np.tanh(x * 3.0), 0.92)
+
+
+def sfx_server_alert():
+    """Dramatic server-wide alert: impact + minor organ chord + siren sweep (2.2 s)."""
+    d = 2.2
+    t = _t(d)
+    x = np.zeros_like(t)
+    for f, g in ((65.4, 1.0), (77.8, 0.7), (98.0, 0.6), (130.8, 0.45), (155.6, 0.3)):
+        x += g * (2 * ((f * t) % 1) - 1)
+    x = _lp_fast(x, 1400) * _env(len(t), 0.005, 1.2)
+    sw = np.sin(2 * np.pi * np.cumsum(700 + 350 * np.sin(2 * np.pi * 1.6 * t)) / SR) * 0.25 * np.minimum(1, t / 0.2)
+    x += sw * np.exp(-t * 0.8)
+    x += _lp_fast(_noise(d, 741), 300) * np.exp(-t * 2.5) * 0.8
+    return _norm(np.tanh(x * 1.6), 0.9)
+
+
+def sfx_crowd_panic():
+    """Crowd panic: many short shouts (band-passed noise with pitch glides) + scrambling (2.5 s)."""
+    d = 2.5
+    rng = np.random.default_rng(751)
+    x = _lp_fast(_noise(d, 752), 600) * 0.25
+    for _ in range(26):
+        st, ln = rng.uniform(0, d - 0.5), rng.uniform(0.18, 0.45)
+        tt = _t(ln)
+        f0 = rng.uniform(260, 520)
+        v = np.sin(2 * np.pi * np.cumsum(f0 * (1 + 0.5 * tt / ln)) / SR)
+        v = np.sign(v) * np.abs(v) ** 0.6
+        v = _lp_fast(v + _noise(ln, int(rng.integers(9999))) * 0.3, 2400) * np.hanning(len(tt))
+        i = int(st * SR)
+        x[i:i + len(v)] += v * rng.uniform(0.3, 0.6)
+    for k in range(14):
+        i = int(rng.uniform(0, d - 0.2) * SR)
+        s = _step(800 + k, True)
+        x[i:i + len(s)] += s * 0.5
+    return _norm(x * np.minimum(1, (d - _t(d)) / 0.3), 0.7)
+
+
+
+def sfx_door_buzz():
+    """Electronic door lock buzzer + latch click (0.6 s)."""
+    t = _t(0.6)
+    bz = np.sign(np.sin(2 * np.pi * 120 * t)) * 0.35 * (t < 0.42)
+    bz = _lp_fast(bz, 1800)
+    x = bz + _place(0.6, [(0.43, _tone(1500, 0.04, 0.0003, 0.008) + _lp_fast(_noise(0.04, 761), 3000) * 0.5)])
+    return _norm(x, 0.7)
+
+
+def amb_lounge():
+    """Underground lounge: low muffled bass groove + crowd murmur + arcade blips (6 s loop)."""
+    d = 6.0
+    rng = np.random.default_rng(771)
+    t = _t(d)
+    x = np.zeros_like(t)
+    for k in range(int(d * 2)):                      # 120 bpm kick, muffled through a wall
+        i = int(k * 0.5 * SR)
+        kk = _tone(55, 0.3, 0.002, 0.12)
+        x[i:i + len(kk)] += kk[:len(x) - i] * 0.6
+    x = _lp_fast(x, 220)
+    x += _lp_fast(_noise(d, 772), 450) * 0.18
+    for _ in range(22):
+        st, ln = rng.uniform(0, d - 0.4), rng.uniform(0.08, 0.22)
+        i, n = int(st * SR), int(ln * SR)
+        x[i:i + n] += _lp_fast(_hp_fast(_noise(ln, int(rng.integers(1000))), 250), 1500)[:n] * np.hanning(n) * 0.3
+    for _ in range(10):
+        st = rng.uniform(0, d - 0.2)
+        b = _tone(rng.choice([880, 1175, 1568, 1760]), 0.09, 0.001, 0.04, "square") * 0.08
+        i = int(st * SR)
+        x[i:i + len(b)] += b
+    return _norm(_loop(x), 0.45)
+
+
+SFX_V7 = {"loop_keyboard": loop_keyboard, "mouse_click": sfx_mouse_click, "laptop_slam": sfx_laptop_slam,
+          "spectator_join": sfx_spectator_join, "meme_boom": sfx_meme_boom, "server_alert": sfx_server_alert,
+          "crowd_panic": sfx_crowd_panic, "door_buzz": sfx_door_buzz, "amb_lounge": amb_lounge}
+
+
 SFX_WORLD = {"amb_wind": amb_wind, "loop_city_rumble": loop_city_rumble, "amb_darkness": amb_darkness,
              "deep_impact": sfx_deep_impact, "loop_rover": loop_rover, "wall_cross": sfx_wall_cross,
              "reveal_swell": sfx_reveal_swell, "sun_flare": sfx_sun_flare, "bump_rattle": sfx_bump_rattle,
@@ -963,9 +1086,9 @@ SFX = {"pop": sfx_pop, "boom": sfx_boom, "sting": sfx_sting, "cash": sfx_cash, "
        **{f"step_run_{k}": (lambda k=k: _step(40 + k, True)) for k in range(4)},
        **{f"step_walk_{k}": (lambda k=k: _step(60 + k, False)) for k in range(4)},
        "amb_city": amb_city, "amb_room": amb_room, "amb_hospital": amb_hospital, "amb_crowd": amb_crowd,
-       **SFX_V5, **SFX_WORLD, **SFX_V6}
+       **SFX_V5, **SFX_WORLD, **SFX_V6, **SFX_V7}
 
-SFX_VERSION = "7"
+SFX_VERSION = "8"
 
 
 def ensure_assets(root: Path):

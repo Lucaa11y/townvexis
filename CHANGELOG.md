@@ -1,5 +1,19 @@
 # Changelog
 
+## V7 – „Your Parents Can Spectate You“ & Ich-Erzählung (2026-12-10)
+* **Ich-Erzählung als Standard** für In This Town: `docs/STORY_ENGINE_V4.md` §6, `/town`-Skill; Story-JSON
+  `"narration": "first_person"` + `"protagonist"`; Critic prüft Protagonist und I/me/my-Anteil.
+* **Spectator-Geister** (`Rig._ghostify`): eigene Materialkopien, Fresnel-Leuchtkante in der Spectator-Farbe,
+  BLENDED mit Backface-Culling und ohne Transparenz-Überlappung (keine Alpha-Artefakte), keine Schatten.
+  Cast `mom_spec`, `dad_spec`, `grandma_spec`; neue Figuren jake, teacher2, chief, cop2, boss_a/b, bouncer.
+* **Neue Bausteine:** `world/models_v7.py` (Laptop mit klappbarem Deckel, Pizzakarton, Club-Eingang mit
+  Schiebetür, Sofa, Sessel, Arcade, Billard, Bar, Sitzsäcke, TV-Wand, Notausgang); Sets `bedroom_night`,
+  `night_city` (Straßenlaternen), `bunker` (Untergrund-Lounge); Licht pro Welt (`lights_by_world`).
+* **UI-Widgets:** `bubble` (Sprechblase mit Sprecher-Chip), `toggle`, `map`, `banner`; Icons eye, pizza, pin,
+  cash, grandma; Dialog-Stempel mit optionaler Hintergrundplatte (`fill`).
+* **SFX V8:** loop_keyboard, mouse_click, laptop_slam, spectator_join, meme_boom, server_alert, crowd_panic,
+  door_buzz, amb_lounge. Betonung: Funktionswörter in Highlights („even“) behalten ihre Betonung.
+
 ## V6.1 – Sprache, Untertitel & Story-Update für In This Town (2026-12-09)
 Dauerhaft für jede `/town`-Produktion (nichts ist für ein Video fest eingebaut):
 * **Länge:** Town 35–45 s, absolut max. 50 s (`[formats.town]`, `config.set_format`); World behält

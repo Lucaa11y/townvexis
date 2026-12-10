@@ -51,6 +51,12 @@ Originalität 20 % · Absurdität 15 % · Humor 20 % · Weltaufbau 15 % · Visue
 - Nach dem Hook sofort mehrere absurde Konsequenzen zeigen.
 - **Max. 40 Sekunden**, kürzer ist erlaubt, wenn es prägnanter ist (ca. 3,5–4 Wörter/s → ≤ 150 Wörter).
 - Jede Zeile muss lachen lassen oder die Lage eskalieren. Sonst streichen.
+- **Ich-Erzählung (Standard für In This Town, Luca 2026-12-10):** ein konkreter Protagonist mit Name,
+  Alter und Eigenart (z. B. Jake, 19, Gamer), erzählt in I/me/my. Amerikanischer Jugend-Slang und
+  Memes sparsam und passend ("bro", "lowkey", "NPC", "aura"), jede Szene eskaliert persönlich, die
+  Pointe trifft den Erzähler selbst oder überrascht ihn. Im Story-JSON: `"narration": "first_person"`
+  und `"protagonist": {"name", "age", "trait"}`. Keine expliziten Inhalte; Peinlichkeit nur über
+  Slang, Benachrichtigungen und Reaktionen.
 
 ## 7. Dokumentation pro Lauf
 `docs/story_dev/<story-id>.md`: Trendcheck mit Quellen, Regelliste, Weltsimulation, Handlungsvarianten, Filter- und Testergebnis, Bewertungstabelle, Begründung der Wahl, Logikcheck. Danach Story-Historie in `DEVELOPMENT_STATUS.md` ergänzen (Regel, Muster, Ende-Typ, Schauplatz, Hauptfigur).

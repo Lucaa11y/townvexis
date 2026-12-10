@@ -82,6 +82,11 @@ hooks[2], beats; each beat: text, phase, loc, cast, act, shot, hl, sfx/ui/fx, wh
 plant/pay, opt). Add a pitch card to `IDEA_CARDS` in `inthistown/story/ideas.py` for the other
 top ideas (with `pattern`), so later runs can develop them.
 
+Narration (binding default): **first person** from one concrete protagonist (name, age, quirk, e.g.
+"Jake, 19, gamer") using I/me/my, natural American youth slang and memes (bro, lowkey, NPC, aura) in
+moderation, personal escalation and a surprising punchline that lands on the narrator; set
+`"narration": "first_person"` and `"protagonist"` in the story JSON. Never explicit: embarrassment comes
+only from slang, notifications and reactions.
 Script style: simple American English, starts with "In this town, ..." (or a fitting variant), short
 fast sentences, dry humour, no explanations, no filler, no long dialogue; several absurd consequences
 right after the hook; **35-45 s, max 50 s** (shorter is fine when it is punchier; ~2.4 words/s incl.
