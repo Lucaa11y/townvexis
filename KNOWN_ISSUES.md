@@ -92,3 +92,10 @@
   over a face: give big object-anchored boxes a `lift` so they sit above the band.
 * Leftover empty folder `C:\output\upgrade_parents_v1\preview\frames` (relative-path preview bug, fixed);
   delete it by hand.
+
+## parents_spectate_v1 (2026-12-10)
+* Hook shot: Jake's face sits under the centred caption word for ~54 % of the shot (QA warn).
+* One big-highlight gap of 8.86 s (night scene → paid entry); small/notable changes stay ≤ 2.23 s.
+* Laptop lid_shut hand contact misses by 0.35 studs (preview tool limit 0.35).
+* check-story does not know the V7 widgets (notify, toast, dialog, map, banner, spectator) and still reports
+  them as "engine cannot show"; planner-vocabulary critic items do not apply to directed stories.
