@@ -21,6 +21,10 @@ Local, free pipeline: story → Kokoro TTS → 3D (Blender, EEVEE) → mix → s
 * No automatic upload/publishing, no paid APIs, no website/dashboard, no ZIP unless asked.
 * Do not touch CurioVexis or the old install `C:\Users\User\Desktop\Content\TownVexis`.
 * Document limitations honestly in `KNOWN_ISSUES.md`.
+* **Standard voice = parents_spectate_v3 (Luca 2026-12-10, binding for every video):** K4 blend
+  `am_michael:0.5+am_puck:0.5`, rapid profile, speech_wpm 240, emphasis on ("I" keeps its stress), real sentence
+  ends (`flow_punctuation = false`), adaptive pauses comma 0.10 / transition 0.15 / sentence 0.17 / shift 0.20 /
+  reveal 0.22 s. Never change these without Luca's OK (`tests/test_voice_standard.py` guards them).
 
 ## Topic docs (load on demand)
 | Topic | File |

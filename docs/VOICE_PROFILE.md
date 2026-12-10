@@ -86,3 +86,7 @@ sentence ends together (native pause 0-0.09 s); the adaptive shaper then spliced
 so the next word started abruptly. Now `flow_punctuation = false` (only 2/12 ends need a small fill, all others
 are natural pauses that get cut) and the classes are closer together: sentence 0.17, shift 0.20, reveal 0.22 s
 (measured sentence-end pauses 0.165-0.235 s). Same K4 voice (am_michael:0.5+am_puck:0.5) and model speed.
+
+**Binding standard since 2026-12-10 (Luca: "diese Stimme als Regel"):** the voice of `output/parents_spectate_v3`
+(reference audio `output/parents_spectate_v3/voice.wav`) with the settings above is the default for every /town
+and /world video. `tests/test_voice_standard.py` fails if any of these settings changes.
