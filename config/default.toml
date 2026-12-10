@@ -58,7 +58,9 @@ sample_rate = 24000
 profile = "rapid"            # flow punctuation + stress markup + pause tightening (tts/rapid.py, tts/emphasis.py)
 target_wpm = 225             # K2 style: ~225 words per minute through the model's own speed (no post speed-up)
 emphasis = true              # meaning-based misaki stress markup (function words unstressed)
-flow_punctuation = true      # inner sentence ends read as commas: no falling pitch at every period
+flow_punctuation = false     # Luca 2026-12-10 (v3): real periods. With commas Kokoro ran half of the sentence ends
+                             # together and the adaptive pauses had to splice silence into running speech
+                             # ("pause, then he suddenly talks fast"); with periods 10/12 ends are natural and only cut
 sentence_gap = 0.11          # (pause_mode "uniform" only) clause/sentence breaks ...
 phrase_gap = 0.07            # unpunctuated gaps longer than 0.12 s are shortened to this (both modes)
 # V6 adaptive micro-pauses (Luca 2026-12-09, binding for every future video, VOICE_PROFILE.md):
@@ -81,8 +83,8 @@ beat_pause = 0.08
 comma = 0.10                 # normal comma
 comma_transition = 0.15      # comma/colon + linking word ("..., so kids earn points")
 sentence = 0.17              # sentence end (150-200 ms)
-shift = 0.22                 # sentence end + new thought ("But ...", "Then ...", "When ...") 200-250 ms
-reveal = 0.28                # before a punchline / reveal (beat "reveal": true or "..."), max ~0.3 s
+shift = 0.20                 # sentence end + new thought ("But ...", "Then ...", "When ...") ~200 ms (even flow, 2026-12-10)
+reveal = 0.22                # before a punchline / reveal (beat "reveal": true or "..."); 0.28 felt uneven (Luca 2026-12-10)
 # scene changes add NO extra pause (a beat border is classified by its punctuation only)
 
 [audio]

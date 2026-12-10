@@ -79,3 +79,10 @@ Pause 0,29 s, 219 WPM über alles, Sprachanteil 0,879. Natürlichkeit kann Claud
 **"I" never fully unstressed (2026-12-10):** the bare diphthong "I" (also I'm/I'll/I've/I'd) keeps misaki's own
 stress (`emphasis.OWN_VOWEL`). Fully unstressed, Kokoro shortened it to ~55 ms and ASR lost 3 of 7 "I"s in
 parents_spectate_v1; with the fix every "I" is 75-95 ms and ASR hears 7/7. Important for first-person scripts.
+
+**Even flow (Luca 2026-12-10, v3 of parents_spectate):** "pauses after sentence ends are sometimes there and then he
+starts talking very fast". Measured cause: `flow_punctuation` (periods read as commas) made Kokoro run 6 of 12
+sentence ends together (native pause 0-0.09 s); the adaptive shaper then spliced silence into running speech,
+so the next word started abruptly. Now `flow_punctuation = false` (only 2/12 ends need a small fill, all others
+are natural pauses that get cut) and the classes are closer together: sentence 0.17, shift 0.20, reveal 0.22 s
+(measured sentence-end pauses 0.165-0.235 s). Same K4 voice (am_michael:0.5+am_puck:0.5) and model speed.
