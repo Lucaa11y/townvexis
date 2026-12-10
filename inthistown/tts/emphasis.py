@@ -37,6 +37,9 @@ and or but so yet nor because if when while until although though since unless w
 not just even very also only then
 """.split())
 
+# pronoun words that are nothing but one stressed vowel; misaki's own stress is kept (first person!)
+OWN_VOWEL = {"i", "i'm", "i'll", "i've", "i'd"}
+
 # a turn in the story: the following clause carries the surprise
 TURN = {"but", "instead", "until", "suddenly", "except", "actually", "turns", "although"}
 # words that are always informative in this genre
@@ -198,6 +201,8 @@ def _stress(toks: list[Tok]):
     in misaki when it already has primary stress, so focus works by removing competing stress."""
     for t in toks:
         if t.word in PRONOUNCE:
+            continue
+        if t.word in OWN_VOWEL:      # "I" is one bare diphthong: fully unstressed, Kokoro swallows it
             continue
         if t.role == "function" and not t.contrast and not t.key:
             t.stress = -2

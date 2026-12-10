@@ -75,3 +75,7 @@ Pause 0,29 s, 219 WPM über alles, Sprachanteil 0,879. Natürlichkeit kann Claud
   Varianten als WAV + Bericht (Modell, Stimme, Einstellungen, WPM, Dauer, Pausen, längste Pause,
   Betonungssteuerung) und Tempoleiter 180–240 WPM.
 * `tools/voice_pauses.py`, `tools/voice_compare.py` (Profil 1, historisch).
+
+**"I" never fully unstressed (2026-12-10):** the bare diphthong "I" (also I'm/I'll/I've/I'd) keeps misaki's own
+stress (`emphasis.OWN_VOWEL`). Fully unstressed, Kokoro shortened it to ~55 ms and ASR lost 3 of 7 "I"s in
+parents_spectate_v1; with the fix every "I" is 75-95 ms and ASR hears 7/7. Important for first-person scripts.
